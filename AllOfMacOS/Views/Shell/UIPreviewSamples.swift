@@ -106,7 +106,7 @@ enum UIPreviewSamples {
         case "new-automation", "new-automation-action", "new-automation-review":
             // 9.16: the three pages of New Automation.
             guard let state = AppState.current else { return }
-            var draft = Trigger(name: "", input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: NSEvent.ModifierFlags([.command, .option]).rawValue)))
+            var draft = Trigger(name: "", input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: [.command, .option])))
             draft.actions = [TriggerAction(actionType: .maximizeWindow)]
             let stage: NewAutomationStage = key.hasSuffix("action") ? .action : key.hasSuffix("review") ? .review : .input
             sheet(AddTriggerSheet(keyboardMonitor: state.keyboardMonitor, category: .keyboard, stage: stage, reviewing: stage == .input ? nil : draft)

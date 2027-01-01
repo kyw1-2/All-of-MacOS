@@ -251,7 +251,7 @@ final class ClipboardVeilTests: XCTestCase {
 @MainActor
 final class NewAutomationNoteTests: XCTestCase {
     private func shortcut(_ name: String, app: String? = nil, actions: [ActionType] = [.maximizeWindow]) -> Trigger {
-        var trigger = Trigger(name: name, input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: NSEvent.ModifierFlags.command.rawValue)), appBundleID: app)
+        var trigger = Trigger(name: name, input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: .command)), appBundleID: app)
         trigger.actions = actions.map { TriggerAction(actionType: $0) }
         return trigger
     }
