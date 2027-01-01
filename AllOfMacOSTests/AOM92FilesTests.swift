@@ -219,6 +219,26 @@ final class AOM92FilesTests: XCTestCase {
 
     // MARK: Folder Rules
 
+    @MainActor func testFolderResolutionPrecedesEventsAndStoppedStreamsStaySilent() async {
+        let delivered = expectation(description: "current stream")
+        let old = FolderRulesWatcher.Registration(["/old"], deep: [], resolve: { _ in "/volume" }) { _ in
+            XCTFail("stopped stream delivered a queued change")
+        }
+        old.queue.async { old.received(["/volume"], flags: [0]) }
+        old.stop()
+        let current = FolderRulesWatcher.Registration(["/link"], deep: [], resolve: { path in
+            XCTAssertFalse(Thread.isMainThread)
+            return "/volume"
+        }) { changes in
+            XCTAssertEqual(changes, ["/link": ["/link/sub"]])
+            delivered.fulfill()
+        }
+        current.deep.value = ["/link"]
+        current.queue.async { current.received(["/volume/sub"], flags: [0]) }
+        await fulfillment(of: [delivered], timeout: 5)
+        current.stop()
+    }
+
     func testAChangeInASubfolderMattersOnlyToARuleThatLooksThere() {
         typealias Folder = FolderRulesWatcher.Folder
         let plain = Folder(watched: "/Users/me/Downloads", real: "/Users/me/Downloads")

@@ -9,7 +9,7 @@ import Foundation
 /// watched folders they fall under.
 public final class FolderRulesWatcher {
     private var stream: FSEventStreamRef?
-    private let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules.events", qos: .utility)
+    private var registration: Registration?
     public private(set) var paths: [String] = []
 
     /// A watched folder, as it is configured and as macOS names it, and
@@ -19,7 +19,7 @@ public final class FolderRulesWatcher {
         var real: String
         var isDeep = false
     }
-    private let folders = AOMLocked<[Folder]>([])
+
     /// What changed: the watched folder, and the folders in it (itself
     /// included) whose contents did; nil when macOS can't say which.
     public typealias Changes = [String: Set<String>?]
@@ -33,24 +33,24 @@ public final class FolderRulesWatcher {
     public func watch(_ newPaths: [String], deep: Set<String> = []) {
         let sorted = Array(Set(newPaths)).sorted()
         guard sorted != paths || (stream == nil && !sorted.isEmpty) else {
-            folders.withValue { list in
-                for index in list.indices { list[index].isDeep = deep.contains(list[index].watched) }
-            }
+            registration?.deep.value = deep
             return
         }
         stop()
-        paths = sorted
         guard !sorted.isEmpty else { return }
-        folders.value = sorted.map {
-            Folder(watched: $0, real: URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path, isDeep: deep.contains($0))
-        }
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
-                                           retain: nil, release: nil, copyDescription: nil)
+        let subscription = Registration(sorted, deep: deep) { [weak self] in self?.onChange?($0) }
+        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(subscription).toOpaque(),
+            retain: { raw in
+                if let raw { _ = Unmanaged<Registration>.fromOpaque(raw).retain() }
+                return raw
+            }, release: { raw in
+                if let raw { Unmanaged<Registration>.fromOpaque(raw).release() }
+            }, copyDescription: nil)
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagWatchRoot
                                              | kFSEventStreamCreateFlagNoDefer)
         let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in
             guard let info else { return }
-            let watcher = Unmanaged<FolderRulesWatcher>.fromOpaque(info).takeUnretainedValue()
+            let watcher = Unmanaged<Registration>.fromOpaque(info).takeUnretainedValue()
             let changed = (Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as NSArray) as? [String] ?? []
             var flags: [FSEventStreamEventFlags] = []
             for index in 0..<count { flags.append(eventFlags[index]) }
@@ -58,20 +58,24 @@ public final class FolderRulesWatcher {
         }
         guard let created = FSEventStreamCreate(kCFAllocatorDefault, callback, &context, sorted as CFArray,
                                                 FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 1.0, flags) else {
-            paths = []
+            subscription.stop()
             return
         }
-        FSEventStreamSetDispatchQueue(created, queue)
+        FSEventStreamSetDispatchQueue(created, subscription.queue)
         guard FSEventStreamStart(created) else {
             FSEventStreamInvalidate(created)
             FSEventStreamRelease(created)
-            paths = []
+            subscription.stop()
             return
         }
+        paths = sorted
+        registration = subscription
         stream = created
     }
 
     public func stop() {
+        registration?.stop()
+        registration = nil
         guard let stream else { return }
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
@@ -115,12 +119,44 @@ public final class FolderRulesWatcher {
 
     static func hits(_ changed: [String], in folders: [Folder]) -> Set<String> { Set(changes(changed, in: folders).keys) }
 
-    private func received(_ changed: [String], flags: [FSEventStreamEventFlags]) {
-        let lost = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
-        let vague = Set(zip(changed, flags).filter { $1 & lost != 0 }.map(\.0))
-        let changes = Self.changes(changed, vague: vague, in: folders.value)
-        guard !changes.isEmpty else { return }
-        DispatchQueue.main.async { [weak self] in self?.onChange?(changes) }
+    // Each stream has its own queue. Subscribe immediately, but resolve links
+    // before the first event is matched, without delaying a replacement stream.
+    final class Registration: @unchecked Sendable {
+        let queue = DispatchQueue(label: "com.kyw.allofmacos.folder-rules.events", qos: .utility)
+        let deep: AOMLocked<Set<String>>
+        private let active = AOMLocked(true)
+        private var folders: [Folder] = [] // event queue only
+        private let changed: (Changes) -> Void
+
+        init(_ paths: [String], deep: Set<String>,
+             resolve: @escaping @Sendable (String) -> String = { URL(fileURLWithPath: $0).resolvingSymlinksInPath().standardizedFileURL.path },
+             changed: @escaping (Changes) -> Void) {
+            self.deep = AOMLocked(deep)
+            self.changed = changed
+            queue.async { [weak self] in
+                guard let self else { return }
+                for path in paths {
+                    guard active.value else { return }
+                    folders.append(Folder(watched: path, real: resolve(path)))
+                }
+            }
+        }
+
+        func stop() { active.value = false }
+
+        func received(_ paths: [String], flags: [FSEventStreamEventFlags]) {
+            guard active.value else { return }
+            let current = deep.value
+            for i in folders.indices { folders[i].isDeep = current.contains(folders[i].watched) }
+            let lost = FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs)
+            let vague = Set(zip(paths, flags).filter { $1 & lost != 0 }.map(\.0))
+            let changes = FolderRulesWatcher.changes(paths, vague: vague, in: folders)
+            guard !changes.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, active.value else { return }
+                changed(changes)
+            }
+        }
     }
 
     public init() {}
