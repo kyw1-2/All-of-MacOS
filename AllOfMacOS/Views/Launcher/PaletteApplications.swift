@@ -142,8 +142,8 @@ enum PaletteApplications {
 
     /// A list of apps filtered by a name: English, Korean ("크롬"), or its identifier.
     static func isCalled(_ name: String, id: String = "", _ query: String) -> Bool {
-        if name.localizedCaseInsensitiveContains(query) || id.localizedCaseInsensitiveContains(query) { return true }
-        return PaletteAppNames.isKorean(query) && others(named: name).contains { $0.localizedCaseInsensitiveContains(query) }
+        if name.localizedStandardContains(query) || id.localizedStandardContains(query) { return true }
+        return PaletteAppNames.isKorean(query) && others(named: name).contains { $0.localizedStandardContains(query) }
     }
 
     /// Opening the launcher: a snapshot older than a minute is read again

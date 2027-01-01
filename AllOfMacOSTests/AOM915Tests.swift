@@ -266,4 +266,15 @@ final class OtherLayoutSearchTests: XCTestCase {
         XCTAssertEqual(SwitcherFilter.filtered(["Google Chrome", "Notes"], query: "크롬", appName: { $0 }, title: { _ in "" },
                                                others: { PaletteAppNames.others($0) }), ["Google Chrome"])
     }
+
+    /// 9.16: the values of a clipboard filter in Korean.
+    func testClipboardFiltersTakeKoreanValues() {
+        XCTAssertEqual(ClipboardSearchQuery.kind(named: "이미지"), .image)
+        XCTAssertEqual(ClipboardSearchQuery.kind(named: "링크"), .link)
+        XCTAssertEqual(ClipboardSearchQuery.kind(named: "파일"), .file)
+        for (korean, english) in [("오늘", "today"), ("어제", "yesterday"), ("그제", "2d")] {
+            XCTAssertNotNil(ClipboardSearchQuery.date(from: korean))
+            XCTAssertEqual(ClipboardSearchQuery.date(from: korean), ClipboardSearchQuery.date(from: english), korean)
+        }
+    }
 }

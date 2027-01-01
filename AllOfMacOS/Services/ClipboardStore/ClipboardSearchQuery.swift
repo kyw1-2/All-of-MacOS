@@ -62,11 +62,11 @@ struct ClipboardSearchQuery {
         let value = raw.lowercased()
         if let kind = ClipboardEntry.Kind(rawValue: value) { return kind }
         switch value {
-        case "texts", "txt", "string", "snippet", "snippets": return .text
-        case "links", "url", "urls", "web": return .link
-        case "images", "img", "picture", "pictures", "photo", "photos", "screenshot", "screenshots": return .image
-        case "files", "document", "documents", "doc", "docs": return .file
-        case "colors", "colour", "colours": return .color
+        case "texts", "txt", "string", "snippet", "snippets", "텍스트", "글", "글자": return .text
+        case "links", "url", "urls", "web", "링크", "주소": return .link
+        case "images", "img", "picture", "pictures", "photo", "photos", "screenshot", "screenshots", "이미지", "사진", "그림": return .image
+        case "files", "document", "documents", "doc", "docs", "파일", "문서": return .file
+        case "colors", "colour", "colours", "색", "색상": return .color
         default: return nil
         }
     }
@@ -90,8 +90,9 @@ struct ClipboardSearchQuery {
         }
         let today = calendar.startOfDay(for: now)
         switch lower {
-        case "today": return today
-        case "yesterday": return calendar.date(byAdding: .day, value: -1, to: today)
+        case "today", "오늘": return today
+        case "그저께", "그제": return calendar.date(byAdding: .day, value: -2, to: today)
+        case "yesterday", "어제": return calendar.date(byAdding: .day, value: -1, to: today)
         default: break
         }
         guard lower.count >= 2, let unit = lower.last, let amount = Int(lower.dropLast()), (0...3_650).contains(amount) else { return nil }
@@ -141,7 +142,8 @@ struct ClipboardSearchQuery {
                 matched = term.kind.map { entry.kind == $0 }
                     ?? (entry.kind.rawValue.caseInsensitiveCompare(term.value) == .orderedSame)
             case "from", "app":
-                matched = [entry.sourceName ?? "", entry.sourceBundleID ?? ""].contains { $0.localizedStandardContains(term.value) }
+                // 9.16: from:크롬 too.
+                matched = PaletteApplications.isCalled(entry.sourceName ?? "", id: entry.sourceBundleID ?? "", term.value)
             case "board":
                 if let ids = term.boardIDs {
                     matched = entry.pinboardIDs.contains { ids.contains($0) }
