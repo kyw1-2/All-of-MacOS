@@ -51,6 +51,7 @@ final class MicMuteLifecycleTests: XCTestCase {
         let key = controller.pushToTalkKey
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification,
                       NSWorkspace.screensDidSleepNotification, Notification.Name("com.apple.screenIsLocked"),
+                      PermissionWatchdog.accessibilityLost,
                       NSApplication.willTerminateNotification] {
             mic.writes = []
             controller.handleFlagsChanged(keyCode: key.keyCode, flags: key.deviceMask)

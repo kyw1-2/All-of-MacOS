@@ -932,18 +932,14 @@ final class AppAudioEngine {
                 // A direct session renders on its device's clock: no output
                 // to move or restart, and an AirPlay device has no software gain.
                 if session.isDirect || session.muteOnly { continue }
-                if AudioEffectsIdlePolicy.shouldRest(local: localRoute, muted: muted, playing: appPlaying,
-                                                     idleSeconds: snapshot.takenAt - session.lastPlayingAt) {
-                    rest(session)
-                } else if session.isResting, appPlaying || !localRoute {
-                    // Its output comes back below, on the route it has now.
-                    if let route { Self.routeResting(session, to: route, snapshot: snapshot) }
-                    wake(session)
-                }
+                let shouldRest = AudioEffectsIdlePolicy.shouldRest(local: localRoute, muted: muted, playing: appPlaying,
+                                                                   idleSeconds: snapshot.takenAt - session.lastPlayingAt)
+                if shouldRest { rest(session) }
                 if session.isResting {
                     setCapture(session, on: !muted)
-                    if let route { Self.routeResting(session, to: route, snapshot: snapshot) }
-                    continue
+                    guard let route else { continue }
+                    Self.routeResting(session, to: route, snapshot: snapshot)
+                    guard !shouldRest, appPlaying || !localRoute else { continue }
                 }
                 // A tap created after this snapshot was gathered is read here
                 // once; the next gather covers it.
@@ -960,11 +956,17 @@ final class AppAudioEngine {
                 guard let device = route else {
                     continue
                 }
+                if session.isResting { wake(session) }
                 let uid = device.uid
                 let ready = session.sourceToken.map { token in
                     MainActor.assumeIsolated { SharedOutputRenderer.shared.isReady(token) }
                 } ?? false
-                if session.sourceToken == nil || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
+                // A graph removed during a device-list gap has lost all its
+                // sources, even when the same UID and HAL object come back.
+                let attached = ready || (session.sourceToken.map { token in
+                    MainActor.assumeIsolated { SharedOutputRenderer.shared.isAttached(token) }
+                } ?? false)
+                if !attached || session.outputUID != uid || session.sourceToken?.deviceID != device.id {
                     guard moveOutput(session, device: device, isAirPlay: snapshot.isAirPlay(device)) else {
                         errors[app.pid] = "Couldn't move audio to \(device.name). Previous output retained; use Reconnect to retry."
                         // If the previous object vanished, retaining its mute
@@ -1080,6 +1082,12 @@ final class AppAudioEngine {
     }
 
     static func routeResting(_ session: Session, to device: AudioOutputDevice, snapshot: AudioControlSnapshot) {
+        // The first packet may arrive before the playback notification. Do
+        // not wait until after that packet to clear the old-rate queue.
+        if let format = snapshot.tapFormats[session.tapID], supports(format) {
+            session.transport?.updateSampleRate(format.mSampleRate, requiresStereo: format.mChannelsPerFrame == 2)
+            session.sampleRate = format.mSampleRate
+        }
         // The fast wake can render before another sweep supplies a gain.
         session.box.takeUnretainedValue().prepareRestingGain(snapshot.softwareGain(uid: device.uid))
         session.outputUID = device.uid
@@ -1110,9 +1118,13 @@ final class AppAudioEngine {
         MainActor.assumeIsolated {
             SharedOutputRenderer.shared.prepareLocal(device: device) { [weak self, weak session] in
                 guard let self, let session, Self.canResume(session, prepared: device, snapshot: self.controlSnapshot),
+                      self.controlSnapshot.targetOutputUID(for: session.bundleID) == device.uid,
                       self.sessions[session.pid] === session else { return }
+                guard self.moveOutput(session, device: device, isAirPlay: false) else {
+                    self.scheduleSync()
+                    return
+                }
                 self.wake(session)
-                _ = self.moveOutput(session, device: device, isAirPlay: false)
             }
         }
     }

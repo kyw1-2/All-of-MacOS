@@ -211,8 +211,9 @@ final class FocusSession {
             // the end counted until it woke: 25 minutes were eight hours of
             // focus, on the next day.
             let minutes = current.phaseMinutes
-            FocusNotes.shared.recordRound(ended: min(now, current.phaseEnd), minutes: minutes)
-            if current.plan.asksForNote, !FocusEnvironment.shared.isolated {
+            let asksForNote = current.plan.asksForNote && !FocusEnvironment.shared.isolated
+            FocusNotes.shared.recordRound(ended: min(now, current.phaseEnd), minutes: minutes, asksForNote: asksForNote)
+            if asksForNote {
                 FocusNotePrompt.shared.ask(minutes: minutes)
             }
         }
@@ -291,6 +292,7 @@ final class FocusNotes: ObservableObject {
     @Published private(set) var problem: FocusDataProblem?
     private let directory: URL
     private var loaded = false
+    private var promptedRound: UUID?
 
     init(directory: URL = FocusStorage.defaultDirectory) { self.directory = directory }
 
@@ -313,22 +315,27 @@ final class FocusNotes: ObservableObject {
         return FocusWeek.summary(rounds, now: Date())
     }
 
-    func recordRound(ended: Date, minutes: Int) {
+    func recordRound(ended: Date, minutes: Int, asksForNote: Bool = true) {
         load()
-        rounds = FocusWeek.pruned(rounds + [FocusNote(ended: ended, minutes: minutes, text: "")], now: ended)
+        let round = FocusNote(ended: ended, minutes: minutes, text: "")
+        if asksForNote { promptedRound = round.id }
+        rounds = FocusWeek.pruned(rounds + [round], now: ended)
         save()
     }
 
-    /// Writes the note on the newest round (the one that just ended).
+    /// A later round without a prompt leaves the earlier card open.
     func note(_ text: String) {
         load()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let last = rounds.indices.last else { return }
+        guard !trimmed.isEmpty, let last = rounds.firstIndex(where: { $0.id == promptedRound }) else { return }
+        promptedRound = nil
         rounds[last] = FocusNote(id: rounds[last].id, ended: rounds[last].ended, minutes: rounds[last].minutes, text: trimmed)
         save()
     }
 
     func clear() {
+        load()
+        promptedRound = nil
         rounds = []
         save()
     }

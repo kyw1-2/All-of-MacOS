@@ -2,6 +2,7 @@ import AOMCore
 import AppKit
 import Combine
 import CoreAudio
+import CoreBluetooth
 import IOBluetooth
 
 /// 7.28 (DeepSeek roadmap-16 §2.8, AirBuddy): battery levels of Bluetooth
@@ -43,6 +44,8 @@ final class BluetoothBatteries: ObservableObject {
     private var connectToken: IOBluetoothUserNotification?
     private var disconnects: [String: IOBluetoothUserNotification] = [:]
     private var screenUse: AnyCancellable?
+    private var activation: NSObjectProtocol?
+    private var inUse = false
     private var watching = false
     /// Connected before AOM listened (at launch, or while the screen was
     /// locked): macOS may tell of those as well, and they aren't news.
@@ -59,11 +62,27 @@ final class BluetoothBatteries: ObservableObject {
     func start() {
         guard showsHUD || alertsLow, LiveSystemSignalProvider.bluetoothAvailable else { stop(); return }
         if screenUse == nil {
+            activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                                            object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.reconcileAccess() }
+            }
             screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
                 guard let self else { return }
-                if inUse { self.resume() } else { self.suspend() }
+                self.inUse = inUse
+                self.reconcileAccess()
             }
-        } else if watching { refresh(reason: .periodic) }
+        } else if watching { refresh(reason: .periodic) } else { reconcileAccess() }
+    }
+
+    nonisolated static func mayMonitor(_ authorization: CBManagerAuthorization) -> Bool {
+        // Keep the initial IOBluetooth request, but never retry a denial.
+        authorization == .allowedAlways || authorization == .notDetermined
+    }
+
+    private func reconcileAccess() {
+        let wanted = inUse && Self.mayMonitor(CBManager.authorization)
+        guard wanted != watching else { return }
+        if wanted { resume() } else { suspend() }
     }
 
     private func resume() {
@@ -102,6 +121,9 @@ final class BluetoothBatteries: ObservableObject {
     }
 
     func stop() {
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        activation = nil
+        inUse = false
         screenUse = nil
         suspend()
     }
@@ -116,13 +138,13 @@ final class BluetoothBatteries: ObservableObject {
         timer?.invalidate(); timer = nil
     }
 
-    fileprivate func connection(name: String, address: String) {
-        guard watching else { return }
+    fileprivate func connection(name: String, address: String, token: IOBluetoothUserNotification) {
+        guard watching, token === connectToken else { return }
         refresh(reason: knownConnected.contains(address) ? .periodic : .connected(name: name, address: address))
     }
 
-    fileprivate func disconnection(address: String) {
-        guard watching else { return }
+    fileprivate func disconnection(address: String, token: IOBluetoothUserNotification) {
+        guard watching, token === disconnects[address] else { return }
         knownConnected.remove(address)
         disconnects.removeValue(forKey: address)?.unregister()
         generation &+= 1
@@ -138,6 +160,7 @@ final class BluetoothBatteries: ObservableObject {
         switch reason {
         case .manual: break
         case .periodic, .connected:
+            if watching, !Self.mayMonitor(CBManager.authorization) { suspend() }
             guard watching else { return }
             let connected = followConnections()
             if case .periodic = reason, !connected {
@@ -162,6 +185,7 @@ final class BluetoothBatteries: ObservableObject {
             await MainActor.run {
                 let shared = BluetoothBatteries.shared
                 shared.reading = false
+                if shared.watching { shared.reconcileAccess() }
                 // One that failed says nothing about the devices.
                 if let parsed, shared.generation == ticket {
                     shared.lastRead = Date()
@@ -287,13 +311,13 @@ final class BluetoothConnectSink: NSObject {
         let name = device.name ?? "", address = device.addressString ?? ""
         // The levels show up a few seconds after the link comes up.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(name: name, address: address) }
+            MainActor.assumeIsolated { BluetoothBatteries.shared.connection(name: name, address: address, token: note) }
         }
     }
 
     @objc func disconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let address = device.addressString ?? ""
-        AOMMain.async { BluetoothBatteries.shared.disconnection(address: address) }
+        AOMMain.async { BluetoothBatteries.shared.disconnection(address: address, token: note) }
     }
 }
 

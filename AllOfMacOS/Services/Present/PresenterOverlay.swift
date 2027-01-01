@@ -43,6 +43,8 @@ final class PresenterOverlay {
     private var views: [PresenterCanvasView] { panels.compactMap { $0.contentView as? PresenterCanvasView } }
     private var escapeMonitor: Any?
     private var screens: NSObjectProtocol?
+    private var space: NSObjectProtocol?
+    private var lensWaiting = false
     private var screenUse: AnyCancellable?
     private var inUse = true
     /// While an effect is on: the pointer's moves, and a slow look for those
@@ -91,6 +93,12 @@ final class PresenterOverlay {
     }
 
     func togglePointer(_ effect: Pointer) {
+        if effect == .magnifier, pointer != .magnifier, !ScreenCaptureService.hasPermission {
+            GestureHUD.shared.show(title: "Screen Recording Needed",
+                                   detail: "The lens reads the screen. Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title), then try again.",
+                                   icon: "plus.magnifyingglass")
+            return
+        }
         pointer = pointer == effect ? .none : effect
         ensurePanels()
         settle()
@@ -170,10 +178,18 @@ final class PresenterOverlay {
             }
         }
         if screens == nil {
+            space = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                                      object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.pointer == .magnifier else { return }
+                    self.stopLens()
+                    self.settle()
+                }
+            }
             screens = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                              object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
-                    guard !PresenterOverlay.shared.panels.isEmpty else { return }
+                    guard PresenterOverlay.shared.screens != nil else { return }
                     PresenterOverlay.shared.stopLens()
                     PresenterOverlay.shared.fitPanels()
                     PresenterOverlay.shared.settle()
@@ -228,8 +244,8 @@ final class PresenterOverlay {
     private func settle() {
         runLens()
         guard isActive || whiteboard else { tearDown(); return }
-        followPointer(inUse && pointer != .none)
-        if inUse { placeEffect() }
+        followPointer(inUse && pointer != .none && !lensWaiting)
+        if inUse && !lensWaiting { placeEffect() }
         planFades()
     }
 
@@ -242,6 +258,8 @@ final class PresenterOverlay {
         escapeMonitor = nil
         if let screens { NotificationCenter.default.removeObserver(screens) }
         screens = nil
+        if let space { NSWorkspace.shared.notificationCenter.removeObserver(space) }
+        space = nil
         panels.forEach { $0.orderOut(nil) }
         panels.removeAll()
     }
@@ -317,6 +335,7 @@ final class PresenterOverlay {
     private func stopLens() {
         lensTask?.cancel(); lensTask = nil
         lensNap?.cancel(); lensNap = nil
+        lensWaiting = false
         views.forEach { $0.showInLens(nil) }
     }
 
@@ -324,19 +343,27 @@ final class PresenterOverlay {
     private func runLens() {
         guard inUse, pointer == .magnifier else { stopLens(); return }
         guard lensTask == nil else { return }
-        guard ScreenCaptureService.hasPermission else {
-            pointer = .none
-            GestureHUD.shared.show(title: "Screen Recording Needed",
-                                   detail: "The lens reads the screen. Allow All of MacOS in System Settings › Privacy & Security › \(AOMPermission.screenRecording.title), then try again.",
-                                   icon: "plus.magnifyingglass")
-            return
-        }
         lensTask = Task {
             var content: SCShareableContent?
             var last: Data?
             var same = 0
+            var checkAt = ContinuousClock.now
             while !Task.isCancelled, pointer == .magnifier {
                 let started = ContinuousClock.now
+                if content == nil || started >= checkAt {
+                    guard ScreenCaptureService.hasPermission else {
+                        if !lensWaiting {
+                            lensWaiting = true
+                            followPointer(false)
+                            views.forEach { $0.showInLens(nil) }
+                            content = nil; last = nil; same = 0
+                        }
+                        try? await Task.sleep(for: .seconds(2))
+                        continue
+                    }
+                    checkAt = started + .seconds(1)
+                    if lensWaiting { lensWaiting = false; followPointer(true); placeEffect() }
+                }
                 if content == nil { content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
                 guard !Task.isCancelled else { break }
                 var image: CGImage?

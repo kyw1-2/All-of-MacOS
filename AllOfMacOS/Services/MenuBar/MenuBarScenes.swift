@@ -122,17 +122,19 @@ final class MenuBarSceneMonitor: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.defaultsKey),
-           let saved = try? JSONDecoder().decode([MenuBarScene].self, from: data) {
-            scenes = saved
-        } else {
-            scenes = []
-        }
+        scenes = Self.read(defaults) ?? []
+    }
+
+    private static func read(_ defaults: UserDefaults) -> [MenuBarScene]? {
+        guard let object = defaults.object(forKey: defaultsKey) else { return [] }
+        guard let data = object as? Data else { return nil }
+        return try? JSONDecoder().decode([MenuBarScene].self, from: data)
     }
 
     func setScenes(_ next: [MenuBarScene]) {
+        guard Self.read(defaults) == scenes, let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: Self.defaultsKey)
         scenes = next
-        if let data = try? JSONEncoder().encode(next) { defaults.set(data, forKey: Self.defaultsKey) }
         lastWinner = nil
         guard !PresetManager.isRunningTests, AOMModuleSwitches.shared.isOn(.menuBarHider) else { return }
         start()
@@ -141,7 +143,11 @@ final class MenuBarSceneMonitor: ObservableObject {
     /// Called at launch and after every edit: listens only while a rule is on.
     func start() {
         let wanted = scenes.contains { $0.isEnabled }
-        guard wanted else { stop(); takeBack(); return }
+        guard wanted else {
+            stop()
+            if Self.read(defaults) == scenes { takeBack() }
+            return
+        }
         if screenUse == nil {
             screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] inUse in
                 self?.screenChanged(inUse)
@@ -246,7 +252,10 @@ final class MenuBarSceneMonitor: ObservableObject {
     /// since.
     private func takeBack() {
         guard let mine = appliedByScene else { return }
-        if MenuBarPresets.applied == mine { MenuBarPresets.removeApplied() }
+        if MenuBarPresets.applied == mine {
+            MenuBarPresets.removeApplied()
+            guard MenuBarPresets.applied == nil else { return }
+        }
         appliedByScene = nil
     }
 
@@ -277,7 +286,8 @@ final class MenuBarSceneMonitor: ObservableObject {
 
     func evaluate() {
         if watched.contains(.clock) { armClock() }
-        let presets = Set(MenuBarPresets.all.map(\.name))
+        guard let saved = MenuBarPresets.read(.standard) else { return }
+        let presets = Set(saved.map(\.name))
         let winner = MenuBarSceneEngine.winner(scenes, context: Self.currentContext(needs: Self.needs(of: scenes)), presets: presets)
         guard lastWinner != .some(winner?.id) else { return }
         lastWinner = .some(winner?.id)

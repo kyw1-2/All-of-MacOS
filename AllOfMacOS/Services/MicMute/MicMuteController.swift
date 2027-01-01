@@ -280,6 +280,7 @@ final class MicMuteController: ObservableObject {
         // Neither the release nor another watchdog tick is guaranteed before
         // this process stops receiving input. End only a hold we opened.
         for (center, name) in [(appCenter, NSApplication.willTerminateNotification),
+                               (appCenter, PermissionWatchdog.accessibilityLost),
                                (sessionCenter, Notification.Name("com.apple.screenIsLocked")),
                                (workspaceCenter, NSWorkspace.screensDidSleepNotification),
                                (workspaceCenter, NSWorkspace.willSleepNotification),

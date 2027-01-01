@@ -48,13 +48,21 @@ final class SnapAssist: ObservableObject {
               let rest = SnapAssistPlan.remainder(of: screens[index].visible, beside: frame) else { return }
         serial += 1
         let serial = serial, visible = screens[index].visible
+        for (center, name) in [(NotificationCenter.default, NSApplication.didChangeScreenParametersNotification),
+                               (.default, PermissionWatchdog.accessibilityLost),
+                               (NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification)] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.dismiss() }
+            })
+        }
         // A swipe that goes on moves the window again: only where it rests counts.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.serial == serial else { return }
                 WindowManager.shared.readWindows(holdsPlacing: false) { [weak self] windows in
                     MainActor.assumeIsolated {
-                        guard let self, self.serial == serial, let windows else { return }
+                        guard let self, self.serial == serial else { return }
+                        guard let windows else { self.dismiss(); return }
                         self.offer(windows.filter { !($0.target.pid == target.pid && CFEqual($0.target.window, target.window)) },
                                    in: rest, visible: visible, beside: target.pid)
                     }
@@ -72,7 +80,7 @@ final class SnapAssist: ObservableObject {
             else { return nil }
             return (one.windowID, open.remove(at: index))
         }
-        guard !found.isEmpty, !SnapAssistPlan.isFilled(rest, windowsFrontToBack: found.map(\.window.frame)) else { return }
+        guard !found.isEmpty, !SnapAssistPlan.isFilled(rest, windowsFrontToBack: found.map(\.window.frame)) else { dismiss(); return }
         let running = Dictionary(NSWorkspace.shared.runningApplications.map { ($0.processIdentifier, $0) }, uniquingKeysWith: { first, _ in first })
         let mayPicture = CGPreflightScreenCaptureAccess()
         SwitcherThumbnailCache.shared.opened()
@@ -129,20 +137,20 @@ final class SnapAssist: ObservableObject {
             return event
         }) { monitors.append(monitor) }
         let workspace = NSWorkspace.shared.notificationCenter
-        observers = [
-            workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                guard app?.processIdentifier != pid else { return }
-                MainActor.assumeIsolated { self?.dismiss() }
-            },
-            workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.dismiss() }
-            }
-        ]
+        observers.append(workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard app?.processIdentifier != pid else { return }
+            MainActor.assumeIsolated { self?.dismiss() }
+        })
     }
 
     func dismiss() {
         serial += 1
+        observers.forEach {
+            NSWorkspace.shared.notificationCenter.removeObserver($0)
+            NotificationCenter.default.removeObserver($0)
+        }
+        observers = []
         guard let panel else { return }
         self.panel = nil
         place = nil
@@ -152,8 +160,6 @@ final class SnapAssist: ObservableObject {
         away = nil
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
-        observers = []
         AOMHUDWindow.dismiss(panel) { [weak self] in
             panel.contentView = nil
             guard let self, self.panel == nil else { return }
@@ -165,7 +171,7 @@ final class SnapAssist: ObservableObject {
     // MARK: The choice
 
     func choose(_ card: Card) {
-        guard let place, let target = card.target else { return }
+        guard let place, let target = card.target, cards.contains(where: { $0.picture === card.picture }) else { return }
         dismiss()
         placing = true
         WindowManager.shared.applySnap(place.rest, target: target, visible: place.visible) { [weak self] landed in

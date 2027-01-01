@@ -60,6 +60,9 @@ final class Workspaces: ObservableObject, AOMExtraService {
     private var epoch = 0
     /// Windows that didn't go back when they were asked to; tried again later.
     private var owed: [Saved] = []
+    private var recoveryPending = false
+    private var recoveryRead = 0
+    private var unreadableRecovery = false
     /// Chosen while windows were still on their way.
     private var next: Int?
     private var keys: Keys?
@@ -91,6 +94,12 @@ final class Workspaces: ObservableObject, AOMExtraService {
             all.save()
         }
         on(.default, NSApplication.didChangeScreenParametersNotification) { all, _ in all.displaysChanged() }
+        on(.default, PermissionWatchdog.accessibilityLost) { all, _ in
+            all.recoveryRead &+= 1
+        }
+        on(.default, PermissionWatchdog.accessibilityRecovered) { all, _ in
+            if all.recoveryPending { all.restoreOwed() }
+        }
         settingsChanged()
     }
 
@@ -130,18 +139,23 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     @discardableResult
     func go(to number: Int) -> Bool {
-        guard isOn, (1...WorkspacePlan.count).contains(number) else { return false }
+        guard isOn, !unreadableRecovery, (1...WorkspacePlan.count).contains(number) else { return false }
         guard AXIsProcessTrusted() else {
             AOMExtraNotice.warn("Workspaces Can’t Move Windows", AOMPermission.accessibility.recoveryHint, key: "workspaces")
             return false
         }
-        guard number != current else { return true }
-        guard !isMoving else { next = number; return true }
+        guard !isMoving else { if number != current { next = number }; return true }
+        if number == current {
+            guard let pending = away[number], !pending.isEmpty else { return true }
+            isMoving = true
+            bringBack(pending, to: number) { [self] in arrived() }
+            return true
+        }
         isMoving = true
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             guard epoch == self.epoch else { return }
-            guard isOn, let windows else { finishMove(); return }
+            guard isOn, AXIsProcessTrusted(), let windows else { finishMove(); return }
             let from = current, comes = away[number] ?? []
             let front = WindowManager.shared.captureTarget()
             last[from] = front.flatMap { front in windows.first { Self.same($0.target, front) }?.target }
@@ -151,35 +165,69 @@ final class Workspaces: ObservableObject, AOMExtraService {
             // What comes is there before what goes has gone: no bare desktop in between.
             // 9.6.2: written down before they go. Turned off, or gone, in the
             // middle of it, AOM left them behind the corner and knew of none.
-            if !leaves.isEmpty { away[from] = leaves; save() }
-            move(comes.map { ($0, Self.home(of: $0)) }) { [self] _ in
-                guard epoch == self.epoch else { return }
-                away[number] = nil
-                raise(number, among: comes)
+            let pending = away[from] ?? []
+            if !leaves.isEmpty { away[from] = pending + leaves; save() }
+            bringBack(comes, to: number) { [self] in
                 move(leaves.map { ($0, $0.parked) }) { [self] landed in
                     guard epoch == self.epoch else { return }
-                    // Some apps keep their windows on the display; those are in every workspace.
-                    let gone = zip(leaves, landed).compactMap { item, frame -> Item? in
-                        guard let frame, abs(frame.minX - item.parked.minX) < 40, abs(frame.minY - item.parked.minY) < 60 else {
-                            queue.async { Self.write(item.home.origin, to: item.target.window, within: 0.3) }
-                            return nil
-                        }
-                        var item = item
-                        item.parked = frame
-                        return item
+                    var failed: [Item] = []
+                    var kept = pending
+                    for (item, frame) in zip(leaves, landed) {
+                        if let frame, Self.stillParked(frame, at: item.parked) {
+                            var parked = item
+                            parked.parked = frame
+                            kept.append(parked)
+                        } else { failed.append(item) }
                     }
-                    if isOn { away[from] = gone.isEmpty ? nil : gone }
-                    arrived()
+                    undoParking(failed, in: from) { [self] unresolved in
+                        let live = Set((away[from] ?? []).map(\.id))
+                        let gone = (kept + unresolved).filter { live.contains($0.id) }
+                        away[from] = gone.isEmpty ? nil : gone
+                        arrived()
+                    }
                 }
             }
         }
         return true
     }
 
+    nonisolated static func stillParked(_ frame: CGRect?, at parked: CGRect) -> Bool {
+        guard let frame else { return true }
+        return abs(frame.minX - parked.minX) < 40 && abs(frame.minY - parked.minY) < 60
+    }
+
+    /// A timed-out park may have moved the window. Keep the saved home until
+    /// the compensating move has finished, including across stop and restart.
+    private func undoParking(_ items: [Item], in number: Int, then done: @escaping @MainActor ([Item]) -> Void) {
+        let epoch = epoch
+        move(items.map { ($0, Self.home(of: $0)) }) { [self] landed in
+            guard epoch == self.epoch else { return }
+            let live = Set((away[number] ?? []).map(\.id))
+            done(zip(items, landed).compactMap { item, frame in
+                live.contains(item.id) && Self.stillParked(frame, at: item.parked) ? item : nil
+            })
+        }
+    }
+
+    private func bringBack(_ items: [Item], to number: Int, then done: @escaping @MainActor () -> Void) {
+        let epoch = epoch
+        move(items.map { ($0, Self.home(of: $0)) }) { [self] landed in
+            guard epoch == self.epoch else { return }
+            let remaining = Set((away[number] ?? []).map(\.id))
+            var pending: [Item] = [], back: [Item] = []
+            for (item, frame) in zip(items, landed) where remaining.contains(item.id) {
+                if Self.stillParked(frame, at: item.parked) { pending.append(item) } else { back.append(item) }
+            }
+            away[number] = pending.isEmpty ? nil : pending
+            raise(number, among: back)
+            done()
+        }
+    }
+
     /// The window in front goes to another workspace; this one stays.
     @discardableResult
     func sendFront(to number: Int) -> Bool {
-        guard isOn, !isMoving, number != current, (1...WorkspacePlan.count).contains(number),
+        guard isOn, !unreadableRecovery, !isMoving, AXIsProcessTrusted(), number != current, (1...WorkspacePlan.count).contains(number),
               let front = WindowManager.shared.captureTarget() else { return false }
         isMoving = true
         let epoch = epoch
@@ -196,20 +244,22 @@ final class Workspaces: ObservableObject, AOMExtraService {
             save()
             move([(one, one.parked)]) { [self] landed in
                 guard epoch == self.epoch else { return }
-                away[number]?.removeAll { $0.id == one.id }
-                if away[number]?.isEmpty == true { away[number] = nil }
-                if let frame = landed.first ?? nil, abs(frame.minX - one.parked.minX) < 40, isOn {
-                    var one = one
-                    one.parked = frame
-                    away[number, default: []].append(one)
+                guard let index = away[number]?.firstIndex(where: { $0.id == one.id }) else { finishMove(); return }
+                if let frame = landed.first ?? nil, Self.stillParked(frame, at: one.parked) {
+                    away[number]?[index].parked = frame
                     last[number] = one.target
                     giveKeysToTheNext()
                     AOMExtraNotice.say("To Workspace \(number)", one.appName, symbol: "\(number).square", key: "workspaces")
+                    save()
+                    finishMove()
                 } else {
-                    queue.async { Self.write(one.home.origin, to: one.target.window, within: 0.3) }
+                    undoParking([one], in: number) { [self] unresolved in
+                        if unresolved.isEmpty { away[number]?.removeAll { $0.id == one.id } }
+                        if away[number]?.isEmpty == true { away[number] = nil }
+                        save()
+                        finishMove()
+                    }
                 }
-                save()
-                finishMove()
             }
         }
         return true
@@ -336,7 +386,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
                 let now = WindowManager.shared.screens().map(\.frame)
                 guard !now.isEmpty, now != self.displays else { return }
                 self.displays = now
-                let moves = self.away.values.joined().compactMap { item -> (Item, CGRect)? in
+                let moves = self.away.filter { $0.key != self.current }.values.joined().compactMap { item -> (Item, CGRect)? in
                     guard let point = WorkspacePlan.parking(for: item.home, displays: now) else { return nil }
                     return (item, CGRect(origin: point, size: item.parked.size))
                 }
@@ -408,9 +458,11 @@ final class Workspaces: ObservableObject, AOMExtraService {
     }
 
     private func save() {
+        guard !unreadableRecovery else { return }
         let saved = away.values.joined().map(Saved.init) + owed
         guard !saved.isEmpty else { UserDefaults.standard.removeObject(forKey: Self.savedKey); return }
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        UserDefaults.standard.set(data, forKey: Self.savedKey)
     }
 
     // The snapshot does not change when an AX write moves a window. Two
@@ -424,17 +476,32 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     /// Windows that an AOM that crashed left behind the corner.
     func recover() {
-        guard let data = UserDefaults.standard.data(forKey: Self.savedKey) else { return }
-        let saved = ((try? JSONDecoder().decode([Saved].self, from: data)) ?? []).filter {
+        unreadableRecovery = false
+        recoveryPending = false
+        guard let object = UserDefaults.standard.object(forKey: Self.savedKey) else { owed = []; return }
+        guard let data = object as? Data, let records = try? JSONDecoder().decode([Saved].self, from: data) else {
+            unreadableRecovery = true
+            AOMExtraNotice.warn("Workspaces Can’t Move Windows", "The saved window positions couldn’t be read.", key: "workspaces")
+            return
+        }
+        owed = records.filter {
             NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundleID
         }
-        owed = saved
-        guard !saved.isEmpty else { save(); return }
+        guard !owed.isEmpty else { save(); return }
+        recoveryPending = true
+        restoreOwed()
+    }
+
+    private func restoreOwed() {
+        guard AXIsProcessTrusted() else { return }
+        recoveryRead &+= 1
+        let request = recoveryRead
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             // Nothing was read: they stay written down.
-            guard epoch == self.epoch, var windows else { return }
-            owed = saved.filter { one in
+            guard epoch == self.epoch, request == recoveryRead, AXIsProcessTrusted(), var windows else { return }
+            recoveryPending = false
+            owed = owed.filter { one in
                 guard let window = Self.takeParkedWindow(pid: one.pid, parked: one.parked, from: &windows) else { return false }
                 return !Self.write(one.home.origin, to: window.target.window, within: 0.3)
             }

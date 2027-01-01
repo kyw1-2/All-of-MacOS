@@ -17,8 +17,14 @@ final class SharedOutputRenderer {
         fileprivate let uid: String
         let isAirPlay: Bool
         let deviceID: AudioDeviceID
-        fileprivate init(id: UUID, uid: String, deviceID: AudioDeviceID, isAirPlay: Bool = false) {
+        private weak var bus: AppAudioRenderBus?
+        init(id: UUID, uid: String, deviceID: AudioDeviceID, bus: AppAudioRenderBus, isAirPlay: Bool = false) {
             self.id = id; self.uid = uid; self.deviceID = deviceID; self.isAirPlay = isAirPlay
+            self.bus = bus
+        }
+
+        func belongs(to current: AppAudioRenderBus?) -> Bool {
+            current != nil && bus === current
         }
     }
 
@@ -29,6 +35,7 @@ final class SharedOutputRenderer {
         let deviceID: AudioDeviceID
         var observer: NSObjectProtocol?
         var failure: String?
+        var missingSince: TimeInterval?
         /// 3.3.3 (A03): this output's ring and counters in the event log;
         /// they go when the graph does (every removal path drops it).
         var eventSource: AudioEventLog.Source?
@@ -157,7 +164,7 @@ final class SharedOutputRenderer {
 
     func airPlayFailure(_ token: SourceToken) -> String? {
         guard token.isAirPlay else { return nil }
-        guard let output = airPlayOutputs[token.uid] else {
+        guard let output = airPlayOutputs[token.uid], token.belongs(to: output.bus) else {
             return "AirPlay disconnected. Native playback restored."
         }
         if case .failed(let message) = output.state { return message }
@@ -192,7 +199,7 @@ final class SharedOutputRenderer {
             guard case .ready = prepareAirPlay(device: device), let output = airPlayOutputs[uid] else { return nil }
             let id = UUID()
             output.bus.add(id: id, render: render)
-            return SourceToken(id: id, uid: uid, deviceID: device.id, isAirPlay: true)
+            return SourceToken(id: id, uid: uid, deviceID: device.id, bus: output.bus, isAirPlay: true)
         }
         if let preparation = preparations[uid] {
             // Nothing is started twice: the rest of it is waited for, but not
@@ -216,7 +223,7 @@ final class SharedOutputRenderer {
         guard let graph = graphs[uid], graph.failure == nil, graph.engine.isRunning else { return nil }
         let id = UUID()
         graph.bus.add(id: id, render: render)
-        return SourceToken(id: id, uid: uid, deviceID: device.id)
+        return SourceToken(id: id, uid: uid, deviceID: device.id, bus: graph.bus)
     }
 
     // MARK: Starting an output (9.3.1)
@@ -350,7 +357,12 @@ final class SharedOutputRenderer {
         catch { graph.failure = "Audio output could not restart: \(error.localizedDescription)" }
     }
 
+    func isAttached(_ token: SourceToken) -> Bool {
+        token.belongs(to: token.isAirPlay ? airPlayOutputs[token.uid]?.bus : graphs[token.uid]?.bus)
+    }
+
     func isReady(_ token: SourceToken) -> Bool {
+        guard isAttached(token) else { return false }
         if token.isAirPlay {
             guard let output = airPlayOutputs[token.uid], output.deviceID == token.deviceID, case .ready = output.state else { return false }
             return true
@@ -366,7 +378,8 @@ final class SharedOutputRenderer {
     func ensureRunning(token: SourceToken) -> Bool {
         // AirPlay failures release muting taps; only explicit recovery can
         // reopen the remote session. Never start a reconnect loop here.
-        guard !token.isAirPlay, let graph = graphs[token.uid], graph.deviceID == token.deviceID else { return false }
+        guard !token.isAirPlay, let graph = graphs[token.uid], graph.deviceID == token.deviceID,
+              token.belongs(to: graph.bus) else { return false }
         guard !graph.engine.isRunning else { return graph.failure == nil }
         graph.failure = nil
         do { try graph.engine.start() } catch {
@@ -376,6 +389,7 @@ final class SharedOutputRenderer {
     }
 
     func removeSource(_ token: SourceToken) {
+        guard isAttached(token) else { return }
         if token.isAirPlay {
             airPlayOutputs[token.uid]?.bus.remove(id: token.id)
             return
@@ -441,6 +455,13 @@ final class SharedOutputRenderer {
         }
         for (uid, graph) in Array(graphs) {
             let present = devices.contains { $0.uid == uid && $0.id == graph.deviceID }
+            if present { graph.missingSince = nil }
+            else if !graph.bus.hasNoLiveSources, graph.engine.isRunning,
+                    !devices.contains(where: { $0.uid == uid || $0.id == graph.deviceID }) {
+                let since = graph.missingSince ?? now
+                graph.missingSince = since
+                if now - since < Self.airPlayMissingGrace, Self.deviceIsAlive(graph.deviceID) == true { continue }
+            }
             if !present { graph.failure = "Audio output disconnected" }
             // A failed or stopped graph renders nothing, so fades do not count.
             if !present || (graph.bus.hasNoLiveSources && (graph.failure != nil || !graph.engine.isRunning)) {

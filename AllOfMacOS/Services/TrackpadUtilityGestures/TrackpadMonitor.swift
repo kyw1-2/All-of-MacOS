@@ -104,6 +104,8 @@ class TrackpadMonitor {
     private var applicableCache: (key: ApplicableKey, value: [ApplicableEntry], gestures: Set<TrackpadGesture>, drawn: DrawnGestures)?
     // Click suppression via CGEventTap
     private var clickSuppressEventTap: CFMachPort?
+    private var canSuppress = false
+    private var trustLoss: AnyCancellable?
     private var clickSuppressRunLoopSource: CFRunLoopSource?
     private var suppressedButtons = Set<Int>()
     /// Buttons whose down event was passed to the system natively. Any subsequent
@@ -265,7 +267,8 @@ class TrackpadMonitor {
         if !source.running { startHardware(reason: "registration") }
         updateEventMonitors()
         tearDownClickSuppressionTap()
-        setupClickSuppressionTap()
+        canSuppress = AXIsProcessTrusted()
+        if canSuppress { setupClickSuppressionTap() }
     }
 
     private func startHardware(reason: String) {
@@ -305,6 +308,15 @@ class TrackpadMonitor {
 
     private func setupLifecycle() {
         observeFrontmostApp()
+        // AppState refreshes the registration on recovery. Raw touches and
+        // ordinary scrolling do not require an active event tap.
+        trustLoss = NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityLost).sink { [weak self] _ in
+            guard let self else { return }
+            self.canSuppress = false
+            self.tearDownClickSuppressionTap()
+            self.invalidateRecognition()
+            self.interruptLayers()
+        }
         MainActor.assumeIsolated {
             LiveTouchState.shared.onVisibleChange = { [weak self] in self?.updateOneFingerInterest() }
         }
@@ -613,7 +625,7 @@ class TrackpadMonitor {
 
         // Only freeze the pointer when a drawing gesture is actually bound —
         // otherwise a plain drag gets swallowed by a tap nobody asked for.
-        guard suppress, AutomationGate.isOn,
+        guard suppress, !systemMonitoringEnabled || canSuppress, AutomationGate.isOn,
               TriggerSuppression.shared.allows(kind: .trackpad), !matchingTriggers(for: gesture).isEmpty else {
             stopSuppressingMouse()
             return
@@ -1455,6 +1467,8 @@ class TrackpadMonitor {
         }
     }
     private func pauseHardware() {
+        trustLoss = nil
+        canSuppress = false
         if source.onFrame != nil {
             MainActor.assumeIsolated { LiveTouchState.shared.onVisibleChange = nil }
             interruptLayers()

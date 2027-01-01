@@ -59,6 +59,13 @@ final class AOMFrontAppKeys {
             MainActor.assumeIsolated { self?.follow(app, force: false) }
         })
         observers.append(NotificationCenter.default.addObserver(
+            forName: PermissionWatchdog.accessibilityLost, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.held.removeAll()
+                self?.follow(nil, force: true)
+            }
+        })
+        observers.append(NotificationCenter.default.addObserver(
             forName: PermissionWatchdog.accessibilityRecovered, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.follow(NSWorkspace.shared.frontmostApplication, force: true) }
         })

@@ -88,6 +88,7 @@ final class CustomSnapZoneMonitor {
     }
 
     private var phase = Phase.idle
+    private var interruption: AnyCancellable?
     private var pressMonitors: [Any] = []
     private var dragMonitors: [Any] = []
     private var zones: [CustomSnapZone] = []
@@ -106,7 +107,14 @@ final class CustomSnapZoneMonitor {
         self.requiresOption = requiresOption; self.showsPreview = showsPreview
         unregister()
         zones = newZones.filter { $0.isEnabled && $0.isValid }
-        guard !zones.isEmpty else { return }
+        guard !zones.isEmpty, AXIsProcessTrusted() else { return }
+        interruption = NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification),
+                   NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityLost))
+            .sink { [weak self] note in
+                if note.name == PermissionWatchdog.accessibilityLost { self?.unregister() }
+                else { self?.clear() }
+            }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseUp]
         let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             self?.press(event)
@@ -357,6 +365,7 @@ final class CustomSnapZoneMonitor {
     func letGoOfCarried() { clear() }
 
     func unregister() {
+        interruption = nil
         pressMonitors.forEach(NSEvent.removeMonitor)
         pressMonitors.removeAll()
         isMonitoring = false
