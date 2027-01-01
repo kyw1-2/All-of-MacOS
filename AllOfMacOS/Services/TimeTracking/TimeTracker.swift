@@ -306,8 +306,7 @@ final class TimeTracker: ObservableObject {
     private var lastSave = Date.distantPast
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Key.projects),
-           let saved = try? JSONDecoder().decode([TimeProject].self, from: data) { projects = saved }
+        if let saved = StoredPreference.read([TimeProject].self, key: Key.projects, in: UserDefaults.standard) { projects = saved }
         if let raw = UserDefaults.standard.dictionary(forKey: Key.categories) as? [String: String] {
             categories = raw.compactMapValues(TimeCategory.init(rawValue:))
         }

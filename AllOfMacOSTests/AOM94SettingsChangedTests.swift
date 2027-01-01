@@ -139,6 +139,30 @@ final class AOM94SettingsChangedTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "AOMCaptureFormat"))
     }
 
+    func testUnreadablePreferencesSurviveEditsWithoutDuplicatingRecoveryCopies() throws {
+        let (defaults, _) = defaults()
+        let bad = Data("[".utf8)
+        let keys = [CopyRuleStore.defaultsKey, SmartPinboardRuleStore.defaultsKey,
+                    PaletteFolderFavorites.key, PaletteHotkeyStore.key]
+        for key in keys { defaults.set(bad, forKey: key) }
+        _ = PaletteHotkeyStore(defaults: defaults)
+        let rules = CopyRuleStore(defaults: defaults)
+        _ = CopyRuleStore(defaults: defaults)
+        let boards = SmartPinboardRuleStore(defaults: defaults)
+        let favorites = PaletteFolderFavorites(defaults: defaults)
+        rules.save([])
+        boards.setRules([], for: UUID())
+        favorites.add(URL(fileURLWithPath: "/Synthetic"), query: "example")
+        for key in keys {
+            XCTAssertEqual(defaults.data(forKey: key + ".unreadable"), bad)
+            XCTAssertNil(defaults.object(forKey: key + ".unreadable.2"))
+        }
+        XCTAssertEqual(PaletteFolderFavorites(defaults: defaults).items.count, 1)
+        defaults.set(Data("[]".utf8), forKey: "valid")
+        XCTAssertEqual(StoredPreference.read([Int].self, key: "valid", in: defaults), [])
+        XCTAssertNil(defaults.object(forKey: "valid.unreadable"))
+    }
+
     func testSettingsHistoryPreservesDamageAndMergesEarlyChanges() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

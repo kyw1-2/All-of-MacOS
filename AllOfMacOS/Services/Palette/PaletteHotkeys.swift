@@ -121,8 +121,7 @@ final class PaletteHotkeyStore: ObservableObject {
         } else {
             self.defaults = (PresetManager.isRunningTests || PresetManager.isUIPreview) ? nil : .standard
         }
-        if let data = self.defaults?.data(forKey: Self.key),
-           let saved = try? JSONDecoder().decode([PaletteHotkey].self, from: data) {
+        if let saved = StoredPreference.read([PaletteHotkey].self, key: Self.key, in: self.defaults) {
             bindings = saved
         }
     }
