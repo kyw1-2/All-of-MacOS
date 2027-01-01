@@ -144,8 +144,13 @@ final class Workspaces: ObservableObject, AOMExtraService {
             AOMExtraNotice.warn("Workspaces Can’t Move Windows", AOMPermission.accessibility.recoveryHint, key: "workspaces")
             return false
         }
-        guard number != current else { return true }
-        guard !isMoving else { next = number; return true }
+        guard !isMoving else { if number != current { next = number }; return true }
+        if number == current {
+            guard let pending = away[number], !pending.isEmpty else { return true }
+            isMoving = true
+            bringBack(pending, to: number) { [self] in arrived() }
+            return true
+        }
         isMoving = true
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
@@ -160,11 +165,9 @@ final class Workspaces: ObservableObject, AOMExtraService {
             // What comes is there before what goes has gone: no bare desktop in between.
             // 9.6.2: written down before they go. Turned off, or gone, in the
             // middle of it, AOM left them behind the corner and knew of none.
-            if !leaves.isEmpty { away[from] = leaves; save() }
-            move(comes.map { ($0, Self.home(of: $0)) }) { [self] _ in
-                guard epoch == self.epoch else { return }
-                away[number] = nil
-                raise(number, among: comes)
+            let pending = away[from] ?? []
+            if !leaves.isEmpty { away[from] = pending + leaves; save() }
+            bringBack(comes, to: number) { [self] in
                 move(leaves.map { ($0, $0.parked) }) { [self] landed in
                     guard epoch == self.epoch else { return }
                     // Some apps keep their windows on the display; those are in every workspace.
@@ -177,12 +180,33 @@ final class Workspaces: ObservableObject, AOMExtraService {
                         item.parked = frame
                         return item
                     }
-                    if isOn { away[from] = gone.isEmpty ? nil : gone }
+                    let kept = pending + gone
+                    if isOn { away[from] = kept.isEmpty ? nil : kept }
                     arrived()
                 }
             }
         }
         return true
+    }
+
+    nonisolated static func stillParked(_ frame: CGRect?, at parked: CGRect) -> Bool {
+        guard let frame else { return true }
+        return abs(frame.minX - parked.minX) < 40 && abs(frame.minY - parked.minY) < 60
+    }
+
+    private func bringBack(_ items: [Item], to number: Int, then done: @escaping @MainActor () -> Void) {
+        let epoch = epoch
+        move(items.map { ($0, Self.home(of: $0)) }) { [self] landed in
+            guard epoch == self.epoch else { return }
+            let remaining = Set((away[number] ?? []).map(\.id))
+            var pending: [Item] = [], back: [Item] = []
+            for (item, frame) in zip(items, landed) where remaining.contains(item.id) {
+                if Self.stillParked(frame, at: item.parked) { pending.append(item) } else { back.append(item) }
+            }
+            away[number] = pending.isEmpty ? nil : pending
+            raise(number, among: back)
+            done()
+        }
     }
 
     /// The window in front goes to another workspace; this one stays.
@@ -345,7 +369,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
                 let now = WindowManager.shared.screens().map(\.frame)
                 guard !now.isEmpty, now != self.displays else { return }
                 self.displays = now
-                let moves = self.away.values.joined().compactMap { item -> (Item, CGRect)? in
+                let moves = self.away.filter { $0.key != self.current }.values.joined().compactMap { item -> (Item, CGRect)? in
                     guard let point = WorkspacePlan.parking(for: item.home, displays: now) else { return nil }
                     return (item, CGRect(origin: point, size: item.parked.size))
                 }

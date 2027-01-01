@@ -4,6 +4,13 @@ import XCTest
 
 @MainActor
 final class AOM916ServiceRecoveryTests: XCTestCase {
+    func testWorkspaceReturnNeedsEvidenceOfLeavingTheCorner() {
+        let parked = CGRect(x: 1439, y: 899, width: 800, height: 500)
+        XCTAssertTrue(Workspaces.stillParked(nil, at: parked))
+        XCTAssertTrue(Workspaces.stillParked(parked.offsetBy(dx: -3, dy: -1), at: parked))
+        XCTAssertFalse(Workspaces.stillParked(parked.offsetBy(dx: -900, dy: -800), at: parked))
+    }
+
     func testWindowReturnNeverPicksTheFirstOfOverlappingSiblings() {
         let frame = CGRect(x: 40, y: 0, width: 900, height: 700)
         XCTAssertNil(WindowReturn.uniqueMatch(pid: 17, frame: frame, among: [(17, frame), (17, frame)]))
