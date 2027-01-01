@@ -105,4 +105,27 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(restarts, 1)
         XCTAssertFalse(icons.isHidingIcons)
     }
+
+    func testFocusRecoveryClearsOnlyTheTakeThatSucceeded() throws {
+        let file = try folder().appendingPathComponent("focus.json")
+        let original = RecordingFocus.journalURL, runner = RecordingFocus.runner
+        defer { RecordingFocus.runner = runner; RecordingFocus.journalURL = original }
+        RecordingFocus.journalURL = file
+        var finish: ((Bool) -> Void)?
+        RecordingFocus.runner = { name, done in XCTAssertEqual(name, "Off"); finish = done }
+        let legacy = ["offShortcut": "Off"]
+        XCTAssertTrue(RecordingSystemState.write(legacy, to: file))
+        RecordingFocus.recoverAfterUnexpectedExit()
+        XCTAssertEqual(RecordingSystemState.read(file), legacy)
+        try XCTUnwrap(finish)(false)
+        XCTAssertEqual(RecordingSystemState.read(file), legacy)
+        RecordingFocus.recoverAfterUnexpectedExit()
+        let newer = ["offShortcut": "Off", "take": "next"]
+        XCTAssertTrue(RecordingSystemState.write(newer, to: file))
+        try XCTUnwrap(finish)(true)
+        XCTAssertEqual(RecordingSystemState.read(file), newer)
+        RecordingFocus.recoverAfterUnexpectedExit()
+        try XCTUnwrap(finish)(true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
 }
