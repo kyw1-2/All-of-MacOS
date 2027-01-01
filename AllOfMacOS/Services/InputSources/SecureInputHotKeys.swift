@@ -176,11 +176,6 @@ final class SecureInputHotKeys {
         // keeps the front PID the notification gave: reading
         // `frontmostApplication.processIdentifier` twice a second was a
         // synchronous LaunchServices round trip each time.
-        activation = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                self?.refresh(front: app?.processIdentifier ?? NSWorkspace.shared.frontmostApplication?.processIdentifier)
-            }
         // 9.2: and not while the screen is off or locked, where a hot key may
         // never act.
         MainActor.assumeIsolated { screenUse = AOMScreenUse.shared.$isInUse.sink { [weak self] in self?.watch($0) } }
@@ -189,12 +184,19 @@ final class SecureInputHotKeys {
     private func watch(_ inUse: Bool) {
         timer?.invalidate()
         timer = nil
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation); self.activation = nil }
         guard inUse else {
             if !held.isEmpty { cancel(); held.removeAll() }
             unregister()
             steadySince = nil
             return
         }
+        activation = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                guard let self, self.timer != nil else { return }
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                self.refresh(front: app?.processIdentifier ?? NSWorkspace.shared.frontmostApplication?.processIdentifier)
+            }
         refresh(front: NSWorkspace.shared.frontmostApplication?.processIdentifier)
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             guard let self else { return }
