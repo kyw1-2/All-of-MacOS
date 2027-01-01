@@ -38,7 +38,7 @@ extension QuickCommandPalette {
                     .aomText(AOMFont.command.weight(.medium), searchScope == .all ? AOMCraftColor.inkSecondary : AOMColor.accent)
                     .frame(width: PaletteMetrics.rowBadge)
                     .accessibilityHidden(true)
-                if searchScope == .all, let match = PaletteQuicklinks.match(query, in: quicklinks.links),
+                if searchScope == .all, let match = typedQuicklink,
                    !(match.link.keyword == "brew" && match.link.template == "https://formulae.brew.sh/formula/{query}") {
                     Text(match.link.name)
                         .aomText(AOMFont.callout.weight(.semibold), AOMCraftColor.ink)

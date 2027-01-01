@@ -194,6 +194,28 @@ final class OtherLayoutSearchTests: XCTestCase {
         XCTAssertEqual(SwitcherFilter.filtered(names, query: "", appName: { $0 }, title: { _ in "" }), names)
     }
 
+    /// 9.16: "구글 고양이" is "g 고양이", unless an app is called that.
+    func testQuicklinksByTheirKoreanNames() {
+        let links = PaletteQuicklinks.defaults
+        func found(_ text: String) -> [String] {
+            QuickCommandPalette.spokenQuicklink(text, in: links) { "구글 크롬".hasPrefix($0) }.map { [$0.link.keyword, $0.query] } ?? []
+        }
+        XCTAssertEqual(found("구글 고양이 사진"), ["g", "고양이 사진"])
+        XCTAssertEqual(found("네이버 환율"), ["n", "환율"])
+        XCTAssertEqual(found("rnrmf news"), ["g", "news"], "typed with English on")
+        XCTAssertEqual(found("spdlqj skfTl"), ["n", "날씨"])
+        XCTAssertEqual(found("구글 크"), [], "Google Chrome, half typed")
+        XCTAssertEqual(found("구글"), [])
+        XCTAssertEqual(found("google maps"), [])
+        func host(_ keyword: String, _ query: String) -> String? {
+            links.first { $0.keyword == keyword }.flatMap { PaletteQuicklinks.url(for: $0, query: query)?.absoluteString }
+        }
+        XCTAssertEqual(host("w", "Seoul"), "https://en.wikipedia.org/w/index.php?search=Seoul")
+        XCTAssertEqual(host("w", "서울")?.hasPrefix("https://ko.wikipedia.org/"), true)
+        XCTAssertEqual(host("p", "hello"), "https://papago.naver.com/?sk=auto&tk=ko&st=hello")
+        XCTAssertEqual(host("p", "안녕")?.contains("sk=ko&tk=en"), true, "not Korean into Korean")
+    }
+
     /// 9.16: an app with an English name by its Korean one.
     func testAppsAreFoundByTheirKoreanNames() throws {
         let app = FileManager.default.temporaryDirectory.appendingPathComponent("Sums \(UUID().uuidString).app")

@@ -85,12 +85,24 @@ public enum PaletteQuicklinks {
         guard validationProblem(link) == nil else { return nil }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let encoded = encode(trimmed)
-        let filled = link.trimmed.template
+        let filled = inTheLanguage(of: trimmed, link.trimmed.template)
             .replacingOccurrences(of: placeholder, with: encoded)
             .replacingOccurrences(of: alternatePlaceholder, with: encoded)
         guard let url = URL(string: filled), let scheme = url.scheme?.lowercased(),
               !refusedSchemes.contains(scheme) else { return nil }
         return url
+    }
+
+    /// 9.16: two of the links AOM came with went nowhere for a Korean word:
+    /// the English Wikipedia has none of them, and Papago was asked to turn
+    /// Korean into Korean. An address the person wrote is left as it is.
+    private static func inTheLanguage(of query: String, _ template: String) -> String {
+        guard query.unicodeScalars.contains(where: { (0xAC00...0xD7A3).contains($0.value) }) else { return template }
+        switch template {
+        case "https://en.wikipedia.org/w/index.php?search={query}": return "https://ko.wikipedia.org/w/index.php?search={query}"
+        case "https://papago.naver.com/?sk=auto&tk=ko&st={query}": return "https://papago.naver.com/?sk=ko&tk=en&st={query}"
+        default: return template
+        }
     }
 
     public static func hasPlaceholder(_ link: PaletteQuicklink) -> Bool {
@@ -117,6 +129,31 @@ public enum PaletteQuicklinks {
         return Match(link: link, query: query)
     }
 
+    /// 9.16: what a link is called in Korean ("네이버 환율").
+    public static func spoken(_ link: PaletteQuicklink) -> [String] {
+        switch link.name.lowercased() {
+        case "google": ["구글"]
+        case "naver": ["네이버"]
+        case "github": ["깃허브", "깃헙"]
+        case "youtube": ["유튜브", "유투브"]
+        case "reddit": ["레딧"]
+        case "wikipedia": ["위키백과", "위키피디아", "위키"]
+        case "papago": ["파파고"]
+        case "apple maps": ["지도"]
+        default: []
+        }
+    }
+
+    /// A search that begins with a link's Korean name. Unlike the short
+    /// keywords these are words of their own, so nothing until there is
+    /// something to search for.
+    public static func spokenMatch(_ text: String, in links: [PaletteQuicklink]) -> Match? {
+        let words = text.split(maxSplits: 1, whereSeparator: \.isWhitespace).map(String.init)
+        guard words.count == 2, let link = links.first(where: { $0.isEnabled && hasPlaceholder($0) && spoken($0).contains(words[0]) }) else { return nil }
+        let query = words[1].trimmingCharacters(in: .whitespaces)
+        return query.isEmpty ? nil : Match(link: link, query: query)
+    }
+
     /// Links whose keyword or name starts with `text` (typing "gh" or
     /// "Git" offers GitHub before the space).
     public static func suggestions(_ text: String, in links: [PaletteQuicklink]) -> [PaletteQuicklink] {
@@ -124,7 +161,7 @@ public enum PaletteQuicklinks {
         guard !needle.isEmpty, !needle.contains(" ") else { return [] }
         return links.filter { link in
             link.isEnabled && (link.keyword.lowercased() == needle
-                               || (needle.count >= 2 && link.name.lowercased().hasPrefix(needle)))
+                               || (needle.count >= 2 && (link.name.lowercased().hasPrefix(needle) || spoken(link).contains { $0.hasPrefix(needle) })))
         }
     }
 

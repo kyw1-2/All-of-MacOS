@@ -251,7 +251,7 @@ extension QuickCommandPalette {
         items += world
         let duration = timerItems() + makerItems() + keepAwakeDurationItems() + focusDurationItems()
         items += duration.isEmpty && world.isEmpty && sum == nil ? sentenceItems() : duration
-        let quicklink = PaletteQuicklinks.match(query, in: quicklinks.links)
+        let quicklink = typedQuicklink
         items += quicklinkItems(quicklink)
         items += scriptInlineArgumentItems()
         items = items.map(withHotkey)
@@ -459,6 +459,23 @@ extension QuickCommandPalette {
             placement: .pinned, accessory: "Event")]
     }
 
+    /// "g cats", or "구글 고양이" when no app is called that ("구글 크롬").
+    var typedQuicklink: PaletteQuicklinks.Match? {
+        let links = quicklinks.links
+        if let match = PaletteQuicklinks.match(query, in: links) { return match }
+        guard trimmed.contains(" ") else { return nil }
+        return Self.spokenQuicklink(trimmed, in: links) { text in
+            PaletteApplications.all().contains { app in ([app.name] + app.others).contains { $0.range(of: text, options: [.caseInsensitive, .anchored]) != nil } }
+        }
+    }
+
+    static func spokenQuicklink(_ text: String, in links: [PaletteQuicklink], isApp: (String) -> Bool) -> PaletteQuicklinks.Match? {
+        for text in [text, HangulLayoutConverter.mistypedWords(text)].compactMap({ $0 }) {
+            if let match = PaletteQuicklinks.spokenMatch(text, in: links) { return isApp(text) ? nil : match }
+        }
+        return nil
+    }
+
     private func quicklinkItems(_ match: PaletteQuicklinks.Match?) -> [PaletteItem] {
         guard isSearching else { return [] }
         let links = quicklinks.links
@@ -492,7 +509,7 @@ extension QuickCommandPalette {
                                 placement: .pinned, accessory: link.keyword)]
         }
         return PaletteQuicklinks.suggestions(trimmed, in: links).map { link in
-            PaletteItem(id: "quicklink.\(link.id)", title: link.name,
+            var item = PaletteItem(id: "quicklink.\(link.id)", title: link.name,
                         subtitle: PaletteQuicklinks.hasPlaceholder(link) ? "Type “\(link.keyword) ” and a search" : "Quicklink",
                         icon: "link", section: .quicklinks,
                         // 6.7 (report L1): the panel stays while the keyword waits for its search.
@@ -506,6 +523,8 @@ extension QuickCommandPalette {
                             }
                         },
                         accessory: link.keyword)
+            item.keywords = PaletteQuicklinks.spoken(link).joined(separator: " ")
+            return item
         }
     }
 

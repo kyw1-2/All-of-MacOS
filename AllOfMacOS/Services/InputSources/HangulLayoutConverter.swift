@@ -98,6 +98,13 @@ enum HangulLayoutConverter {
         return other == text ? nil : other
     }
 
+    /// Each word as it was meant: "rnrmf news" is "구글 news". Nil when none changes.
+    static func mistypedWords(_ text: String) -> String? {
+        let words = text.split(separator: " ", omittingEmptySubsequences: false).map { looksLikeMistypedKorean(String($0)) ? toHangul(String($0)) : String($0) }
+        let out = words.joined(separator: " ")
+        return out == text ? nil : out
+    }
+
     /// What `find` returns for `query`; only when that is nothing, what it
     /// returns for the same keys on the other layout.
     static func found<Found: Collection>(_ query: String, _ find: (String) -> Found) -> Found {
