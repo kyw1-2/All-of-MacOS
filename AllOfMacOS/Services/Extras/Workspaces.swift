@@ -170,19 +170,21 @@ final class Workspaces: ObservableObject, AOMExtraService {
             bringBack(comes, to: number) { [self] in
                 move(leaves.map { ($0, $0.parked) }) { [self] landed in
                     guard epoch == self.epoch else { return }
-                    // Some apps keep their windows on the display; those are in every workspace.
-                    let gone = zip(leaves, landed).compactMap { item, frame -> Item? in
-                        guard let frame, abs(frame.minX - item.parked.minX) < 40, abs(frame.minY - item.parked.minY) < 60 else {
-                            queue.async { Self.write(item.home.origin, to: item.target.window, within: 0.3) }
-                            return nil
-                        }
-                        var item = item
-                        item.parked = frame
-                        return item
+                    var failed: [Item] = []
+                    var kept = pending
+                    for (item, frame) in zip(leaves, landed) {
+                        if let frame, Self.stillParked(frame, at: item.parked) {
+                            var parked = item
+                            parked.parked = frame
+                            kept.append(parked)
+                        } else { failed.append(item) }
                     }
-                    let kept = pending + gone
-                    if isOn { away[from] = kept.isEmpty ? nil : kept }
-                    arrived()
+                    undoParking(failed, in: from) { [self] unresolved in
+                        let live = Set((away[from] ?? []).map(\.id))
+                        let gone = (kept + unresolved).filter { live.contains($0.id) }
+                        away[from] = gone.isEmpty ? nil : gone
+                        arrived()
+                    }
                 }
             }
         }
@@ -192,6 +194,19 @@ final class Workspaces: ObservableObject, AOMExtraService {
     nonisolated static func stillParked(_ frame: CGRect?, at parked: CGRect) -> Bool {
         guard let frame else { return true }
         return abs(frame.minX - parked.minX) < 40 && abs(frame.minY - parked.minY) < 60
+    }
+
+    /// A timed-out park may have moved the window. Keep the saved home until
+    /// the compensating move has finished, including across stop and restart.
+    private func undoParking(_ items: [Item], in number: Int, then done: @escaping @MainActor ([Item]) -> Void) {
+        let epoch = epoch
+        move(items.map { ($0, Self.home(of: $0)) }) { [self] landed in
+            guard epoch == self.epoch else { return }
+            let live = Set((away[number] ?? []).map(\.id))
+            done(zip(items, landed).compactMap { item, frame in
+                live.contains(item.id) && Self.stillParked(frame, at: item.parked) ? item : nil
+            })
+        }
     }
 
     private func bringBack(_ items: [Item], to number: Int, then done: @escaping @MainActor () -> Void) {
@@ -229,20 +244,22 @@ final class Workspaces: ObservableObject, AOMExtraService {
             save()
             move([(one, one.parked)]) { [self] landed in
                 guard epoch == self.epoch else { return }
-                away[number]?.removeAll { $0.id == one.id }
-                if away[number]?.isEmpty == true { away[number] = nil }
-                if let frame = landed.first ?? nil, abs(frame.minX - one.parked.minX) < 40, isOn {
-                    var one = one
-                    one.parked = frame
-                    away[number, default: []].append(one)
+                guard let index = away[number]?.firstIndex(where: { $0.id == one.id }) else { finishMove(); return }
+                if let frame = landed.first ?? nil, Self.stillParked(frame, at: one.parked) {
+                    away[number]?[index].parked = frame
                     last[number] = one.target
                     giveKeysToTheNext()
                     AOMExtraNotice.say("To Workspace \(number)", one.appName, symbol: "\(number).square", key: "workspaces")
+                    save()
+                    finishMove()
                 } else {
-                    queue.async { Self.write(one.home.origin, to: one.target.window, within: 0.3) }
+                    undoParking([one], in: number) { [self] unresolved in
+                        if unresolved.isEmpty { away[number]?.removeAll { $0.id == one.id } }
+                        if away[number]?.isEmpty == true { away[number] = nil }
+                        save()
+                        finishMove()
+                    }
                 }
-                save()
-                finishMove()
             }
         }
         return true
