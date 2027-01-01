@@ -85,4 +85,24 @@ final class AOM916PersistenceTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: store.activityURL.path, withDestinationPath: "unavailable")
         XCTAssertNil(store.loadActivity())
     }
+
+    func testBrokenDesktopJournalDoesNotRemoveFinderPreference() throws {
+        let file = try folder().appendingPathComponent("desktop.json")
+        var setting: Bool? = false
+        var restarts = 0
+        let icons = RecordingDesktopIcons(journal: file, finder: .init(
+            read: { setting }, write: { setting = $0 }, restart: { restarts += 1 }))
+        for json in ["{", #"{"previous":"maybe"}"#, #"{"unknown":"true"}"#] {
+            try Data(json.utf8).write(to: file)
+            icons.restore()
+            XCTAssertEqual(setting, false)
+            XCTAssertEqual(restarts, 0)
+            XCTAssertEqual(try Data(contentsOf: file), Data(json.utf8))
+        }
+        try Data("{}".utf8).write(to: file)
+        icons.restore()
+        XCTAssertNil(setting)
+        XCTAssertEqual(restarts, 1)
+        XCTAssertFalse(icons.isHidingIcons)
+    }
 }
