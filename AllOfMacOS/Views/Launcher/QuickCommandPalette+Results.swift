@@ -464,7 +464,7 @@ extension QuickCommandPalette {
                                                  effect: .push(.clipboardCompare(entry.id))) {})
             }
             let previewFile = Self.previewFile(entry)
-            var item = screenRow("cliphistory.\(entry.id.uuidString)", entry.title,
+            var item = screenRow("cliphistory.\(entry.id.uuidString)", ClipboardVeil.name(entry),
                            [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                            icon: entry.kind.symbol, group: nil, section: .clipboard,
                            primary: PaletteAction(title: pasteTitle, symbol: "doc.on.clipboard") {

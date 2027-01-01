@@ -122,6 +122,7 @@ struct AOMTodayRecentCard: View {
     @StateObject private var clips = WorkspaceValueProjection(clipboard: ClipboardStore.shared)
     @StateObject private var captures = WorkspaceValueProjection(captures: CaptureHistory.shared)
     @State private var copyGate = WorkspaceCopyGate()
+    @ObservedObject private var clipboardPreferences = ClipboardPreferences.shared
     /// Read in actions, not observed.
     @Environment(\.aomPageActivity) private var pageActivity
 
@@ -212,9 +213,10 @@ struct AOMTodayRecentCard: View {
     }
 
     private func clipRow(_ clip: WorkspaceClipboardSummary.Item) -> some View {
-        Button { copyClip(clip) } label: {
+        let title = clipboardPreferences.hides(clip.id) ? clip.words : clip.title
+        return Button { copyClip(clip) } label: {
             HStack(spacing: AOMSpace.x2) {
-                Text(clip.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
+                Text(title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
                 Spacer(minLength: AOMSpace.x2)
                 if let source = clip.sourceName { Text(source).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
                 Image(systemName: "doc.on.doc").foregroundStyle(AOMColor.textGuide).imageScale(.small).accessibilityHidden(true)
@@ -224,8 +226,8 @@ struct AOMTodayRecentCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(AOMRowButtonStyle())
-        .help("Copy again: \(clip.title)")
-        .accessibilityLabel("Copy again: \(clip.title)")
+        .help("Copy again: \(title)")
+        .accessibilityLabel("Copy again: \(title)")
     }
 }
 

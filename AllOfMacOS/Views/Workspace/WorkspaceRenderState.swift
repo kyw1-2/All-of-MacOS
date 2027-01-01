@@ -42,6 +42,8 @@ struct WorkspaceClipboardSummary: Equatable {
     struct Item: Equatable {
         let intent: ClipboardLibraryIntent
         let title: String
+        /// What stands in for the title while contents are hidden (9.16.0).
+        let words: String
         let sourceName: String?
         let lastCopiedAt: Date
         var id: UUID { intent.id }
@@ -49,6 +51,7 @@ struct WorkspaceClipboardSummary: Equatable {
         @MainActor init(_ entry: ClipboardEntry) {
             intent = ClipboardLibraryIntent(entry)
             title = Self.label(entry.title)
+            words = ClipboardVeil.words(entry)
             sourceName = entry.sourceName
             lastCopiedAt = entry.lastCopiedAt
         }

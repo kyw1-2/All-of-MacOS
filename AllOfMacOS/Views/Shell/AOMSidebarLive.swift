@@ -134,6 +134,7 @@ private extension WorkspaceValueProjection where Value == AOMSidebarClip {
 private struct AOMSidebarClipTile: View {
     let size: CGFloat
     @StateObject private var clip = WorkspaceValueProjection(lastOf: ClipboardStore.shared)
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
         if let entry = shown {
@@ -156,7 +157,7 @@ private struct AOMSidebarClipTile: View {
     private var icon: some View { AOMSidebarGlyph(tab: .clipboard, size: size) }
 
     private var shown: ClipboardEntry? {
-        guard let id = clip.value.last,
+        guard !preferences.hidesContents, let id = clip.value.last,
               let entry = ClipboardStore.shared.visibleEntries().first(where: { $0.id == id }) else { return nil }
         return entry
     }

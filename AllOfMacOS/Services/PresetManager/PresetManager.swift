@@ -237,7 +237,7 @@ class PresetManager {
             AudioUnitEffectHost.choiceKey, AudioUnitEffectHost.stateKey,
             // Clipboard preferences (never the history itself).
             "AOMClipboardSettings.v1", "AOMClipboardQuickModifier", "AOMClipboardPlainModifier",
-            "AOMClipboardPanelHeight", "AOMClipboardShowInScreenCapture", "AOMClipboardNetworkPreviews",
+            "AOMClipboardPanelHeight", "AOMClipboardShowInScreenCapture", "AOMClipboardHidesContents", "AOMClipboardNetworkPreviews",
             "AOMClipboardLinkCards",  // 3.3.3: link cards, under the web-previews switch above
             "AOMClipboardCompact", "AOMClipboardGridLayout", "AOMPasteStackReversed",
             // Text capture.

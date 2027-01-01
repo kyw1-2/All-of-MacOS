@@ -525,6 +525,7 @@ struct ClipboardPanelView: View {
                         Button("Clear Filters") { state.clear(.filters) }
                     }
                 }
+                ClipboardVeilSwitch()
                 Button("Undo Delete") { controller.undoDelete() }.disabled(!store.canUndoDeletion)
                 Button("Erase History…") { controller.confirmEraseHistory() }
                     .disabled(!store.entries.contains { $0.pinboardIDs.isEmpty })

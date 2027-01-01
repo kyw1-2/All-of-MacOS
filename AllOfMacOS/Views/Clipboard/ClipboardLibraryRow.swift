@@ -38,6 +38,7 @@ struct ClipboardLibraryRow: View {
     @State private var isListOpen = false
 
     @Environment(\.aomCompactRows) private var compactRows
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
         let showsActions = !isPicking && (isHovered || isListOpen)
@@ -57,7 +58,7 @@ struct ClipboardLibraryRow: View {
         .frame(minHeight: compactRows ? AOMSize.rowStandard : AOMSize.clipRowMin)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
-        .help(entry.title)
+        .help(ClipboardVeil.name(entry))
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !isPicking { onCopy() } })
         .onDrag(onDrag)
         .overlay {
@@ -106,6 +107,20 @@ private struct ClipboardRowFace: View {
     let mark: Bool?
 
     var body: some View {
+        if ClipboardVeil.hides(entry) { veiled } else { face }
+    }
+
+    /// What it is, in the place of what it says.
+    private var veiled: some View {
+        beside(symbol("eye.slash")) {
+            line(AttributedString(ClipboardVeil.words(entry)), AOMFont.headline, false)
+            if let count = entry.kind == .text ? ClipboardCardSnippet.immediateCount(entry.text) : nil {
+                line(AttributedString(count == 1 ? "1 character" : "\(count.formatted()) characters"), AOMFont.callout, true)
+            }
+        }
+    }
+
+    @ViewBuilder private var face: some View {
         switch entry.kind {
         case .text: words
         case .link: link

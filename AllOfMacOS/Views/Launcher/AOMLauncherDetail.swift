@@ -13,8 +13,14 @@ struct AOMLauncherClipDetail: View {
     @State private var thumbnail: ClipboardThumbnailCache.Preview?
     @State private var characterCount: Int?
     @State private var imageUnavailable = false
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
+        // 9.16.0: Hide Contents, until this one is asked for.
+        if ClipboardVeil.hides(entry) { ClipboardVeilFace(entry: entry, large: true) } else { facts }
+    }
+
+    private var facts: some View {
         ScrollView { AOMOverlayScrollers {
             VStack(spacing: AOMSpace.x3) {
                 if let image = thumbnail?.image {

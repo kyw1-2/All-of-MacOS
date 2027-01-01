@@ -296,6 +296,9 @@ struct ClipboardSettingsView: View {
     private var privacySection: some View {
         AOMSection("Privacy & Storage",
                    help: "History is encrypted on this Mac with a key kept in AOM's own folder, readable only by your account. AOM does not upload clipboard contents or sync them to an account.") {
+            AOMToggleRow("Hide contents in clipboard lists",
+                         help: "For a shared screen. Every list says what an item is, not what it says, until you turn this off. Copy and Paste work as before, and one at a time can be shown: Space on the shelf, ⌘Y on the Clipboard page.",
+                         isOn: $preferences.hidesContents)
             AOMToggleRow("Show clipboard windows in screen sharing and recording",
                          help: "When disabled, AOM requests macOS window capture exclusion. Some capture apps may ignore this policy; test with your sharing app before displaying sensitive clips.",
                          isOn: $preferences.showInScreenCapture)

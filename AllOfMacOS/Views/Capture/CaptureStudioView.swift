@@ -498,6 +498,7 @@ struct CaptureStudioView: View {
                     .modifier(CaptureScreenAccessNotice())
                 if !history.entries.isEmpty {
                     filterBar(frame)
+                    keepingLine(frame)
                 }
             }
             .padding(.horizontal, AOMSpace.pageMargin)
@@ -793,14 +794,33 @@ struct CaptureStudioView: View {
         HStack(spacing: AOMSpace.x3) {
             AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Show", startsCompact: !names)
                 .layoutPriority(1)
-            if selection.chosen.count > 1 {
-                Button("Save \(selection.chosen.count)…") { save(chosenEntries) }
-                    .disabled(savingSelection || chosenEntries.count != selection.chosen.count)
-                    .help("Save the selected captures")
-            } else if selection.single != nil {
+            // 9.16.0: several have their Save in the line under this one, which
+            // also says where they go.
+            if selection.single != nil {
                 previewButton(preview, compact: compact)
             }
             layoutPicker(compact: !names)
+        }
+    }
+
+    /// 9.16.0: from "N captures have no file" straight to choosing them, and
+    /// from the chosen ones to saving or removing them, beside the captures.
+    @ViewBuilder private func keepingLine(_ frame: CaptureGallerySearch.Library) -> some View {
+        let unsaved = frame.results.count(.unsaved)
+        let isChoosing = selection.isPicking || selection.chosen.count > 1
+        if unsaved > 0 || isChoosing {
+            CaptureKeepingLine(
+                keeping: CaptureKeeping(unsaved: unsaved), chosen: CaptureSelectionSnapshot(chosenEntries),
+                isPicking: isChoosing, isSaving: savingSelection,
+                select: {
+                    selectedFilter = .unsaved
+                    let ids = searchResults.entries(in: .unsaved).map(\.id)
+                    selection.startPicking(with: nil)
+                    selection.chooseAll(in: ids)
+                    galleryFocused = true
+                },
+                save: { save(chosenEntries) }, remove: { requestRemoval(chosenEntries) },
+                end: { clearSelection(); galleryFocused = true })
         }
     }
 

@@ -119,7 +119,7 @@ struct AOMMadeRow: View {
         case .clip:
             if let entry = clip(mark) {
                 AOMMadeTile(time: time, detail: entry.sourceName ?? entry.kind.displayName,
-                            help: "Copy again: \(entry.title)") { take(mark) } face: { AOMClipFace(entry: entry) }
+                            help: "Copy again: \(ClipboardVeil.name(entry))") { take(mark) } face: { AOMClipFace(entry: entry) }
             }
         }
     }
@@ -184,8 +184,13 @@ private struct AOMMadeTile<Face: View>: View {
 struct AOMClipFace: View {
     let entry: ClipboardEntry
     var lines = 5
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
+        if ClipboardVeil.hides(entry) { ClipboardVeilFace(entry: entry).background(AOMColor.sunken) } else { face }
+    }
+
+    @ViewBuilder private var face: some View {
         switch entry.kind {
         case .color: color
         case .image: AOMClipPicture(entry: entry)

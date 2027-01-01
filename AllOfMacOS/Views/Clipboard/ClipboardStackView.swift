@@ -13,6 +13,7 @@ struct ClipboardStackView: View {
     @ObservedObject var store: ClipboardStore
     @ObservedObject var state: ClipboardPanelState
     let controller: ClipboardPanelController
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     private var notice: String {
         if !state.stackNotice.isEmpty { return state.stackNotice }
@@ -130,7 +131,7 @@ struct ClipboardStackView: View {
 
     /// 8.16 (N06): the step that is next, large, with its hint under it.
     private func runbookStep(_ run: PasteRunbookRun, next entry: ClipboardEntry, left: Int) -> some View {
-        let label = run.label(for: entry.id, left: left) ?? entry.title
+        let label = run.label(for: entry.id, left: left) ?? ClipboardVeil.name(entry)
         return VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             Text("Next step").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             Text(label)
@@ -193,7 +194,9 @@ struct ClipboardStackView: View {
         let canSkip = ordinal + 1 < count
         return HStack(spacing: AOMSpace.x2) {
             Group {
-                if entry.hasImageRepresentation {
+                if ClipboardVeil.hides(entry) {
+                    Image(systemName: "eye.slash").foregroundStyle(AOMColor.textSecondary)
+                } else if entry.hasImageRepresentation {
                     // Metadata only here; the row never reads full image data.
                     ClipboardStackThumbnail(entry: entry)
                 } else if let url = entry.fileURLs.first {
@@ -208,7 +211,7 @@ struct ClipboardStackView: View {
             .clipShape(RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.previewText.isEmpty ? entry.title : entry.previewText)
+                Text(ClipboardVeil.hides(entry) || entry.previewText.isEmpty ? ClipboardVeil.name(entry) : entry.previewText)
                     .font(ordinal == 0 ? AOMFont.callout.weight(.semibold) : AOMFont.callout)
                     .foregroundStyle(AOMColor.text).lineLimit(1)
                 HStack(spacing: AOMSpace.x1) {
@@ -258,7 +261,7 @@ struct ClipboardStackView: View {
 
     /// 9.3.1: more of the item than its one line has room for.
     private func rowHelp(_ entry: ClipboardEntry, canSkip: Bool) -> String {
-        String(entry.previewText.prefix(300)) + "\n" + (canSkip ? "Double-click to move to the end" : "Last in the queue")
+        (ClipboardVeil.hides(entry) ? ClipboardVeil.words(entry) : String(entry.previewText.prefix(300))) + "\n" + (canSkip ? "Double-click to move to the end" : "Last in the queue")
     }
 
     @ViewBuilder

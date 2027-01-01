@@ -173,3 +173,74 @@ final class AOM916SpecTests: XCTestCase {
         XCTAssertEqual(Set(AOMWorkState.Kind.allCases.map(\.symbol)).count, AOMWorkState.Kind.allCases.count)
     }
 }
+
+// MARK: - Part 6: captures without a file
+
+final class CaptureKeepingTests: XCTestCase {
+    func testTheRuleIsTheSettings() {
+        XCTAssertEqual(CaptureKeeping(unsaved: 3, days: 30, capacity: 40, folder: "Downloads").rule,
+                       "AOM keeps the newest 40 for 30 days. One you keep always stays.")
+        XCTAssertEqual(CaptureKeeping(unsaved: 3, days: 0, capacity: 100, folder: nil).rule,
+                       "AOM keeps the newest 100 until you remove them. One you keep always stays.")
+        XCTAssertEqual(CaptureKeeping(unsaved: 1, days: 1, capacity: 0, folder: nil).rule,
+                       "History is off, so only the ones you keep stay.")
+    }
+
+    func testWhatSaveWillDoIsSaidBeforeIt() {
+        let keeping = CaptureKeeping(unsaved: 5, days: 30, capacity: 40, folder: "Downloads")
+        XCTAssertEqual(keeping.target(chosen: 0, unsaved: 0).title, "Choose the captures to save")
+        XCTAssertEqual(keeping.target(chosen: 1, unsaved: 1).detail, "Saves to Downloads. It stays here too.")
+        XCTAssertEqual(keeping.target(chosen: 4, unsaved: 2).detail, "2 of them have no file. Saves to Downloads. They stay here too.")
+        XCTAssertEqual(keeping.target(chosen: 2, unsaved: 0).detail, "Each of them has its file already.")
+        XCTAssertEqual(CaptureKeeping(unsaved: 2, days: 30, capacity: 40, folder: nil).target(chosen: 2, unsaved: 2).detail,
+                       "Asks for the folder first. They stay here too.")
+    }
+}
+
+// MARK: - Part 7: Hide Contents
+
+@MainActor
+final class ClipboardVeilTests: XCTestCase {
+    private func defaults() throws -> UserDefaults {
+        let name = "AOM916Veil.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return defaults
+    }
+
+    func testItIsOffUntilSomeoneTurnsItOnAndStaysAsItWas() throws {
+        let defaults = try defaults()
+        let preferences = ClipboardPreferences(defaults: defaults), id = UUID()
+        XCTAssertFalse(preferences.hides(id))
+        preferences.hidesContents = true
+        XCTAssertTrue(preferences.hides(id))
+        XCTAssertTrue(ClipboardPreferences(defaults: defaults).hidesContents)
+    }
+
+    func testOneIsShownAtATimeAndTheSwitchCoversItAgain() throws {
+        let preferences = ClipboardPreferences(defaults: try defaults()), first = UUID(), second = UUID()
+        preferences.hidesContents = true
+        preferences.show(first)
+        XCTAssertFalse(preferences.hides(first))
+        XCTAssertTrue(preferences.hides(second))
+        preferences.show(second)
+        XCTAssertTrue(preferences.hides(first))
+        preferences.hidesContents = false
+        preferences.hidesContents = true
+        XCTAssertTrue(preferences.hides(second))
+    }
+
+    func testAHiddenNameSaysTheKindAndNothingOfTheWords() {
+        let shared = ClipboardPreferences.shared, before = shared.hidesContents
+        defer { shared.hidesContents = before }
+        let entry = ClipboardEntry(kind: .text, title: "secret words", text: "secret words")
+        shared.hidesContents = false
+        XCTAssertEqual(ClipboardVeil.name(entry), "secret words")
+        shared.hidesContents = true
+        for shown in [ClipboardVeil.name(entry), ClipboardCardTitle.reader(entry), ClipboardCardTitle.header(entry),
+                      String(ClipboardCardTitle.list(entry, matching: ["secret"]).characters), ClipSelectionSnapshot([entry])?.title ?? ""] {
+            XCTAssertFalse(shown.localizedCaseInsensitiveContains("secret"), shown)
+        }
+        XCTAssertEqual(ClipboardVeil.name(entry), "Hidden Text")
+    }
+}

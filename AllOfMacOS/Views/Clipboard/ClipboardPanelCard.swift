@@ -39,6 +39,8 @@ struct ClipboardCardView: View, Equatable {
     }
     @State private var characterCount: (version: UUID, count: Int)?
     @FocusState var titleFocused: Bool
+    /// 9.16.0: Hide Contents redraws the cards whatever `==` says of them.
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     static let radius = ShelfCardMetrics.radius
 
@@ -87,7 +89,7 @@ struct ClipboardCardView: View, Equatable {
 
     /// The label the card always had (a localized key, as before).
     private var accessibilityText: LocalizedStringKey {
-        "\(entry.kind.displayName): \(entry.title), \(entry.sourceName ?? "Unknown app")"
+        "\(entry.kind.displayName): \(ClipboardVeil.name(entry)), \(entry.sourceName ?? "Unknown app")"
     }
 
     /// Header over content, with the quick number, rings, clicks, previews and menu.
@@ -210,7 +212,18 @@ struct ClipboardCardView: View, Equatable {
     }
 
     /// The clip's preview, its search match, metadata and drop target.
-    private var contentArea: some View {
+    @ViewBuilder private var contentArea: some View {
+        if ClipboardVeil.hides(entry) {
+            // 9.16.0: Space still opens the one that is asked for.
+            ClipboardVeilFace(entry: entry).background(AOMColor.raised)
+                .contentShape(Rectangle())
+                .modifier(ClipboardCardDrag(entry: entry, provider: { dragProvider(entry) }))
+        } else {
+            openContent
+        }
+    }
+
+    private var openContent: some View {
         ZStack(alignment: .bottom) {
             if entry.kind == .image || entry.kind == .color { TransparencyGrid() }
             else { AOMColor.raised }

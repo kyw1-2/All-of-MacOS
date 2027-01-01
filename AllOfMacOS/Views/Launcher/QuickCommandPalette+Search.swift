@@ -979,7 +979,7 @@ extension QuickCommandPalette {
         clipboardStore.visiblePrefix(limit).map { entry in
             let intent = ClipboardLibraryIntent(entry)
             var item = PaletteItem(
-                id: "clipboard.\(entry.id.uuidString)", title: entry.title,
+                id: "clipboard.\(entry.id.uuidString)", title: ClipboardVeil.name(entry),
                 subtitle: [entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)].compactMap { $0 }.aomMetaLine(),
                 icon: entry.kind.symbol, section: .clipboard,
                 primary: PaletteAction(title: "Copy", symbol: "doc.on.doc") {

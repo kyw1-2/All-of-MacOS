@@ -21,7 +21,7 @@ enum ClipboardCardTitle {
     }
 
     static func list(_ entry: ClipboardEntry, matching terms: [String]) -> AttributedString {
-        marking(entry.title, terms)
+        ClipboardVeil.hides(entry) ? AttributedString(ClipboardVeil.words(entry)) : marking(entry.title, terms)
     }
 
     /// `words` with the first of each term set strong.
@@ -39,10 +39,12 @@ enum ClipboardCardTitle {
     /// The reader has an editable title, unlike a gallery card's type banner.
     /// Pair the same label as the selected row with its rename affordance.
     static func reader(_ entry: ClipboardEntry) -> String {
-        entry.title.isEmpty ? entry.kind.displayName : entry.title
+        if ClipboardVeil.hides(entry) { return ClipboardVeil.words(entry) }
+        return entry.title.isEmpty ? entry.kind.displayName : entry.title
     }
 
     static func header(_ entry: ClipboardEntry) -> String {
+        if ClipboardVeil.hides(entry) { return entry.kind.displayName }
         if let text = entry.text {
             return entry.title == ClipboardCardText.automaticTitle(text) ? entry.kind.displayName : entry.title
         }

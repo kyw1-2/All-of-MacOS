@@ -48,7 +48,7 @@ struct ClipSelectionSnapshot: Equatable {
         let shared = ClipboardPanelState.lifetime(of: first)
         lifetime = entries.allSatisfy { ClipboardPanelState.lifetime(of: $0) == shared } ? shared : nil
         if isSingle {
-            let name = first.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = ClipboardVeil.name(first).trimmingCharacters(in: .whitespacesAndNewlines)
             title = name.isEmpty ? "Selected item" : String(name.prefix(60))
             details = [Self.leaves(first, now: now), first.kind.displayName].compactMap { $0 }
         } else {

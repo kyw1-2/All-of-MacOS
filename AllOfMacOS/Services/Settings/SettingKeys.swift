@@ -62,6 +62,7 @@ enum SettingKeys {
         "compressClipboard": [.flag(ShareUpload.clipboardEnabledKey), .text(ShareUpload.imageFormatKey, CompressionEngine.ImageFormat.heic.rawValue)],
         "clipboardCompact": [.flag("AOMClipboardCompact")],
         "clipboardCapture": [.flag("AOMClipboardShowInScreenCapture", true)],
+        "clipboardHides": [.flag(ClipboardPreferences.hidesContentsKey)],
         "clipboardPreviews": [.flag("AOMClipboardNetworkPreviews")],
         "clipboardLinkCards": [.flag(ClipboardPreferences.linkCardsKey)],
         "clipboardQuickModifier": [.text("AOMClipboardQuickModifier", "command", [("⌘ Command", "command"), ("⌥ Option", "option"), ("⌃ Control", "control")])],

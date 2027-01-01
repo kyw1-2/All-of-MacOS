@@ -121,6 +121,7 @@ struct AOMPanelClipsCard: View {
     @ObservedObject var model: AOMMenuBarPanelModel
     let actions: AOMMenuBarPanelActions
     @ObservedObject private var clipboard = ClipboardStore.shared
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     var body: some View {
         let state = AOMPanelClipboardState.current(model, clipboard)
@@ -170,7 +171,7 @@ struct AOMPanelClipsCard: View {
     private func row(_ entry: ClipboardEntry) -> some View {
         let clip = ClipboardLibraryIntent(entry)
         let direct = clipboard.settings.pasteDirectly && model.accessibilityTrusted
-        let title = entry.title.replacingOccurrences(of: "\n", with: " ")
+        let title = ClipboardVeil.name(entry).replacingOccurrences(of: "\n", with: " ")
         return Button {
             AOMMenuBarPanelClips.paste(clip, copyOnly: !direct || NSEvent.modifierFlags.contains(.option), closingPanel: true)
         } label: {

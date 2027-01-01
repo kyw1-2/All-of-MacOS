@@ -121,7 +121,7 @@ struct ClipboardLibraryIntent: Equatable {
                current: @MainActor () -> ClipboardEntry?) async throws -> String {
         var title = ""
         _ = try await Self.commit([self], to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: { _ in current() }) { live in
-            title = String(live[0].title.prefix(40))
+            title = String(ClipboardVeil.name(live[0]).prefix(40))
         }
         return title
     }
@@ -133,7 +133,7 @@ struct ClipboardLibraryIntent: Equatable {
                       playSound: Bool = true, current: @MainActor (UUID) -> ClipboardEntry?) async throws -> String {
         var title = ""
         _ = try await commit(clips, to: store, plainText: plainText, recipe: recipe, playSound: playSound, current: current) { live in
-            title = live.count == 1 ? "“\(live[0].title.prefix(40))”" : ClipWords.items(live.count)
+            title = live.count == 1 ? "“\(ClipboardVeil.name(live[0]).prefix(40))”" : ClipWords.items(live.count)
         }
         return title
     }
@@ -226,6 +226,8 @@ struct ClipboardStudioView: View {
         let result: String
     }
     @State private var copyReview: CopyReview?
+    /// 9.16.0: Hide Contents.
+    @ObservedObject private var preferences = ClipboardPreferences.shared
     @AppStorage("AOMClipboardInspector") private var showsInspector = false
     @State private var inspectorBeside = false
     /// D16: the pinboard and type the library was narrowed to, kept across
@@ -404,6 +406,13 @@ struct ClipboardStudioView: View {
     /// A query and its scope belong together. The field stays mounted when
     /// type labels collapse to a picker, including during IME composition.
     private func header(count: Int?, shortMeaning: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            headerLine(count: count, shortMeaning: shortMeaning)
+            if preferences.hidesContents { ClipboardVeilLine() }
+        }
+    }
+
+    private func headerLine(count: Int?, shortMeaning: Bool) -> some View {
         HStack(spacing: AOMSpace.x2) {
             searchBar(count: count)
                 .frame(minWidth: 220, maxWidth: .infinity)
@@ -607,6 +616,8 @@ struct ClipboardStudioView: View {
             // A title that was typed is kept when something else is chosen.
             if let renamingID, renamingID != id { commitRename(renamingID) }
             if previewID != id { previewID = nil }
+            // The one shown while the others are hidden is covered again.
+            if preferences.shownContents != id { preferences.show(nil) }
         }
         .onChange(of: gridLayout) { _, _ in cancelRename(); previewID = nil }
         .onChange(of: store.boards.map(\.id)) { _, ids in
@@ -617,7 +628,7 @@ struct ClipboardStudioView: View {
             store.retryLockedStorage()
             _ = filteredEntries
             reconcileSelection(search.displayedIDs, pending: search.isSearchPending)
-        }, onDeactivate: { cancelRename(); previewID = nil })
+        }, onDeactivate: { cancelRename(); previewID = nil; preferences.show(nil) })
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         return active.task { await seedClipboardPreview() }
 #else
@@ -795,8 +806,8 @@ struct ClipboardStudioView: View {
             isPicked: selection.isPicking && clips.ids.isSubset(of: selection.chosen),
             page: ClipActionList.Page(
                 copy: { copy($0, as: $1) },
-                // The list shows it beside itself.
-                look: gridLayout ? look : nil,
+                // The list shows it beside itself, unless contents are hidden.
+                look: gridLayout ? look : preferences.hidesContents ? { preferences.show($0.id) } : nil,
                 places: entries.count == 1 ? places(of: entries[0]) : [],
                 show: { show($0, in: $1) },
                 edit: { edit($0) },
@@ -1348,7 +1359,9 @@ struct ClipboardStudioView: View {
             AOMDivider().padding(.horizontal, AOMSpace.x5)
             ScrollView {
                 VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                    if entry.kind == .color, let ink = entry.text.flatMap({ ClipboardColorEditor.color($0) }) {
+                    if ClipboardVeil.hides(entry) {
+                        ClipboardVeilFace(entry: entry, large: true)
+                    } else if entry.kind == .color, let ink = entry.text.flatMap({ ClipboardColorEditor.color($0) }) {
                         ClipColorDetail(ink: ink, written: entry.text ?? "") { toast.show("Copied \($0)") }
                             .onDrag { liveEntry(entry.id).map(ClipboardStudioDrag.provider(for:)) ?? NSItemProvider() }
                     } else {
@@ -1356,7 +1369,7 @@ struct ClipboardStudioView: View {
                     }
                     AOMDivider()
                     // 8.17 (U02): the item's own note and tags.
-                    ClipNotesTagsEditor(store: store, entry: entry)
+                    if !ClipboardVeil.hides(entry) { ClipNotesTagsEditor(store: store, entry: entry) }
                     if !entry.fileURLs.isEmpty {
                         Button("Show in Finder", systemImage: "folder") {
                             perform(.showInFinder, on: entry)
@@ -1644,7 +1657,7 @@ struct ClipboardStudioView: View {
         AOMUndo.perform(ClipWords.delete(ids.count), undoManager: undoManager, perform: {
             receipt = store.deleteRecordingReceipt(entryIDs: ids)
         }, revert: revert)
-        toast.show("Deleted " + (ids.count == 1 ? "“\(first.title.prefix(40))”" : ClipWords.items(ids.count)), action: revert)
+        toast.show("Deleted " + (ids.count == 1 ? "“\(ClipboardVeil.name(first).prefix(40))”" : ClipWords.items(ids.count)), action: revert)
     }
 
     private func libraryCard(_ entry: ClipboardEntry, side: CGFloat) -> some View {
@@ -1713,6 +1726,7 @@ struct ClipboardStudioView: View {
             HStack(spacing: AOMSpace.x2) { historyControl }.help(headerHelp)
         }
         ToolbarItem(placement: .automatic) { shelfButton }
+        ToolbarItem(placement: .automatic) { ClipboardVeilSwitch() }
         ToolbarItem(placement: .automatic) {
             Picker("Layout", selection: $gridLayout) {
                 Label("List", systemImage: "list.bullet").tag(false)

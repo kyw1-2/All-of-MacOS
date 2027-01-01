@@ -33,6 +33,19 @@ public final class ClipboardPreferences: ObservableObject {
     }
     public static let linkCardsKey = "AOMClipboardLinkCards"
     @Published public var showInScreenCapture: Bool { didSet { defaults.set(showInScreenCapture, forKey: "AOMClipboardShowInScreenCapture"); NotificationCenter.default.post(name: Self.changed, object: nil) } }
+    /// 9.16.0: every list says what an item is, not what it says, until it is
+    /// turned off. Off by default, and nothing but the person turns it on.
+    @Published public var hidesContents: Bool {
+        didSet {
+            shownContents = nil
+            if defaults.bool(forKey: Self.hidesContentsKey) != hidesContents { defaults.set(hidesContents, forKey: Self.hidesContentsKey) }
+        }
+    }
+    public static let hidesContentsKey = "AOMClipboardHidesContents"
+    /// The one that was asked for while the others stay hidden. Not stored.
+    @Published public private(set) var shownContents: UUID?
+    public func hides(_ id: UUID) -> Bool { hidesContents && shownContents != id }
+    public func show(_ id: UUID?) { if shownContents != id { shownContents = id } }
     @Published public var compact: Bool { didSet { defaults.set(compact, forKey: "AOMClipboardCompact"); NotificationCenter.default.post(name: Self.changed, object: nil) } }
     public static let changed = Notification.Name("AOMClipboardPresentationChanged")
     private var settingsObserver: NSObjectProtocol?
@@ -44,6 +57,7 @@ public final class ClipboardPreferences: ObservableObject {
         linkCards = defaults.bool(forKey: Self.linkCardsKey)
         showInScreenCapture = defaults.object(forKey: "AOMClipboardShowInScreenCapture") as? Bool ?? true
         compact = defaults.bool(forKey: "AOMClipboardCompact")
+        hidesContents = defaults.bool(forKey: Self.hidesContentsKey)
         if quickModifier == .shift { quickModifier = .command }
         if plainModifier == .command || plainModifier == quickModifier { plainModifier = .shift }
         // 3.4.0 audit: Reset Preferences and Restore Backup change these keys
@@ -70,6 +84,8 @@ public final class ClipboardPreferences: ObservableObject {
         if showInScreenCapture != shows { showInScreenCapture = shows }
         let isCompact = defaults.bool(forKey: "AOMClipboardCompact")
         if compact != isCompact { compact = isCompact }
+        let hides = defaults.bool(forKey: Self.hidesContentsKey)
+        if hidesContents != hides { hidesContents = hides }
     }
     public func isPlain(_ flags: NSEvent.ModifierFlags) -> Bool { flags.contains(plainModifier.flags) }
     public func isQuick(_ flags: NSEvent.ModifierFlags) -> Bool {

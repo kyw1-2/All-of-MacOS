@@ -82,6 +82,8 @@ struct ClipboardStudioCard: View, Equatable {
     /// The menu.
     let actions: @MainActor () -> [AOMBarAction]
     private var appIcon: NSImage? { AppMetadataCache.shared.icon(for: entry.sourceBundleID) }
+    /// 9.16.0: Hide Contents redraws the cards whatever `==` says of them.
+    @ObservedObject private var preferences = ClipboardPreferences.shared
 
     /// What the card shows and what its actions check a clip against; no
     /// payload is compared. Changing focus redraws the selected card. 9.2
@@ -109,7 +111,7 @@ struct ClipboardStudioCard: View, Equatable {
 
     /// The quiet line under the content: what the item is, in numbers or words.
     @ViewBuilder private var metadata: some View {
-        if let note = entry.note, entry.hasNote {
+        if let note = entry.note, entry.hasNote, !ClipboardVeil.hides(entry) {
             // 8.17 (U02): a note's first line, 60 characters at most; the whole note in help and VoiceOver.
             Label(String((note.split(separator: "\n").first.map(String.init) ?? note).prefix(60)), systemImage: "note.text")
                 .help(note)
@@ -146,7 +148,9 @@ struct ClipboardStudioCard: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             headerStrip
-            Preview(entry: entry, query: query)
+            Group {
+                if ClipboardVeil.hides(entry) { ClipboardVeilFace(entry: entry) } else { Preview(entry: entry, query: query) }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(entry.kind == .image ? AOMColor.sunken : AOMColor.object)
                 .clipped()
@@ -168,7 +172,7 @@ struct ClipboardStudioCard: View, Equatable {
         .onHover { isHovered = $0 }
         .aomAnimation(.quick, value: isHovered)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(entry.kind.displayName): \(entry.title)")
+        .accessibilityLabel("\(entry.kind.displayName): \(ClipboardVeil.name(entry))")
         .accessibilityActions { AOMSpokenActions(actions) }
     }
 
