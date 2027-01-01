@@ -141,3 +141,28 @@ extension AOM920ArchiveTests {
         XCTAssertEqual(try Data(contentsOf: out.appendingPathComponent("second")), Data([1, 2, 3, 4]))
     }
 }
+
+extension AOM920ArchiveTests {
+    func testCreatingAnArchiveDoesNotPublishAReplacedPartial() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        let input = root.appendingPathComponent("input"), output = root.appendingPathComponent("output.zip")
+        try Data(repeating: 7, count: 4096).write(to: input)
+        try Data([1]).write(to: output)
+        var changed: URL?
+        XCTAssertThrowsError(try AOMArchive.create([input], format: .zip, to: output, report: { _ in
+            guard changed == nil else { return }
+            do {
+                let files = try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                if let partial = files.first(where: { $0.pathExtension == "partial" }) {
+                    try Data([9]).write(to: partial, options: .atomic)
+                    changed = partial
+                }
+            } catch { XCTFail(error.localizedDescription) }
+        }))
+        XCTAssertEqual(try Data(contentsOf: output), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(changed)), Data([9]))
+    }
+}

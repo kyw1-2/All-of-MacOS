@@ -482,8 +482,16 @@ public enum AOMArchive {
         // 7.29.2: a protected archive is the owner's alone (ZIP keeps the
         // names readable; umask made it 0644). Set while it's still empty.
         if password != nil { chmod(partial.path, 0o600) }
+        let held = open(partial.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard held >= 0 else { throw Failure.write("The partial archive could not be verified.") }
+        defer { Darwin.close(held) }
+        func ownsPartial() -> Bool {
+            var opened = stat(), current = stat()
+            return fstat(held, &opened) == 0 && lstat(partial.path, &current) == 0 &&
+                opened.st_dev == current.st_dev && opened.st_ino == current.st_ino
+        }
         var completed = false
-        defer { if !completed { try? FileManager.default.removeItem(at: partial) } }
+        defer { if !completed, ownsPartial() { _ = unlink(partial.path) } }
         let own: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
         var skipped: [AOMJobFailure] = []
         var files: [(url: URL, path: String, size: Int64)] = []
@@ -572,6 +580,7 @@ public enum AOMArchive {
         guard archive_write_close(writer) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
         // Finalizing a compressed stream can outlast the last progress update.
         if isCancelled() { throw Failure.cancelled }
+        guard ownsPartial() else { throw Failure.write("The partial archive was moved or replaced.") }
         try slot.publish(partial)
         completed = true
         return skipped
