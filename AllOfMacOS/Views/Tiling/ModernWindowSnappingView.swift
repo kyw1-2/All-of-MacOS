@@ -180,7 +180,7 @@ struct ModernWindowSnappingView: View {
                 .padding(.top, AOMSpace.pageTop)
                 .padding(.bottom, AOMSpace.x8)
                 .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth + AOMSpace.pageMargin * 2, alignment: .topLeading)
-                .frame(maxWidth: .infinity)
+                .aomSteadyWidth(in: geometry.size.width)
             }
             .scrollIndicators(.automatic)
             .defaultScrollAnchor(PreviewScrollAnchor.current)

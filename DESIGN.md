@@ -615,9 +615,10 @@ checks remain for sidebar contrast (`AOM757Tests`), scroll bars and the menu bar
   its icon while open. HUDs and panels open on the pointer's display (`NSScreen.underPointer` / `.containing(_:)`),
   never on `NSScreen.main`, which is the key window's. Scroll bars follow System Settings: with "Show scroll bars:
   Always" lists and canvases keep their bars (`AOMScrollBars`, `.scrollIndicators(.aomQuiet)` instead of `.never`);
-  otherwise thin overlay bars as before. A horizontal strip (toolbar, chips, thumbnails, the Clipboard shelf) keeps
-  `.never` either way: a bar would cover half its row, and it fades at its ends. A scroll chrome styles only the
-  scroll view it sits in.
+  otherwise thin overlay bars as before. A page is as wide with a bar as without one (`aomSteadyWidth`, 9.19): a
+  lazy column made narrower by its bar guesses its height anew, and the two can take turns in every layout. A
+  horizontal strip (toolbar, chips, thumbnails, the Clipboard shelf) keeps `.never` either way: a bar would cover half
+  its row, and it fades at its ends. A scroll chrome styles only the scroll view it sits in.
 - since 7.55: a floating window comes and goes through `AOMHUDWindow.present` and `dismiss` — a
   0.16 s fade in, opacity only (0.08 s under Reduce Motion), out as 7.56 says — except where a fade would be
   captured (the recording bar, scrolling capture); the menu bar panel's height eases over 0.2 s when its content
