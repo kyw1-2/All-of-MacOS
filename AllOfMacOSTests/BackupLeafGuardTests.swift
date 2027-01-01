@@ -123,3 +123,21 @@ final class BackupLeafGuardTests: XCTestCase {
         }
     }
 }
+
+extension BackupLeafGuardTests {
+    func testLeadingCombiningMarkCannotHideABackupParent() throws {
+        try withFolders { source, destination in
+            let fm = FileManager.default
+            let name = "\u{301}note"
+            let outside = destination.deletingLastPathComponent().appendingPathComponent("outside")
+            try fm.createDirectory(at: outside, withIntermediateDirectories: false)
+            try fm.createDirectory(at: source.appendingPathComponent("reports"), withIntermediateDirectories: false)
+            try Data([1]).write(to: source.appendingPathComponent("reports/" + name))
+            try fm.createSymbolicLink(at: destination.appendingPathComponent("reports"), withDestinationURL: outside)
+            let set = BackupSet(name: "Fixture", source: source.path, destination: destination.path, mode: .mirror)
+            XCTAssertTrue(try BackupEngine.run(set).failed)
+            XCTAssertFalse(fm.fileExists(atPath: outside.appendingPathComponent(name).path))
+            XCTAssertNotNil(BackupPlanner.problem(source: source.path, destination: source.path + "/" + name))
+        }
+    }
+}

@@ -316,3 +316,25 @@ final class AOM94HangulTests: XCTestCase {
         XCTAssertEqual(failed.summary, "The document is damaged or cut off.")
     }
 }
+
+extension AOM94HangulTests {
+    func testCompoundCyclesDoNotSupplyRepeatedBytes() throws {
+        var directoryCycle = Self.compound([("FileHeader", [1])])
+        let directory = directoryCycle.le32(48)
+        let fat = (Int(directoryCycle.le32(76)) + 1) * 512 + Int(directory) * 4
+        directoryCycle.replaceSubrange(fat..<(fat + 4), with: Self.number(directory))
+        XCTAssertThrowsError(try HangulCompoundFile(Data(directoryCycle)))
+
+        var miniCycle = Self.compound([("FileHeader", [UInt8](repeating: 1, count: 128))])
+        let table = (Int(miniCycle.le32(60)) + 1) * 512
+        miniCycle.replaceSubrange(table..<(table + 4), with: Self.number(UInt32(0)))
+        let file = try HangulCompoundFile(Data(miniCycle))
+        XCTAssertThrowsError(try file.file("FileHeader"))
+
+        var extraCycle = Self.compound([("FileHeader", [1])])
+        let extra = UInt32(extraCycle.count / 512 - 1)
+        extraCycle.replaceSubrange(68..<72, with: Self.number(extra))
+        extraCycle += [UInt8](repeating: 255, count: 508) + Self.number(extra)
+        XCTAssertThrowsError(try HangulCompoundFile(Data(extraCycle)))
+    }
+}
