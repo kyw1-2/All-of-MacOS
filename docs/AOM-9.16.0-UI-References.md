@@ -171,3 +171,16 @@ What 9.16.0 took from them:
 - [Hidden Bar, 9to5Mac](https://9to5mac.com/2024/06/07/hidden-bar-bartender-alternative/)
 - [Thaw](https://techspot.com/downloads/7942-thaw-app.html)
 - [Barbee](https://apps.apple.com/th/app/id1548711022)
+
+## Usage of several accounts, where it is looked at (10)
+
+- [Apple HIG: Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls), read in full: details stay hidden until they matter; the control stands beside what it opens. A row's limits and times open under the row.
+- [Apple HIG: Popovers](https://developer.apple.com/design/human-interface-guidelines/popovers), read in full: no view over a popover, one at a time. The list opens inside the panel, not over it.
+- [Apple HIG: Managing accounts](https://developer.apple.com/design/human-interface-guidelines/managing-accounts), read in full: ask for a sign-in only when it is needed, and let people take an account away again.
+- [Apple HIG: The menu bar](https://developer.apple.com/design/human-interface-guidelines/components/system-experiences/the-menu-bar/)
+- [Orca: Usage & rate-limit tracking](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/usage-tracking.mdx), read in full: usage always in view, one press to a list of every account with the tightest first, one refresh for all and one for each, a reason in every row without figures. AOM took the way it is used; no code, drawing or icon of Orca's is in AOM.
+- [Orca: Antigravity accounts](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/agents/antigravity-accounts.mdx), read in full: `agy` keeps one sign-in for a machine.
+- [Claude Code: Authentication](https://code.claude.com/docs/en/authentication), "Log in with multiple accounts" and "Credential management": one `CLAUDE_CONFIG_DIR` for each account, with a Keychain entry of its own.
+- [Claude Code: CLI reference](https://code.claude.com/docs/en/cli-reference): `claude auth login`, `logout` and `status`.
+- [Codex: Authentication](https://learn.chatgpt.com/docs/auth) and [environment variables](https://learn.chatgpt.com/docs/config-file/environment-variables): `CODEX_HOME` holds the sign-in, and the folder has to exist.
+- [Codex app server](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md): `account/read` and `account/rateLimits/read`.

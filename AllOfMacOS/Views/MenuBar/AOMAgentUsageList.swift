@@ -65,8 +65,14 @@ struct AOMAgentUsageListRow: View {
     let isOpen: Bool
     let press: () -> Void
     @ObservedObject private var setup = AgentSetUp.shared
+    @ObservedObject private var accounts = AgentAccounts.shared
 
-    private var showsHelp: Bool { cell.canSetUp || cell.account != nil && cell.percent == nil || setup.steps[cell.agent] != nil && cell.account == nil }
+    /// The button that helps stands in the row itself, not behind a press.
+    private var showsHelp: Bool {
+        guard let account = cell.account else { return cell.canSetUp || setup.steps[cell.agent] != nil }
+        let state = accounts.state(of: account.id)
+        return cell.canSetUp || state.step != nil || state.problem != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x1) {

@@ -1,3 +1,65 @@
+## [9.16.0] - 2027-01-01 — Every press answers
+
+- **Agent usage, every account**: press the rings in the menu bar panel and the list of all accounts opens right there, the one with the least left first, with a bar for each limit and when it begins anew. Refresh, Sign In and Add Account are in the same list, so nothing of it needs Settings.
+- **More than one account** of Claude Code and Codex, each with a name of its own. Add Account opens the sign-in in your browser; the figures appear once you signed in. Each sign-in stays in a folder of AOM's own with the agent's command, so the account you work with, `~/.codex` and `~/.claude` stay as they are. AOM sees no password and no token. Antigravity keeps one sign-in for the whole Mac.
+- **Usage shows by itself** when Claude Code, Codex or Antigravity is on this Mac. Switched off in Settings › AI, it stays off. A sign-in that was canceled or didn't finish says what to do next in its row.
+- **Audio** says where an effect works: on this device, on one app, or not at all and why. Every effect that is on but does nothing now says so.
+- **Folder Rules**: Run All first shows what each rule would do, and afterwards what was done, skipped and failed, with the reasons. It can be stopped.
+- **On and working** are two things on every page now: a feature that is on but waits for a permission, a device or an app says what it waits for.
+- **Finding your way**: the sidebar's pages say what is in them, a search says what it covers, and All Tools is sorted by what you want to do.
+- **Captures** say where they are kept and which have no file yet, with Save and Remove for all of those at once.
+- **Clipboard**: Hide Contents covers what is in your clips while you share the screen; each can still be shown with a press. It is off until you turn it on.
+- **Automation**: New Automation goes from what sets it off to what it does to a review that says where it works and what it conflicts with. Add Now still does it in one press. The list shows where each works and how its last run went, and Run Now is a real run.
+- **Window Tiling** lists the open windows by display with a search, names the window and the display it will move to, and says why a window couldn't be moved, with Try Again.
+- **Menu Bar** says how many icons were read, how many couldn't be, and when, with Read Icons Again beside it. Icons can be moved without a mouse.
+- **Files** has four parts: kept, open, work on files and set up. System Tools show what a press does: switch something, run something, or open its details.
+- **Buttons**: actions in AOM's small windows, the welcome pages, reviews and the selection bar are capsules like the rest. More than forty tiles and icon buttons now answer a press, and the tiny ones take a larger click.
+- **Today**: the Focus card starts a 15, 30 or 45 minute round in one press. Remind Me picks a day from the same month as the menu bar panel.
+- **Settings**: pages begin with their settings, rows start on one line, and search results have no empty strip on top.
+- **Dark Mode**: the selection bar at the bottom of a list is easy to read. With three agents the usage row no longer runs together.
+- **Captures**: a narrow window shows every type at a glance.
+- **When something fails**, AOM says why, once, in the same words everywhere. A copied file that was moved or deleted says so instead of not opening.
+- **Sleep, lock and displays**: calendar checks, battery reads, brightness, the lens, key monitors and dictation pause while the screen is away and start clean after it. Meeting alerts you had not dismissed are checked again on return.
+- **Sound**: an unreadable output list never changes the output. The pinned microphone is found again when inputs return, and headphones that stayed connected say nothing at unlock.
+- **Recording**: a sound file is closed properly when macOS drops the recording.
+- **Clipboard**: text changed for pasting goes only to the app it was meant for, also after a wait. Erasing history touches only its own files.
+- **Files**: a copy from Finder that was canceled or replaced no longer moves files later.
+- **Time**: a day that cannot be read is kept, and new time is saved beside it.
+- **Drawing gestures**: a certainty under 70% counts now; the lower half of the slider changed nothing. Record and Test are one choice, and a test says how close the drawing was.
+- **Backups** keep the keyboard's double-press time, the hours for free times, smart guides and Today's hidden previews too.
+- **Gestures**: TipTap and press-drag have one range on both of their pages, and Force Click's pressure ends at 1.00, where readings do.
+- **Launcher sums** read Korean numbers and units ("3만 5천 + 2만", "3만원의 10%", "10인치") and questions about them ("10킬로를 파운드로", "30평은 몇 제곱미터", "화씨 100도", "시속 100킬로"). Long answers have commas to look at; Copy still gives plain digits.
+- **Launcher dates** know days named in Korean: "다음 주 금요일", "모레", "어린이날까지", "추석까지". Lunar holidays follow the Korean calendar until 2035.
+- **Questions asked in Korean** get an answer in the launcher: "뉴욕 몇 시", "뉴욕 오후 3시는 한국 몇 시", "두 달 뒤", "5월 5일은 무슨 요일", "추석 며칠 남았지", "1월 1일부터 3월 1일까지", "3만 5천원 달러로", "1만 엔은 몇 원".
+- **Quick Entry** reads an end ("3시부터 5시까지 회의", "3-5pm"), a day of the month ("25일 치과") and a count of days ("2주 뒤 점검"). The preview shows the end, and the event is that long. It also reads "30분 뒤 전화", "다음 달 5일 월세", "말일까지 신고", "내일 하루 종일 워크숍" and "3시부터 2시간 회의".
+- **Timers** can be asked for without the word: "10분 뒤 알려줘", "30분 뒤에 빨래 알려줘".
+- **Everyday commands by their Korean names** in the launcher: "캡처", "녹화", "글자 복사", "창 왼쪽 절반", "창 최대화", "창 고정", "클립보드 기록" and "설정" found nothing of the kind before.
+- **Actions in Korean**: Browse Actions and the gesture list find all 273 actions by their Korean names ("창 왼쪽 절반", "음소거", "한영 전환"), with or without spaces, the plainest one first.
+- **Apps by their Korean names**: the launcher, the window switcher and the app picker find Calculator by "계산기" (or ㄱㅅㄱ), Chrome by "크롬", KakaoTalk by "카톡". Before, only the English file name was looked at.
+- **Searches by a site’s Korean name**: "네이버 환율", "유튜브 뉴진스", "지도 강남역" search there (also typed with English on). "w 서울" opens the Korean Wikipedia, and Papago turns Korean into English instead of into Korean.
+- **macOS settings pages in the launcher**: "블루투스 설정", "해상도", "full disk access" open that page of System Settings (45 pages, in English and Korean).
+- **Trackpad gestures by their words** in any order: "세 손가락 왼쪽 쓸기", "swipe left 4". It needed the exact English name.
+- **Searching with the wrong input source on** works: "skfTl" finds Weather (날씨) and "ㅊㅗ개ㅡㄷ" finds Chrome. The launcher, Clipboard History, All Tools, Settings, the app lists, the menu bar map, the menu editor, paste recipes and the window switcher all do it, only when the text as typed finds nothing.
+- **Korean words in every other search**: tools, menu commands, recipe steps, menu bar items and the event log. Clipboard filters take type:이미지, on:어제 and from:크롬.
+- **Lists are searched word by word**: captures ("영역 may", "녹화"), the window picker ("크롬 뉴스"), calendar events, an app's shortcuts, repositories and Homebrew packages.
+- **Undo** for the last two deletes that had none: a headphone EQ curve and a background preset.
+- **Limits are said before something goes**: the newest 60 AI chats are kept, and a full list of background presets no longer drops the oldest.
+- **Open, Show in Finder** and the launcher say so when the file or app was moved or deleted.
+- **Local Servers** copies a database's address (localhost:5432) instead of opening it in a browser.
+- **Small things**: file reminders, the weather's hours and world times say 18:30 too, one item reads "1 item", and a dead volume slider says to set the volume on the device.
+- **Losing and regaining a permission** no longer leaves things half on: dictation, push to talk, window grabbing, snap zones, pins, the magnifier and Bluetooth batteries stop cleanly and come back by themselves.
+- **Workspaces** keep the record of a window that could not be brought back and try again, also after a restart.
+- **Sound** follows a device that was unplugged and returned, and a short recording is kept when the output changes its rate.
+- A damaged menu bar preset or scene is left as it is instead of being replaced by an empty one.
+- **Quick Entry** knows "내일부터 오전 5시 수영", "27년 3월 5일" and "오전 0시"; a dash or 부터 with no time after it stays in the title.
+- **A menu bar change that could not be saved** says so, and settings that cannot be read are kept beside the new ones instead of being replaced.
+- **Long clipboard histories** answer a search by an app's Korean name without going through the app list for every clip.
+- **Every list's search looks and clears the same**: a capsule with a magnifier and a clear button in 2FA Codes, the shortcut sheet, the app picker, Connections, Homebrew and ten more.
+- **Copy Rules and Paste Recipes** open without the first name selected, so a stray key no longer replaces it.
+- **Record Shortcut** looks and presses like every other button.
+- **The drawing editor's top bar** has the same round buttons as the rest of AOM, and they dip when pressed.
+- **Every button answers a press the same way**, among them the calendar's days, the capture shelf's tabs and the selection bar; one that can't be used is dimmed.
+
 ## [9.15.1] - 2026-12-31 — A HomePod that comes back
 
 - **Audio over AirPlay**: when a HomePod dropped out for a moment and the Mac slept or it reconnected right then, the next short gap no longer ends its sound at once. It gets the full 1.5 seconds again.

@@ -29,6 +29,22 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.16
+        Item(version: "9.16.0", symbol: "gauge.with.dots.needle.67percent", title: "Every Account’s Usage",
+             detail: "Press the rings in the menu bar panel: all your Claude Code and Codex accounts, with Add Account and Sign In in the same list.",
+             note: "New"),
+        Item(version: "9.16.0", symbol: "checkmark.circle", title: "On, and Working",
+             detail: "A feature that is on but waits for a permission, a device or an app says what it waits for."),
+        Item(version: "9.16.0", symbol: "folder.badge.gearshape", title: "Run All, Before and After",
+             detail: "Folder Rules show what they would do first, and what was done, skipped and failed afterwards."),
+        Item(version: "9.16.0", symbol: "eye.slash", title: "Hide Contents",
+             detail: "Covers your clips while you share the screen. Off until you turn it on.",
+             note: "New"),
+        Item(version: "9.16.0", symbol: "wand.and.stars", title: "New Automation, Step by Step",
+             detail: "What sets it off, what it does, and a review that says where it works and what it conflicts with.",
+             note: "Changed"),
+        Item(version: "9.16.0", symbol: "magnifyingglass", title: "Ask in Korean",
+             detail: "The launcher reads sums, dates, timers, apps and commands by their Korean names, also with the wrong input source on."),
         // 9.15
         Item(version: "9.15.0", symbol: "calendar", title: "Press a Day",
              detail: "In the menu bar panel’s month, a day says when you are busy on it. Titles stay out."),
