@@ -150,6 +150,21 @@ final class AOM72LauncherTests: XCTestCase {
         XCTAssertNil(PaletteScript.parse("#!/bin/sh\necho no title", url: URL(fileURLWithPath: "/tmp/x.sh")))
     }
 
+    func testExecutableScriptSkipsTheInterpreterRead() {
+        var reads = 0
+        func readLine() -> String {
+            reads += 1
+            return "#!/bin/sh"
+        }
+        let url = URL(fileURLWithPath: "/tmp/script")
+        let direct = PaletteScripts.invocation(for: url, firstLine: readLine(), isExecutable: true)
+        XCTAssertEqual(direct.executable, url)
+        XCTAssertEqual(reads, 0)
+        let shell = PaletteScripts.invocation(for: url, firstLine: readLine(), isExecutable: false)
+        XCTAssertEqual(shell.executable.path, "/bin/sh")
+        XCTAssertEqual(reads, 1)
+    }
+
     func testScriptInvocation() {
         let url = URL(fileURLWithPath: "/tmp/a.py")
         XCTAssertEqual(PaletteScripts.invocation(for: url, firstLine: "#!/usr/bin/env python3", isExecutable: true).executable, url)
