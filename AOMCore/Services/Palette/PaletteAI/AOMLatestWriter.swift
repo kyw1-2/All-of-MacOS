@@ -19,11 +19,19 @@ public final class AOMLatestWriter: @unchecked Sendable {
     public var onFailure: (@Sendable (Error) -> Void)?
     /// On the queue only.
     private var hasFailed = false
+    private let center: NotificationCenter
+    private var termination: NSObjectProtocol?
 
-    public init(url: URL) {
+    public init(url: URL, center: NotificationCenter = .default) {
         self.url = url
+        self.center = center
         queue = DispatchQueue(label: "com.kyw.allofmacos.writer.\(url.lastPathComponent)", qos: .utility)
+        termination = center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.flush()
+        }
     }
+
+    deinit { if let termination { center.removeObserver(termination) } }
 
     /// `encode` runs on the writer's queue, so large snapshots don't stall the caller.
     public func write(_ encode: @escaping @Sendable () throws -> Data) {
@@ -44,5 +52,5 @@ public final class AOMLatestWriter: @unchecked Sendable {
         }
     }
 
-    public func flush() { queue.sync {} }
+    @discardableResult public func flush() -> Bool { queue.sync { !hasFailed } }
 }

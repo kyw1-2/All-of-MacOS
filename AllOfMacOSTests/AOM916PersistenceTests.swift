@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -140,5 +141,27 @@ final class AOM916PersistenceTests: XCTestCase {
         store.saveNow()
         XCTAssertTrue(AOMPathPolicy.isSymlink(file))
         XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
+    func testQuitRetriesNotesAfterStorageRecoversWithoutAnotherEdit() throws {
+        let directory = try folder().appendingPathComponent("scratch")
+        let file = directory.appendingPathComponent("notes.json")
+        let store = ScratchpadStore(fileURL: file)
+        try Data().write(to: directory)
+        store.add("kept")
+        store.saveNow()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try FileManager.default.removeItem(at: directory)
+        store.saveNow()
+        XCTAssertEqual(ScratchpadStore(fileURL: file).notes.map(\.text), ["kept"])
+    }
+
+    func testQuitDrainsTheLastQueuedChatSnapshot() throws {
+        let center = NotificationCenter(), file = try folder().appendingPathComponent("chats.json")
+        let writer = AOMLatestWriter(url: file, center: center)
+        writer.write { Data("old".utf8) }
+        writer.write { Data("[]".utf8) }
+        center.post(name: NSApplication.willTerminateNotification, object: nil)
+        XCTAssertEqual(try Data(contentsOf: file), Data("[]".utf8))
     }
 }

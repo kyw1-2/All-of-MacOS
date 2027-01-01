@@ -221,6 +221,10 @@ public final class ScratchpadStore: ObservableObject {
     public func save() {
         guard let pending = saveWork else { return }
         pending.cancel(); saveWork = nil; firstUnsaved = nil
+        writeNotes()
+    }
+
+    private func writeNotes() {
         guard !isBlocked else { return }
         writer.write { [notes] in
             let encoder = JSONEncoder()
@@ -233,7 +237,12 @@ public final class ScratchpadStore: ObservableObject {
     /// The same, and back only when they are on the disk (at quit).
     public func saveNow() {
         save()
-        writer.flush()
+        // The last autosave may have run out of space. No more typing is
+        // required to save the current notes if space has since returned.
+        if !writer.flush() {
+            writeNotes()
+            writer.flush()
+        }
     }
 }
 
