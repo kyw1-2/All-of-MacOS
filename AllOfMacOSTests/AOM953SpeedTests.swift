@@ -101,6 +101,14 @@ final class AOM953SpeedTests: XCTestCase {
         XCTAssertTrue(index.lacks(needle, second))
     }
 
+    func testClipboardIndexExpiryUsesLastSearchDeadline() {
+        // Indexed at 0, searched again at 1. The first check is at 60.
+        XCTAssertEqual(ClipboardTextIndex.remainingLifetime(used: 1, now: 60), 1)
+        XCTAssertEqual(ClipboardTextIndex.remainingLifetime(used: 1, now: 61), 0)
+        XCTAssertEqual(ClipboardTextIndex.remainingLifetime(used: 1, now: 90), 0)
+        XCTAssertEqual(ClipboardTextIndex.remainingLifetime(used: 60, now: 60), 60)
+    }
+
     func testStaleClipboardBuildCannotReplaceNewerWords() throws {
         let index = ClipboardTextIndex()
         let entry = clip("new")
