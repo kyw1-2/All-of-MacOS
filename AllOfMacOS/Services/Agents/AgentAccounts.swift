@@ -29,7 +29,7 @@ final class AgentAccounts: ObservableObject {
 
     private let folders: AgentAccountFolders
     private let commands: @Sendable (CodingAgent) -> [String]
-    private let environment: () -> [String: String]
+    private let environment: @MainActor () -> [String: String]
     /// One after the other, with the agents' own questions.
     private let queue: DispatchQueue
     private var runs: [String: AgentSignInRun] = [:]
@@ -41,13 +41,22 @@ final class AgentAccounts: ObservableObject {
     private var generation = 0
 
     init(folders: AgentAccountFolders = AgentAccountFolders(), queue: DispatchQueue = AgentLimitsMonitor.askQueue,
-         environment: @escaping () -> [String: String] = { PaletteAgentSession.environment },
+         environment: @escaping @MainActor () -> [String: String] = { PaletteAgentSession.environment },
          commands: @escaping @Sendable (CodingAgent) -> [String] = { AgentLimitsMonitor.commands(of: $0) }) {
         (self.folders, self.queue, self.environment, self.commands) = (folders, queue, environment, commands)
         all = folders.read()
     }
 
     func state(of id: String) -> State { states[id] ?? State() }
+
+    #if DEBUG || AOM_INTERNAL_PREVIEWS
+    /// Made-up accounts, for the pictures AOM takes of itself.
+    func showSample(_ accounts: [AgentAccount], _ states: [String: State]) {
+        guard PresetManager.isUIPreview else { return }
+        (all, self.states) = (accounts, states)
+    }
+    #endif
+
     func accounts(of agent: CodingAgent) -> [AgentAccount] { all.filter { $0.agent == agent } }
     var isAsking: Bool { states.values.contains(where: \.isAsking) }
 

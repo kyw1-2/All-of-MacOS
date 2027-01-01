@@ -80,6 +80,9 @@ enum UIPreviewSamples {
             host.beginSheet(panel)
         }
         switch key {
+        case "agent-accounts":
+            AOMToolWindows.shared.show("agentAccounts", title: "Agent Usage", size: NSSize(width: 1_280, height: 760),
+                                       minSize: NSSize(width: 800, height: 500), autosave: "AOMAgentAccountsPreview") { AOMAgentAccountsGallery() }
         case "agy":
             AgentSetUp.downloadAlert(update: false).beginSheetModal(for: host) { _ in }
         case "rewrite":
@@ -204,6 +207,58 @@ private struct AOM95Gallery: View {
             .padding(AOMSpace.x5)
         }
         .background(AOMColor.canvas)
+    }
+}
+
+/// 9.16: the panel's line with its list open: read, waiting for the browser,
+/// not finished, and one agent alone.
+private struct AOMAgentAccountsGallery: View {
+    private static let work = AgentAccount(id: "0000000a", agent: .codex, name: "Work", email: "work@example.com")
+    private static let second = AgentAccount(id: "0000000b", agent: .claude, name: "Claude 2")
+    private static let third = AgentAccount(id: "0000000c", agent: .codex, name: "Research Group for the Long Semester", email: "lab@example.com")
+    private static let states: [String: AgentAccounts.State] = [second.id: .init(step: .browser(URL(string: "https://claude.ai/")), isNew: true),
+                                                               third.id: .init(problem: "The sign-in didn’t finish. Press Sign In to open the page again.", isNew: true)]
+
+    private static func cells(_ agents: Int, _ accounts: [AgentAccount]) -> [AOMAgentUsage.Cell] {
+        let now = Date()
+        func limit(_ minutes: Int, _ used: Double, _ left: Double) -> AgentLimit {
+            AgentLimit(agent: .codex, minutes: minutes, used: used, resets: now.addingTimeInterval(left * 60), seen: now).of(work)
+        }
+        return Array(AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now).prefix(agents))
+            + AOMAgentUsage.cells(of: accounts, [limit(300, 64, 80), limit(10_080, 31, 5_000)], states: states, now: now)
+    }
+
+    private struct Panel: View {
+        let cells: [AOMAgentUsage.Cell]
+        @State var selected: String?
+
+        var body: some View {
+            AOMAgentUsageList(cells: cells, selected: $selected, refresh: {}, close: {}, open: {})
+                .padding(AOMSpace.x3).aomPanelTile().frame(width: AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: AOMSpace.x5) {
+            VStack(spacing: AOMSpace.x4) {
+                AOMAgentUsageLine(cells: Self.cells(4, [Self.work, Self.second]), open: {}, refresh: {})
+                AOMAgentUsageLine(cells: Self.cells(2, [Self.work]), open: {}, refresh: {})
+                AOMAgentUsageLine(cells: Self.cells(1, [Self.work]), open: {}, refresh: {})
+                Panel(cells: Self.cells(2, []), selected: nil)
+            }
+            .frame(width: AOMSize.menuPanelWidth - AOMSpace.x3 * 2)
+            Panel(cells: Self.cells(4, [Self.work, Self.second, Self.third]), selected: "codex.#0000000a")
+            VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                AOMAgentTable(cells: Self.cells(4, [Self.work, Self.second, Self.third]), note: nil, open: {}).padding(AOMSpace.x3).aomCardBackground()
+                AOMSection("Agent Limits") {
+                    ForEach(SettingsCatalog.extraItems().filter { $0.id == "agentLimitsNow" }) { $0.content }
+                }
+            }
+            .frame(width: 520)
+        }
+        .padding(AOMSpace.x5)
+        .background(AOMColor.canvas)
+        .onAppear { AgentAccounts.shared.showSample([Self.work, Self.second, Self.third], Self.states) }
     }
 }
 
