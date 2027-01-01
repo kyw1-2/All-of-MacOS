@@ -214,6 +214,7 @@ final class ScreenCaptureService {
             // On-screen windows only: an off-screen window has no meaningful
             // pixels to capture, and including them makes the picker noisy.
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            try Task.checkCancellation()
             contentLock.withLock { cachedContent = (content, Date(), windows) }
             releaseContentWhenStale()
             return content
@@ -245,7 +246,9 @@ final class ScreenCaptureService {
     }
 
     /// The displays, for a caller that has to choose one first.
-    func displays() async throws -> [SCDisplay] { try await displayContent().displays }
+    func displays() async throws -> [SCDisplay] {
+        try await Self.withDeadline(seconds: 20) { [self] in try await displayContent().displays }
+    }
 
     /// 9.2: the same for a capture that leaves some of AOM's windows out. The
     /// list is asked for again only when one of them isn't on it: a scrolling
@@ -290,7 +293,7 @@ final class ScreenCaptureService {
     func prewarm() {
         guard Self.hasPermission else { return }
         Task.detached(priority: .userInitiated) { [weak self] in
-            _ = try? await self?.displayContent()
+            _ = try? await self?.displays()
         }
     }
 
