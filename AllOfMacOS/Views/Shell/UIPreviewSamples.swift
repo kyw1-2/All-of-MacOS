@@ -103,6 +103,14 @@ enum UIPreviewSamples {
                                               waiting: 1)
             sheet(FolderRulesRunAllSheet(model: FolderRulesRunAllModel(showing: plan, phase: key == "run-all" ? .ready : .finished(report), engine: .shared),
                                          showActivity: {}, close: {}), 560, 440)
+        case "new-automation", "new-automation-action", "new-automation-review":
+            // 9.16: the three pages of New Automation.
+            guard let state = AppState.current else { return }
+            var draft = Trigger(name: "", input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: NSEvent.ModifierFlags([.command, .option]).rawValue)))
+            draft.actions = [TriggerAction(actionType: .maximizeWindow)]
+            let stage: NewAutomationStage = key.hasSuffix("action") ? .action : key.hasSuffix("review") ? .review : .input
+            sheet(AddTriggerSheet(keyboardMonitor: state.keyboardMonitor, category: .keyboard, stage: stage, reviewing: stage == .input ? nil : draft)
+                .environmentObject(state), 720, 560)
         case "steps":
             let steps = [ActionType.openURL, .moveWindowLeft, .showHUD].map { TriggerAction(actionType: $0) }
             sheet(AOMStepReview(request: .init(automation: .init(preset: UUID(), trigger: UUID()), step: steps[2].id, actions: steps,

@@ -1033,7 +1033,8 @@ struct ModernGesturesWorkspace: View {
                           isPreviewed: previewID == trigger.id, sharedInput: inputs.shared(trigger),
                           lastRun: stats.lastRun(of: trigger.id, input: trigger.input.displayName,
                                                  sharedInput: inputs.sharedNames.contains(trigger.input.displayName)),
-                          scope: scope,
+                          outcome: AutomationRunsSection.runs(of: trigger).first?.outcome,
+                          scope: scope ?? "Every app",
                           setEnabled: { appState.setTriggerEnabled($0, triggerID: trigger.id) },
                           actions: { actions(on: trigger) })
             .equatable()
@@ -1137,6 +1138,18 @@ struct ModernGesturesWorkspace: View {
                 Text(trigger.aomActionSummary).foregroundStyle(.aomGuide)
             }
             .width(min: 140, ideal: 220)
+            // 9.16.0: where it works and how the last run went, as in the list.
+            TableColumn("Works In") { trigger in
+                Text(recipeScope(trigger)).foregroundStyle(.aomGuide).lineLimit(1)
+            }
+            .width(min: 76, ideal: 110)
+            TableColumn("Last Run") { trigger in
+                Text(AOMAutomationRun.text(GestureStatistics.shared.lastRun(of: trigger.id, input: trigger.input.displayName,
+                                                                            sharedInput: page.inputs.sharedNames.contains(trigger.input.displayName)),
+                                           outcome: AutomationRunsSection.runs(of: trigger).first?.outcome) ?? "Hasn’t run")
+                    .foregroundStyle(.aomGuide).lineLimit(1)
+            }
+            .width(min: 90, ideal: 130)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: false))
         .focused($tableFocused)
@@ -1424,10 +1437,10 @@ struct ModernGesturesWorkspace: View {
                 Button {
                     if beginEditing(id) != nil { run(id) }
                 } label: {
-                    Label("Run", systemImage: "play.fill")
+                    Label("Run Now", systemImage: "play.fill")
                 }
                 .disabled(!canRun)
-                .help(trigger.valueBindingIssue ?? trigger.stepsProblem ?? "Runs these steps now, for real (⌘↩)")
+                .help(trigger.valueBindingIssue ?? trigger.stepsProblem ?? "Does these steps now, for real (⌘↩). Check Keys compares the keys and does nothing.")
             }
             AOMActionsButton("Automation Actions") { actionList([trigger])?.actions ?? [] }
             Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { enabled in

@@ -62,7 +62,7 @@ struct AOMAutomationRecipeCanvas: View {
                 if let runSummary {
                     Text(runSummary).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).lineLimit(1)
                 }
-                Button(action: onRun) { Label("Run", systemImage: "play.fill") }
+                Button(action: onRun) { Label("Run Now", systemImage: "play.fill") }
                     .buttonStyle(AOMSoftButtonStyle())
                     .disabled(!canRun)
                     .help(runProblem ?? (canRun ? "Runs these steps now, for real" : "Can't run now. Point at Run above for the reason."))

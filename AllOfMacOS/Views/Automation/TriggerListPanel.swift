@@ -7,8 +7,16 @@ struct AddTriggerSheet: View {
     @ObservedObject var keyboardMonitor: KeyboardMonitor
     @State private var category: TriggerCategory
     let onAdded: (Trigger) -> Void
-    init(keyboardMonitor: KeyboardMonitor, category: TriggerCategory, onAdded: @escaping (Trigger) -> Void = { _ in }) {
+    /// 9.16.0: input, action, then the whole read before it is added.
+    @State private var stage = NewAutomationStage.input
+    @State private var firstAction: ActionType?
+    @State private var reviewed: Trigger?
+    init(keyboardMonitor: KeyboardMonitor, category: TriggerCategory, stage: NewAutomationStage = .input, reviewing: Trigger? = nil,
+         onAdded: @escaping (Trigger) -> Void = { _ in }) {
         self.onAdded = onAdded
+        _stage = State(initialValue: stage)
+        _reviewed = State(initialValue: reviewing)
+        _firstAction = State(initialValue: reviewing?.actions.first?.actionType)
         self.keyboardMonitor = keyboardMonitor
         _category = State(initialValue: category == .all ? .trackpad : category)
         // Isolated UI previews can open the sheet on a MIDI Control Change
@@ -108,6 +116,25 @@ struct AddTriggerSheet: View {
     // segmented control over a narrow form.
     var body: some View {
         VStack(spacing: 0) {
+            NewAutomationStageBar(stage: stage, go: go)
+            AOMDivider()
+            switch stage {
+            case .input: inputPage
+            case .action: NewAutomationActionList(chosen: $firstAction)
+            case .review:
+                if let draft = Binding($reviewed) { NewAutomationReview(draft: draft, preset: appState.currentPreset) }
+            }
+            AOMDivider()
+            footer
+        }
+        .frame(width: (category == .drawings ? AOMEditorSize.drawingSheet : AOMEditorSize.triggerSheet) + 200)
+        // 9.2: however the sheet closes. Add left a recording running: no
+        // automation or shortcut worked, and the next key was swallowed.
+        .onDisappear { keyboardMonitor.stopRecording() }
+    }
+
+    /// What starts it, chosen and set up as before 9.16.
+    private var inputPage: some View {
             HStack(alignment: .top, spacing: 0) {
                 inputRail
                 AOMDivider(axis: .vertical)
@@ -160,30 +187,59 @@ struct AddTriggerSheet: View {
                 .padding(AOMSpace.x5)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            AOMDivider()
-            HStack(spacing: AOMSpace.x3) {
-                // Why Add is unavailable, in words (HIG Feedback #109).
-                if category != .normalMouse, let reason = missingReason {
-                    Label(reason, systemImage: "info.circle")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: AOMSpace.x2)
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Add Automation") { addTrigger() }
+    }
+
+    private var footer: some View {
+        HStack(spacing: AOMSpace.x3) {
+            if let previous = stage.previous {
+                Button("Back") { go(previous) }.keyboardShortcut("[", modifiers: .command)
+            }
+            // Why Continue is unavailable, in words (HIG Feedback #109).
+            if stage == .input, category != .normalMouse, let reason = missingReason {
+                Label(reason, systemImage: "info.circle")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: AOMSpace.x2)
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .help("Close without adding anything")
+            switch stage {
+            case .input:
+                // As before 9.16: with no action, straight into the editor.
+                Button("Add Now") { addTrigger() }
+                    .disabled(!canAdd)
+                    .help("Add it with no action and go on in the editor")
+                Button("Continue") { go(.action) }
                     .keyboardShortcut(.defaultAction).aomPrimaryButton()
                     .disabled(!canAdd)
+            case .action:
+                Button(firstAction == nil ? "Continue Without One" : "Continue") { go(.review) }
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
+            case .review:
+                Button("Add Automation") { if let reviewed { add(reviewed) } }
+                    .keyboardShortcut(.defaultAction).aomPrimaryButton()
             }
-            .padding(.horizontal, AOMSpace.x5)
-            .padding(.vertical, AOMSpace.x3)
-            .aomPageGround()
         }
-        .frame(width: (category == .drawings ? AOMEditorSize.drawingSheet : AOMEditorSize.triggerSheet) + 200)
-        // 9.2: however the sheet closes. Add left a recording running: no
-        // automation or shortcut worked, and the next key was swallowed.
-        .onDisappear { keyboardMonitor.stopRecording() }
+        .padding(.horizontal, AOMSpace.x5)
+        .padding(.vertical, AOMSpace.x3)
+        .aomPageGround()
+    }
+
+    private func go(_ next: NewAutomationStage) {
+        keyboardMonitor.stopRecording()
+        learningButton = false
+        if next == .review {
+            guard var draft = makeTrigger() else { return }
+            if let firstAction { draft.actions = [TriggerAction(actionType: firstAction, parameters: firstAction.defaultParameters)] }
+            // Where it works and whether it is on stay as they were chosen here.
+            if let before = reviewed {
+                (draft.activationGroupID, draft.appBundleID, draft.isEnabled) = (before.activationGroupID, before.appBundleID, before.isEnabled)
+            }
+            reviewed = draft
+        }
+        stage = next
     }
 
     /// The input kinds, one row each: mark, name, what it listens to.
@@ -857,7 +913,19 @@ struct AddTriggerSheet: View {
     }
 
     private func addTrigger() {
-        guard canAdd else { return }
+        if let trigger = makeTrigger() { add(trigger) }
+    }
+
+    private func add(_ trigger: Trigger) {
+        if let type = trigger.actions.first?.actionType { ActionPickerStore().recordUse(type) }
+        appState.addTrigger(trigger)
+        onAdded(trigger)
+        dismiss()
+    }
+
+    /// The automation as the sheet has it, added to nothing.
+    private func makeTrigger() -> Trigger? {
+        guard canAdd else { return nil }
         let input: TriggerInput
         switch category {
         case .trackpad:
@@ -870,7 +938,7 @@ struct AddTriggerSheet: View {
                                                      replacement: typedReplacement,
                                                      syntax: typedPlaceholders ? SnippetTemplate.currentSyntax : nil))
             } else {
-                guard let shortcut = recordedShortcut else { return }
+                guard let shortcut = recordedShortcut else { return nil }
                 input = .keyboardShortcut(shortcut)
             }
         case .normalMouse:
@@ -880,7 +948,7 @@ struct AddTriggerSheet: View {
         case .otherTriggers:
             input = otherTriggerInput()
         case .all:
-            return
+            return nil
         }
 
         var trigger = Trigger(
@@ -904,9 +972,7 @@ struct AddTriggerSheet: View {
             trigger.sequenceMaxGapMs = sequenceGapMs
             trigger.sequenceHoldMs = sequenceHoldEnabled ? sequenceHoldMs : 0
         }
-        appState.addTrigger(trigger)
-        onAdded(trigger)
-        dismiss()
+        return trigger
     }
 }
 

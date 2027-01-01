@@ -53,6 +53,13 @@ enum AOMAutomationRun {
     ///
     /// 9.3.1: yesterday and the days are the calendar's. They were runs of 24
     /// hours: on Wednesday at 10 a run of Monday noon still read "yesterday".
+    /// 9.16.0: and how it went, where it didn't simply run.
+    static func text(_ date: Date?, outcome: AutomationRun.Outcome?, now: Date = Date()) -> String? {
+        guard let date, let outcome, outcome != .ran, outcome != .kept else { return text(date, now: now) }
+        let ago = AOMRelativeTime.string(date, now: now)
+        return "\(outcome.title), \(ago.prefix(1).lowercased() + ago.dropFirst())"
+    }
+
     static func text(_ date: Date?, now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard let date else { return nil }
         let seconds = max(0, now.timeIntervalSince(date))
@@ -102,7 +109,7 @@ struct AutomationListRow: View, Equatable {
     @State private var isListOpen = false
 
     init(trigger: Trigger, isSelected: Bool, mark: Bool? = nil, isAtCursor: Bool = false, isPreviewed: Bool = false,
-         sharedInput: Bool = false, lastRun: Date? = nil, scope: String? = nil,
+         sharedInput: Bool = false, lastRun: Date? = nil, outcome: AutomationRun.Outcome? = nil, scope: String? = nil,
          setEnabled: @escaping (Bool) -> Void, actions: @escaping @MainActor () -> [AOMBarAction]) {
         self.trigger = trigger
         self.isSelected = isSelected
@@ -110,7 +117,7 @@ struct AutomationListRow: View, Equatable {
         self.isAtCursor = isAtCursor
         self.isPreviewed = isPreviewed
         self.sharedInput = sharedInput
-        ran = AOMAutomationRun.text(lastRun)
+        ran = AOMAutomationRun.text(lastRun, outcome: outcome)
         self.scope = scope
         self.setEnabled = setEnabled
         self.actions = actions
@@ -132,8 +139,8 @@ struct AutomationListRow: View, Equatable {
 
     /// Where and when, after the flow.
     private var flowMeta: String? {
-        let parts = [scope, ran].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        let parts = [scope, ran ?? String(localized: "Hasn’t run")].compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.aomMetaLine()
     }
 
     /// What it does, then where and when — never the input again when the

@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import AllOfMacOS
 @testable import AOMCore
@@ -233,7 +234,7 @@ final class ClipboardVeilTests: XCTestCase {
     func testAHiddenNameSaysTheKindAndNothingOfTheWords() {
         let shared = ClipboardPreferences.shared, before = shared.hidesContents
         defer { shared.hidesContents = before }
-        let entry = ClipboardEntry(kind: .text, title: "secret words", text: "secret words")
+        let entry = ClipboardEntry(title: "secret words", items: [[NSPasteboard.PasteboardType.string.rawValue: Data("secret words".utf8)]])
         shared.hidesContents = false
         XCTAssertEqual(ClipboardVeil.name(entry), "secret words")
         shared.hidesContents = true
@@ -242,5 +243,57 @@ final class ClipboardVeilTests: XCTestCase {
             XCTAssertFalse(shown.localizedCaseInsensitiveContains("secret"), shown)
         }
         XCTAssertEqual(ClipboardVeil.name(entry), "Hidden Text")
+    }
+}
+
+// MARK: - Part 8: a new automation read whole before it is added
+
+@MainActor
+final class NewAutomationNoteTests: XCTestCase {
+    private func shortcut(_ name: String, app: String? = nil, actions: [ActionType] = [.maximizeWindow]) -> Trigger {
+        var trigger = Trigger(name: name, input: .keyboardShortcut(KeyboardShortcut(keyCode: 3, modifiers: NSEvent.ModifierFlags.command.rawValue)), appBundleID: app)
+        trigger.actions = actions.map { TriggerAction(actionType: $0) }
+        return trigger
+    }
+    private func notes(_ draft: Trigger, _ others: [Trigger], asks: Bool = true) -> [NewAutomationNote] {
+        NewAutomationNote.notes(draft, among: others, asks: asks) { $0 == "com.apple.Safari" ? "Safari" : $0 }
+    }
+
+    func testTheSameInputInTheSamePlaceIsSaidWithWhatAPressDoes() {
+        let other = shortcut("Tidy")
+        XCTAssertEqual(notes(shortcut("New"), [other]).map(\.text), ["“Tidy” uses this input here too. A press asks which one to run."])
+        XCTAssertEqual(notes(shortcut("New"), [other], asks: false).map(\.text), ["“Tidy” uses this input here too. Both run."])
+        var off = other
+        off.isEnabled = false
+        XCTAssertEqual(notes(shortcut("New"), [off]), [])
+    }
+
+    func testAnAppGoesBeforeEveryApp() {
+        XCTAssertEqual(notes(shortcut("New", app: "com.apple.Safari"), [shortcut("Tidy")]).map(\.text),
+                       ["In Safari this runs in place of “Tidy”, which is for every app."])
+        XCTAssertEqual(notes(shortcut("New"), [shortcut("Tidy", app: "com.apple.Safari")]).map(\.text),
+                       ["In Safari “Tidy” runs in place of this one."])
+    }
+
+    func testOneWithoutAnActionSaysThatNothingHappens() {
+        XCTAssertEqual(notes(shortcut("New", actions: []), []).map(\.kind), [.empty])
+        XCTAssertEqual(notes(shortcut("New", actions: [.pressAccessibilityElement]), []).map(\.kind), [.lacks])
+        var typed = shortcut("New", actions: [])
+        typed.input = .typedString(TypedStringSpec(abbreviation: ";addr", replacement: "Seoul"))
+        XCTAssertEqual(notes(typed, []), [])
+    }
+
+    func testTheStepsGoOneByOne() {
+        XCTAssertEqual(NewAutomationStage.input.next, .action)
+        XCTAssertEqual(NewAutomationStage.action.next, .review)
+        XCTAssertNil(NewAutomationStage.review.next)
+        XCTAssertNil(NewAutomationStage.input.previous)
+    }
+
+    func testTheListSaysHowTheLastRunWent() {
+        let now = Date(timeIntervalSince1970: 2_000_000), then = now.addingTimeInterval(-10)
+        XCTAssertEqual(AOMAutomationRun.text(then, outcome: .ran, now: now), "Ran just now")
+        XCTAssertEqual(AOMAutomationRun.text(then, outcome: .failed, now: now), "Failed, just now")
+        XCTAssertNil(AOMAutomationRun.text(nil, outcome: .failed, now: now))
     }
 }
