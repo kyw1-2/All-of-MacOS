@@ -264,7 +264,12 @@ public enum AOMArchive {
         var written: Int64 = 0
         var knownFolders = Set<String>()
         // Cleaned entry path → the file written for it, for hard links.
-        var extracted: [String: URL] = [:]
+        var extracted: [String: AOMFileSlot] = [:]
+        func charge(_ size: Int64) throws {
+            let (total, overflow) = written.addingReportingOverflow(size)
+            guard size >= 0, !overflow, total <= (allowance ?? Int64.max) else { throw Failure.noRoom(root.lastPathComponent) }
+            written = total
+        }
         // Made last, so nothing in the archive is ever written through one.
         var links: [(path: String, target: URL, parts: [String], leadsTo: String)] = []
         var header: OpaquePointer?
@@ -302,19 +307,18 @@ public enum AOMArchive {
             let hardlink = text(archive_entry_hardlink_utf8(header), stored: archive_entry_hardlink(header))
             let linkCarriesData = archive_entry_size_is_set(header) != 0 && archive_entry_size(header) > 0
             if !hardlink.isEmpty, !linkCarriesData {
-                guard let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }) else {
+                guard let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }),
+                      let stamp = original.stamp, AOMFileSlot(original.url) == original else {
                     result.skipped.append(AOMJobFailure(path, "a hard link to a file that wasn't unpacked")); archive_read_data_skip(reader); continue
                 }
                 guard let destination = destination(for: target, parts: parts, root: root, mark: mark, known: &knownFolders,
                                                     path: path, skipped: &result.skipped) else { archive_read_data_skip(reader); continue }
-                let size = Int64((try? original.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-                written += size
-                if let allowance, written > allowance { throw Failure.noRoom(root.lastPathComponent) }
-                do { try FileManager.default.copyItem(at: original, to: destination) } catch {
+                try charge(stamp.size)
+                do { try FileManager.default.copyItem(at: original.url, to: destination) } catch {
                     result.skipped.append(AOMJobFailure(path, error.localizedDescription)); archive_read_data_skip(reader); continue
                 }
                 AOMQuarantine.apply(mark, to: destination)
-                extracted[relative] = destination
+                extracted[relative] = AOMFileSlot(destination)
                 result.written.append(destination)
                 archive_read_data_skip(reader)
                 continue
@@ -369,8 +373,7 @@ public enum AOMArchive {
                     let reason = errorString(reader)
                     throw leaving(isPasswordError(reason) ? .needsPassword : .read(reason))
                 }
-                written += Int64(read)
-                if let allowance, written > allowance { throw leaving(.noRoom(root.lastPathComponent)) }
+                do { try charge(Int64(read)) } catch { throw leaving(.noRoom(root.lastPathComponent)) }
                 if let reason = AOMFileBytes.write(UnsafeRawBufferPointer(start: buffer, count: read), to: descriptor) {
                     throw leaving(.write("\(unique.lastPathComponent): \(reason)"))
                 }
@@ -386,18 +389,20 @@ public enum AOMArchive {
             AOMQuarantine.apply(mark, to: unique)
             // cpio (newc) puts a hard-linked file's data on its last name; the
             // names before it came with none and were written empty.
-            if !hardlink.isEmpty, let original = safeRelativePath(hardlink).flatMap({ extracted[$0] }),
-               (try? original.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 0,
-               !AOMPathPolicy.isSymlink(atPath: original.path) {
-                try? FileManager.default.removeItem(at: original)
-                if (try? FileManager.default.copyItem(at: unique, to: original)) != nil {
-                    AOMQuarantine.apply(mark, to: original)
+            let completed = AOMFileSlot(unique)
+            if !hardlink.isEmpty, let key = safeRelativePath(hardlink), let original = extracted[key],
+               original.stamp?.size == 0, let size = completed.stamp?.size {
+                try charge(size)
+                if AOMFileSlot(original.url) == original, unlink(original.url.path) == 0,
+                   (try? FileManager.default.copyItem(at: unique, to: original.url)) != nil {
+                    AOMQuarantine.apply(mark, to: original.url)
+                    extracted[key] = AOMFileSlot(original.url)
                 } else {
-                    result.written.removeAll { $0 == original }
+                    result.written.removeAll { $0 == original.url }
                     result.skipped.append(AOMJobFailure(hardlink, "its data came with \(path) and couldn't be copied back"))
                 }
             }
-            extracted[relative] = unique
+            extracted[relative] = completed
             result.written.append(unique)
         }
         for link in links {
