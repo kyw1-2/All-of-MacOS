@@ -506,7 +506,7 @@ struct ModernGesturesWorkspace: View {
                 Button(showsStepInspector ? "Hide Step Inspector" : "Show Step Inspector", systemImage: "sidebar.trailing") {
                     withAnimation(AOMMotion.panel) { showsStepInspector.toggle() }
                 }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .aomShortcut("i", modifiers: [.command, .option])
                 Divider()
                 Button("Browse Actions…", systemImage: "square.grid.3x3") { showingBrowseActions = true }
                 Button("Floating Menus & Widgets…", systemImage: "menubar.rectangle") {

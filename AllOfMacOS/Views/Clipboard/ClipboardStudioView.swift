@@ -1749,7 +1749,7 @@ struct ClipboardStudioView: View {
                     Button(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
                         withAnimation(AOMMotion.panel) { showsInspector.toggle() }
                     }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
+                    .aomShortcut("i", modifiers: [.command, .option])
                     Picker("Group History by Age", selection: $historyGrouping) {
                         ForEach(ClipboardLibraryAge.allCases) { Text($0.label).tag($0) }
                     }

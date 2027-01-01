@@ -118,6 +118,30 @@ final class AOM918Benchmarks: XCTestCase {
         }
     }
 
+    /// Throwaway: this process sampled by itself, and the sample waited for.
+    private func sampled(_ name: String, seconds: Int, _ work: () -> Void) {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
+        task.arguments = ["-n", "/usr/bin/sample", "\(getpid())", "\(seconds)", "1", "-file", "/tmp/where-\(name).txt"]
+        try? task.run()
+        turn(0.7)
+        work()
+        while task.isRunning { turn(0.1) }
+    }
+
+    func testWhere() {
+        withWindow { _, go in
+            for tab in AOMMainTab.allCases { _ = go(tab) }
+            sampled("menuBar-kept", seconds: 10) {
+                for tab in [AOMMainTab.home, .gestures, .snapping, .capture] { let took = go(tab); print("PAGE where \(tab) answer=\(Int(took.answer)) whole=\(Int(took.whole)) busy=\(Int(took.busy))") }
+            }
+            for tab in [AOMMainTab.clipboard, .audio, .tools, .insights, .files, .home, .audio] { _ = go(tab) }
+            sampled("fro", seconds: 7) {
+                for _ in 0..<8 { for tab in [AOMMainTab.home, .audio] { let took = go(tab); print("PAGE where fro \(tab) answer=\(Int(took.answer)) whole=\(Int(took.whole)) busy=\(Int(took.busy))") } }
+            }
+        }
+    }
+
     /// To and fro between two pages that are both kept.
     func testGoingToAndFro() {
         withWindow { _, go in

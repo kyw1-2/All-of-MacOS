@@ -590,7 +590,7 @@ struct CaptureStudioView: View {
                 } label: {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .aomShortcut("i", modifiers: [.command, .option])
                 .help(showsInspector ? "Hide the selected capture's details (⌥⌘I)"
                                      : "Show the selected capture's size and file (⌥⌘I)")
             }

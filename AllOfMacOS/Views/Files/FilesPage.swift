@@ -211,7 +211,7 @@ struct FilesPage: View {
                 Button { showsInspector.toggle() } label: {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .aomShortcut("i", modifiers: [.command, .option])
                 .help("Show or hide information about the selected path (⌥⌘I)")
             }
         }

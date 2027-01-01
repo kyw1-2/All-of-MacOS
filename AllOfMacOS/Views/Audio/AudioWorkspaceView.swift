@@ -377,7 +377,7 @@ struct AudioWorkspaceView: View {
                 } label: {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
-                .keyboardShortcut("i", modifiers: [.command, .option])
+                .aomShortcut("i", modifiers: [.command, .option])
                 .help(showsInspector ? "Hide the selected app's effects (⌥⌘I)"
                                      : "Show the selected app's effects beside the mixer when the window has room (⌥⌘I)")
             }

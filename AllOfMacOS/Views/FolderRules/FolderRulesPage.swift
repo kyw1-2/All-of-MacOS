@@ -207,7 +207,7 @@ struct FolderRulesPage: View {
             Button(action: toggleInspector) {
                 Label(inspectorOpen ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
             }
-            .keyboardShortcut("i", modifiers: [.command, .option])
+            .aomShortcut("i", modifiers: [.command, .option])
             .help(inspectorOpen ? "Hide file test and history (⌥⌘I)" : "Show file test and history (⌥⌘I)")
             .disabled(model.draft == nil)
         }
