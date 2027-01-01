@@ -92,6 +92,8 @@ final class DictationController: ObservableObject {
     private var handler: EventHandlerRef?
     private var activationObserver: NSObjectProtocol?
     private var screenUse: AnyCancellable?
+    private var accessChanges: AnyCancellable?
+    private var microphoneCheck: Timer?
     private var inUse = true
     /// The input device changed (AirPods, a dock, sleep): AVAudioEngine stops and the recognizer hears silence.
     private var configurationObserver: NSObjectProtocol?
@@ -151,6 +153,16 @@ final class DictationController: ObservableObject {
         let watchesFn = registered == .function
         if watchesFn || id != nil {
             if screenUse == nil {
+                accessChanges = NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityLost)
+                    .merge(with: NotificationCenter.default.publisher(for: PermissionWatchdog.accessibilityRecovered))
+                    .sink { [weak self] note in
+                        guard let self else { return }
+                        self.fnHeld = false
+                        self.fnWait?.cancel(); self.fnWait = nil; self.lastFn = nil
+                        if note.name == PermissionWatchdog.accessibilityLost, self.id != nil {
+                            self.stopUndelivered("Accessibility access was removed.")
+                        } else { self.refreshMonitors() }
+                    }
                 inUse = AOMScreenUse.shared.isInUse
                 screenUse = AOMScreenUse.shared.$isInUse.dropFirst().sink { [weak self] active in
                     guard let self else { return }
@@ -163,7 +175,7 @@ final class DictationController: ObservableObject {
                     self.refreshMonitors()
                 }
             }
-        } else { screenUse = nil }
+        } else { screenUse = nil; accessChanges = nil }
         guard inUse else { return }
         // 9.2: keys while dictating, for Escape, and for a moment after an fn,
         // which another key makes no double press of. Each key pressed in any
@@ -178,6 +190,7 @@ final class DictationController: ObservableObject {
                              at: event.timestamp) == true ? nil : event
             }
         }
+        guard AXIsProcessTrusted() || CGPreflightListenEventAccess() else { return }
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             let type = event.type, code = event.keyCode, down = event.modifierFlags.contains(.function), time = event.timestamp
             DispatchQueue.main.async { _ = self?.handle(type: type, code: code, down: down, at: time) }
@@ -257,6 +270,15 @@ final class DictationController: ObservableObject {
         // while the recognizer is still loading would be lost.
         showHUD("Preparing…")
         refreshMonitors()
+        let check = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.id == id, !self.stopping, self.delivery == nil else { return }
+                _ = self.checkMicrophone()
+            }
+        }
+        check.tolerance = 0.2
+        microphoneCheck = check
+        RunLoop.main.add(check, forMode: .common)
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.targetIsCurrent == false { self?.stopUndelivered() } }
@@ -301,16 +323,17 @@ final class DictationController: ObservableObject {
                 self.session = speech
                 let stillCurrent = try await Self.onEngineQueue { input.outputFormat(forBus: 0).isEqual(format) }
                 guard self.id == id, !Task.isCancelled else { return }
+                guard checkMicrophone() else { return }
                 guard stillCurrent else { throw DictationError.inputChanged }
                 try await speech.start(input: input, format: format)
-                guard self.id == id, !Task.isCancelled else {
+                guard self.id == id, !Task.isCancelled, delivery == nil, checkMicrophone() else {
                     input.removeTap(onBus: 0)
                     speech.cancel()
                     return
                 }
                 do { try await Self.onEngineQueue { try engine.start() } }
                 catch { Self.stop(engine); throw error }
-                guard self.id == id, !Task.isCancelled else { Self.stop(engine); return }
+                guard self.id == id, !Task.isCancelled, delivery == nil, checkMicrophone() else { Self.stop(engine); return }
                 self.engine = engine
                 if !stopping { showHUD(latest.isEmpty ? "Listening…" : latest) }
             } catch { failed(error, id: id) }
@@ -320,7 +343,7 @@ final class DictationController: ObservableObject {
 
     @discardableResult
     func finish() -> Bool {
-        guard let id, !stopping else { return false }
+        guard let id, !stopping, checkMicrophone() else { return false }
         guard engine != nil else {
             // Let go before the recognizer was ready: nothing was recorded.
             cancel()
@@ -347,7 +370,7 @@ final class DictationController: ObservableObject {
     }
 
     private func update(_ text: String, final: Bool, id: UUID) {
-        guard self.id == id, delivery == nil else { return }
+        guard self.id == id, delivery == nil, stopping || checkMicrophone() else { return }
         latest = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard final else { showHUD(latest.isEmpty ? "Listening…" : latest); return }
         guard !latest.isEmpty else { cancel(); return }
@@ -439,7 +462,15 @@ final class DictationController: ObservableObject {
         }
     }
 
+    private func checkMicrophone() -> Bool {
+        guard AVCaptureDevice.authorizationStatus(for: .audio) != .authorized else { return true }
+        cancel()
+        GestureHUD.shared.show(title: "Dictation", detail: "Microphone access was removed.", kind: .permission)
+        return false
+    }
+
     private func stopCapture(then: (@MainActor () -> Void)? = nil) {
+        microphoneCheck?.invalidate(); microphoneCheck = nil
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         configurationObserver = nil
         guard let engine else { then?(); return }
