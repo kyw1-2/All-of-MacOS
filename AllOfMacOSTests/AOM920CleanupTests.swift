@@ -53,3 +53,14 @@ extension AOM920CleanupTests {
         XCTAssertEqual(try Data(contentsOf: note), Data([1]))
     }
 }
+
+extension AOM920CleanupTests {
+    func testAnItemWithADiskMountedInItStaysInTheTrash() throws {
+        let trash = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("Trash")
+        let item = trash.appendingPathComponent("Folder")
+        XCTAssertTrue(MacMagicSystemToolService.holdsADisk(item, ["/", item.path + "/Disk"]))
+        XCTAssertTrue(MacMagicSystemToolService.holdsADisk(item, [item.path]))
+        XCTAssertFalse(MacMagicSystemToolService.holdsADisk(item, ["/", item.path + "2", trash.path]))
+        XCTAssertTrue(MacMagicSystemToolService.mountPoints().contains("/"))
+    }
+}

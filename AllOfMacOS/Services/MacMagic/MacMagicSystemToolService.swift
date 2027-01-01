@@ -1,6 +1,5 @@
 import AOMCore
 import Foundation
-import Darwin
 import AppKit
 import PDFKit
 import CoreImage
@@ -512,88 +511,46 @@ final class MacMagicSystemToolService {
     /// a run that deleted nothing. `trash` is injectable for tests.
     func forceEmptyTrash(at trash: URL? = nil) async throws -> TrashResult {
         let trashURL = trash ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
-        let parent = open(trashURL.deletingLastPathComponent().path, Self.trashFlags)
-        guard parent >= 0 else { throw SystemToolError.trashNotReadable }
-        defer { close(parent) }
-        var home = stat()
-        let root = openat(parent, trashURL.lastPathComponent, Self.trashFlags)
-        guard root >= 0 else { throw SystemToolError.trashNotReadable }
-        defer { close(root) }
+        // 9.20: a link in the Trash's place would empty the folder it leads to.
         var info = stat()
-        guard fstat(parent, &home) == 0, fstat(root, &info) == 0, home.st_dev == info.st_dev,
-              let names = try? Self.trashNames(root) else { throw SystemToolError.trashNotReadable }
+        guard lstat(trashURL.path, &info) != 0 || info.st_mode & S_IFMT == S_IFDIR else { throw SystemToolError.trashNotReadable }
+        let items: [URL]
+        do {
+            items = try FileManager.default.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil)
+        } catch let error as CocoaError where error.code == .fileReadNoPermission {
+            // ~/.Trash is privacy-protected; reading it needs Full Disk Access.
+            throw SystemToolError.trashNotReadable
+        }
         var result = TrashResult()
-        for (name, inode) in names {
-            try Task.checkCancellation()
+        for item in items {
             do {
-                try Self.removeTrashed(name, inode: inode, in: root, device: info.st_dev, depth: 0)
+                // Removing a folder goes on into a disk that is mounted in it.
+                guard !Self.holdsADisk(item, Self.mountPoints()) else { throw POSIXError(.EBUSY) }
+                try FileManager.default.removeItem(at: item)
                 // 9.3.1: Finder's own notes are no item of anybody's: an empty
                 // Trash was "emptied (1 item)".
-                if name != ".DS_Store" { result.deleted += 1 }
-            } catch is CancellationError {
-                throw CancellationError()
+                if item.lastPathComponent != ".DS_Store" { result.deleted += 1 }
             } catch {
-                result.failures.append("\(name): \(Self.reason(error))")
+                result.failures.append("\(item.lastPathComponent): \(Self.reason(error))")
             }
         }
         return result
     }
 
-    private static let trashFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
-
-    private static func trashNames(_ directory: Int32) throws -> [(String, ino_t)] {
-        let copy = dup(directory)
-        guard copy >= 0 else { throw POSIXError(.EMFILE) }
-        guard let stream = fdopendir(copy) else {
-            close(copy)
-            throw POSIXError(.EIO)
-        }
-        defer { closedir(stream) }
-        var names: [(String, ino_t)] = []
-        while true {
-            errno = 0
-            guard let entry = readdir(stream) else {
-                guard errno == 0 else { throw POSIXError(.EIO) }
-                return names
-            }
-            let length = Int(entry.pointee.d_namlen)
-            let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: length + 1) { String(validatingUTF8: $0) }
-            }
-            guard let name else { throw POSIXError(.EILSEQ) }
-            if name != ".", name != ".." { names.append((name, entry.pointee.d_ino)) }
+    static func mountPoints() -> [String] {
+        let count = getfsstat(nil, 0, MNT_NOWAIT)
+        guard count > 0 else { return [] }
+        // A few more, for a disk that comes between the two calls.
+        var disks = [statfs](repeating: statfs(), count: Int(count) + 8)
+        let found = getfsstat(&disks, Int32(disks.count * MemoryLayout<statfs>.stride), MNT_NOWAIT)
+        return disks.prefix(Int(max(0, found))).map { disk in
+            withUnsafeBytes(of: disk.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         }
     }
 
-    // Never descend through a substituted link or onto a volume mounted in Trash.
-    private static func removeTrashed(_ name: String, inode: ino_t, in parent: Int32, device: dev_t, depth: Int) throws {
-        try Task.checkCancellation()
-        guard depth < 256 else { throw POSIXError(.ENAMETOOLONG) }
-        var item = stat()
-        guard fstatat(parent, name, &item, AT_SYMLINK_NOFOLLOW) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        guard item.st_dev == device else { throw POSIXError(.EXDEV) }
-        guard item.st_ino == inode else { throw POSIXError(.ESTALE) }
-        let directory = item.st_mode & S_IFMT == S_IFDIR
-        if directory {
-            let child = openat(parent, name, trashFlags)
-            guard child >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            defer { close(child) }
-            var opened = stat()
-            guard fstat(child, &opened) == 0, opened.st_dev == device, opened.st_ino == item.st_ino else {
-                throw POSIXError(.ESTALE)
-            }
-            for (leaf, id) in try trashNames(child) {
-                try removeTrashed(leaf, inode: id, in: child, device: device, depth: depth + 1)
-            }
-        }
-        var current = stat()
-        guard fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) == 0,
-              current.st_dev == device, current.st_ino == item.st_ino else { throw POSIXError(.ESTALE) }
-        guard unlinkat(parent, name, directory ? AT_REMOVEDIR : 0) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+    static func holdsADisk(_ item: URL, _ mounts: [String]) -> Bool {
+        let path = item.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(item.lastPathComponent).path
+        return mounts.contains { $0 == path || $0.hasPrefix(path + "/") }
     }
 
     /// The POSIX reason behind a file error ("Operation not permitted"),
