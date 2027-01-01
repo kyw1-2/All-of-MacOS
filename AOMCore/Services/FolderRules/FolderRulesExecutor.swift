@@ -350,6 +350,21 @@ public struct FolderRuleExecutor {
         if destination.path == source.path || destination.path.hasPrefix(source.path + "/") {
             throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
         }
+        if context.info.isDirectory, let identity = FolderRulesSafety.identity(source) {
+            // A generated subfolder may not exist yet. Check its real ancestors
+            // before creating anything or staging a copy inside the source.
+            var ancestor = destination
+            while ancestor.path != "/", !FolderRulesSafety.exists(ancestor.path) {
+                ancestor.deleteLastPathComponent()
+            }
+            ancestor = ancestor.resolvingSymlinksInPath()
+            while ancestor.path != "/" {
+                if FolderRulesSafety.identity(ancestor) == identity {
+                    throw FolderRuleFailure("“\(item.lastPathComponent)” can't go into itself.")
+                }
+                ancestor.deleteLastPathComponent()
+            }
+        }
         // 9.3.1: a link to the folder is that folder: the item is there, and was
         // given a number beside itself.
         let parent = source.deletingLastPathComponent()

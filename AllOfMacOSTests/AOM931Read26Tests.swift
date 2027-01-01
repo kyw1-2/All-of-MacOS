@@ -53,6 +53,20 @@ final class AOM931Read26Tests: XCTestCase {
 
     // MARK: A run that failed goes on where it stopped
 
+    func testMoveThroughLinkIntoSourceLeavesNoPatternFolder() throws {
+        let source = try folder("probe"), child = try folder("probe/child")
+        let alias = root.appendingPathComponent("Alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: child)
+        var move = FolderRuleAction.move(to: alias.path)
+        move.subfolderPattern = "unexpected"
+        let executor = FolderRuleExecutor(environment: environment())
+        XCTAssertThrowsError(try executor.perform(move, item: source,
+            info: .init(url: source, isDirectory: true), counter: 1, interactive: false)) { error in
+            XCTAssertTrue(error is FolderRuleFailure)
+        }
+        XCTAssertEqual(try names(in: child), [])
+    }
+
     func testAFileIsRenamedOnceThoughItsMoveFails() throws {
         let inbox = try folder("Inbox"), watched = FolderRuleFolder(path: inbox.path), drive = root.appendingPathComponent("Drive", isDirectory: true)
         try file("probe.txt", in: inbox)
