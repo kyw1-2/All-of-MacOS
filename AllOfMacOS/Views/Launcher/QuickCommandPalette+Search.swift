@@ -1193,13 +1193,18 @@ extension QuickCommandPalette {
         let secondaries = PaletteAppControl.commands(isRunning: isRunning, bundleID: bundleID, path: key).map { command in
             appCommandAction(command, app: app)
         }
-        return PaletteItem(id: "app.\(app.url.path)", title: app.name, subtitle: app.url.deletingLastPathComponent().path,
+        var item = PaletteItem(id: "app.\(app.url.path)", title: app.name, subtitle: app.url.deletingLastPathComponent().path,
                            icon: "app", section: .applications,
                            primary: PaletteAction(title: "Open", symbol: "arrow.up.forward.app", opensOnHangulCommit: true) {
                                close(); NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
                            },
                            secondaries: secondaries, accessory: isRunning ? "Running" : nil,
                            iconPath: app.url.path, secondaryLimit: .max)
+        if !app.others.isEmpty {
+            item.aliases = app.others
+            item.keywords = app.others.joined(separator: " ")
+        }
+        return item
     }
 
     /// 6.7: Force Quit… asks in the panel and Uninstall… opens the review in

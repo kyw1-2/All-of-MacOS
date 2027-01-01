@@ -453,7 +453,10 @@ struct QuickCommandPalette: View {
                     Self.contains(text.title, word) || Self.contains(text.subtitle, word) || Self.contains(text.keywords, word)
                 }) { return (2, 0) }
                 if matchingSection, sections.contains(item.section) { return (3, 0) }
-                guard let fuzzy, let score = PaletteFuzzy.score(fuzzy, text: item.title),
+                guard let fuzzy else { return nil }
+                // 9.16: an app by the consonants of its Korean name ("ㄱㅅㄱ").
+                let names = item.section == .applications ? [item.title] + item.aliases : [item.title]
+                guard let score = names.compactMap({ PaletteFuzzy.score(fuzzy, text: $0) }).max(),
                       score >= PaletteFuzzy.subsequenceFloor + 40 else { return nil }
                 return (4, -score)
             }

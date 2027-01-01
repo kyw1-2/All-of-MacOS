@@ -193,4 +193,34 @@ final class OtherLayoutSearchTests: XCTestCase {
         XCTAssertEqual(SwitcherFilter.filtered(names, query: "ㅜㅐㅅㄷㄴ", appName: { $0 }, title: { _ in "" }), ["Notes"])
         XCTAssertEqual(SwitcherFilter.filtered(names, query: "", appName: { $0 }, title: { _ in "" }), names)
     }
+
+    /// 9.16: an app with an English name by its Korean one.
+    func testAppsAreFoundByTheirKoreanNames() throws {
+        let app = FileManager.default.temporaryDirectory.appendingPathComponent("Sums \(UUID().uuidString).app")
+        defer { try? FileManager.default.removeItem(at: app) }
+        let resources = app.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: resources.appendingPathComponent("ko.lproj"), withIntermediateDirectories: true)
+        try Data("CFBundleName = \"셈틀\";".utf8).write(to: resources.appendingPathComponent("ko.lproj/InfoPlist.strings"))
+        XCTAssertEqual(PaletteAppNames.own(app), "셈틀")
+        let table = ["en": ["CFBundleName": "Sums"], "ko": ["CFBundleName": "셈", "CFBundleDisplayName": "셈 도우미"]]
+        try PropertyListSerialization.data(fromPropertyList: table, format: .binary, options: 0)
+            .write(to: resources.appendingPathComponent("InfoPlist.loctable"))
+        XCTAssertEqual(PaletteAppNames.own(app), "셈 도우미")
+
+        XCTAssertEqual(PaletteAppNames.others("Sums", own: "셈 도우미"), ["셈 도우미", "셈도우미"])
+        XCTAssertEqual(PaletteAppNames.others("Keynote", own: "Keynote"), ["키노트"], "an English name is no Korean one")
+        XCTAssertEqual(PaletteAppNames.others("Adobe Photoshop 2026"), ["포토샵"])
+        XCTAssertEqual(PaletteAppNames.others("카카오톡", own: "카카오톡"), [])
+
+        let owns = ["Calculator": "계산기", "System Settings": "시스템 설정", "Notes": "메모"]
+        let apps = ["Calculator", "System Settings", "Notes", "Google Chrome", "Mail"].map {
+            PaletteApplications.App(name: $0, url: URL(fileURLWithPath: "/Applications/\($0).app"), others: PaletteAppNames.others($0, own: owns[$0]))
+        }
+        for (query, name) in [("계산기", "Calculator"), ("rPtksrl", "Calculator"), ("ㄱㅅㄱ", "Calculator"), ("시스템설정", "System Settings"),
+                              ("메모", "Notes"), ("크롬", "Google Chrome"), ("메일", "Mail"), ("calc", "Calculator")] {
+            XCTAssertEqual(PaletteApplications.matching(query, in: apps).first?.name, name, query)
+        }
+        XCTAssertEqual(SwitcherFilter.filtered(["Google Chrome", "Notes"], query: "크롬", appName: { $0 }, title: { _ in "" },
+                                               others: { PaletteAppNames.others($0) }), ["Google Chrome"])
+    }
 }

@@ -110,7 +110,7 @@ final class WindowSwitcherController: NSObject, ObservableObject {
     private(set) var visibleItems: [Item] = []
 
     private func relist() {
-        let filtered = SwitcherFilter.filtered(items, query: query, appName: \.appName, title: \.title)
+        let filtered = SwitcherFilter.filtered(items, query: query, appName: \.appName, title: \.title, others: PaletteApplications.others(named:))
         visibleItems = groupsByApp && query.isEmpty ? SwitcherFilter.groupedByApp(filtered, key: \.pid) : filtered
     }
 

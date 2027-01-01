@@ -15,6 +15,8 @@ enum PaletteApplications {
     struct App: Equatable {
         let name: String
         let url: URL
+        /// Its Korean names (`PaletteAppNames`).
+        var others: [String] = []
     }
 
     struct Snapshot {
@@ -128,6 +130,14 @@ enum PaletteApplications {
     static func listed(running: [URL], now: Date = Date()) -> [App] {
         guard let snapshot = current(now: now) else { return merged([], running: running, known: []) }
         return merged(snapshot.apps, running: running, known: snapshot.known)
+    }
+
+    /// The Korean names of an app known only by its name (a window's owner).
+    static func others(named name: String) -> [String] {
+        lock.lock()
+        let listed = snapshot?.apps.first { $0.name == name }?.others
+        lock.unlock()
+        return listed ?? PaletteAppNames.others(name)
     }
 
     /// Opening the launcher: a snapshot older than a minute is read again
@@ -252,7 +262,8 @@ enum PaletteApplications {
             // app inside another app's bundle is that app's helper.
             guard !path.hasPrefix("/System/"), !known.contains(path),
                   !isInsideAnotherBundle(path), added.insert(path).inserted else { continue }
-            extra.append(App(name: url.deletingPathExtension().lastPathComponent, url: url))
+            let name = url.deletingPathExtension().lastPathComponent
+            extra.append(App(name: name, url: url, others: PaletteAppNames.others(name)))
         }
         return extra.isEmpty ? installed : installed + extra
     }
@@ -277,7 +288,7 @@ enum PaletteApplications {
         func add(_ url: URL) {
             let name = url.deletingPathExtension().lastPathComponent
             guard seen.insert(url.resolvingSymlinksInPath().standardizedFileURL).inserted else { return }
-            apps.append(App(name: name, url: url))
+            apps.append(App(name: name, url: url, others: PaletteAppNames.others(name, own: PaletteAppNames.own(url))))
         }
         let scannedPaths = Set(folders.map { $0.standardizedFileURL.path })
         for folder in folders {
@@ -311,8 +322,13 @@ enum PaletteApplications {
 
     private static func named(_ needle: String, in apps: [App]) -> [App] {
         guard let fuzzyQuery = PaletteFuzzy.Query(needle) else { return [] }
+        let korean = PaletteAppNames.isKorean(needle)
         func rank(_ app: App) -> Int? {
-            let name = app.name
+            let own = rank(app.name)
+            guard korean, own != 0, !app.others.isEmpty else { return own }
+            return (app.others.compactMap(rank) + [own].compactMap { $0 }).min()
+        }
+        func rank(_ name: String) -> Int? {
             // 9.3.1: most names don't hold the letters in order at all. For a
             // plain name one pass says so, before the comparisons below, each
             // of which goes through Foundation for every app and every letter.

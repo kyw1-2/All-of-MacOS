@@ -11,6 +11,8 @@ enum AOMAppCatalog {
         let name: String
         var path: String?
         var isOpen = false
+        /// Its Korean names, to be found by.
+        var others: [String] = []
         var id: String { bundleID }
     }
 
@@ -28,7 +30,9 @@ enum AOMAppCatalog {
         guard !query.aomIsBlank else { return choices }
         return HangulLayoutConverter.found(query) { query in
             let words = query.split(separator: " ")
-            return choices.filter { choice in words.allSatisfy { choice.name.localizedStandardContains($0) } }
+            return choices.filter { choice in
+                words.allSatisfy { word in choice.name.localizedStandardContains(word) || choice.others.contains { $0.localizedStandardContains(word) } }
+            }
         }
     }
 
@@ -37,7 +41,8 @@ enum AOMAppCatalog {
         let own = Bundle.main.bundleIdentifier
         return NSWorkspace.shared.runningApplications.compactMap { app in
             guard app.activationPolicy == .regular, !app.isTerminated, let id = app.bundleIdentifier, id != own else { return nil }
-            return Choice(bundleID: id, name: app.localizedName ?? AOMAppDisplayName.name(id), path: app.bundleURL?.path, isOpen: true)
+            let name = app.localizedName ?? AOMAppDisplayName.name(id)
+            return Choice(bundleID: id, name: name, path: app.bundleURL?.path, isOpen: true, others: PaletteApplications.others(named: name))
         }
     }
 
@@ -46,7 +51,7 @@ enum AOMAppCatalog {
         PaletteApplications.current().map { list in
             list.apps.compactMap { app in
                 guard let id = list.bundleIDs[app.url.path], id != Bundle.main.bundleIdentifier else { return nil }
-                return Choice(bundleID: id, name: app.name, path: app.url.path)
+                return Choice(bundleID: id, name: app.name, path: app.url.path, others: app.others)
             }
         }
     }
