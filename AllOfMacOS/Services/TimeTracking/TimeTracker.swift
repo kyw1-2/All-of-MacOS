@@ -469,7 +469,7 @@ final class TimeTracker: ObservableObject {
         let segments = ledger.kept
         let prunes = Date().timeIntervalSince(lastPrune) > 3600
         if prunes { lastPrune = Date() }
-        let work = {
+        let work: @Sendable () -> Void = {
             do {
                 try AOMAtomicFileStore.write(JSONEncoder().encode(segments), to: url)
             } catch {

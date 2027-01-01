@@ -21,6 +21,8 @@ enum PaletteApplications {
 
     struct Snapshot {
         let apps: [App]
+        /// Name → Korean names, so a search through many clips looks each up once.
+        let others: [String: [String]]
         /// Standardized paths of the listed apps and the paths their symlinks point to.
         let known: Set<String>
         /// `url.path` → `PaletteAppControl.installedKey` (the resolved path).
@@ -31,7 +33,6 @@ enum PaletteApplications {
 
         /// Reads the disk (symlinks, Info.plists): background only.
         init(apps: [App], at: Date = Date()) {
-            self.apps = apps
             var known = Set<String>(), keys: [String: String] = [:], bundleIDs: [String: String] = [:]
             for app in apps {
                 let resolved = app.url.resolvingSymlinksInPath().standardizedFileURL.path
@@ -40,10 +41,7 @@ enum PaletteApplications {
                 keys[app.url.path] = resolved
                 if let id = PaletteApplications.readBundleID(app.url) { bundleIDs[app.url.path] = id }
             }
-            self.known = known
-            self.keys = keys
-            self.bundleIDs = bundleIDs
-            self.at = at
+            self.init(apps: apps, known: known, keys: keys, bundleIDs: bundleIDs, at: at)
         }
 
         /// The same apps, looked at again just now.
@@ -63,6 +61,7 @@ enum PaletteApplications {
 
         private init(apps: [App], known: Set<String>, keys: [String: String], bundleIDs: [String: String], at: Date) {
             self.apps = apps
+            others = Dictionary(apps.map { ($0.name, $0.others) }, uniquingKeysWith: { first, _ in first })
             self.known = known
             self.keys = keys
             self.bundleIDs = bundleIDs
@@ -135,7 +134,7 @@ enum PaletteApplications {
     /// The Korean names of an app known only by its name (a window's owner).
     static func others(named name: String) -> [String] {
         lock.lock()
-        let listed = snapshot?.apps.first { $0.name == name }?.others
+        let listed = snapshot?.others[name]
         lock.unlock()
         return listed ?? PaletteAppNames.others(name)
     }
