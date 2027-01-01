@@ -48,7 +48,8 @@ public final class ScratchpadStore: ObservableObject {
     private var isBlocked = false
 
     public init(fileURL: URL? = nil) {
-        writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.file("Scratchpad/notes.json"))
+        writer = AOMLatestWriter(url: fileURL ?? AOMSupportDirectory.resolve("Scratchpad", preview: AOMUIPreview.directory)
+            .appendingPathComponent("notes.json"))
         load()
         selection = notes.first?.id
         writer.onFailure = { [weak self] error in
@@ -165,17 +166,28 @@ public final class ScratchpadStore: ObservableObject {
     // MARK: Persistence
 
     private func load() {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        let data: Data
+        do {
+            guard let bytes = try AOMCheckedFile.readIfPresent(fileURL) else { return }
+            data = bytes
+        } catch {
+            // A temporary read error isn't evidence that the notes are corrupt.
+            unavailable(kept: nil)
+            return
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: fileURL), let decoded = try? decoder.decode([Note].self, from: data) {
+        if let decoded = try? decoder.decode([Note].self, from: data) {
             notes = decoded
             return
         }
         // 9.3.1: a file that couldn't be read at all counted as no file, and
         // the next note replaced every one in it; a damaged one was set aside
         // without a word. Now neither is written over, and a note says so.
-        let kept = AOMAtomicFileStore.quarantine(fileURL)
+        unavailable(kept: AOMAtomicFileStore.quarantine(fileURL))
+    }
+
+    private func unavailable(kept: URL?) {
         isBlocked = kept == nil
         notes = [Note(id: UUID(), text: Self.unreadableText(file: fileURL, kept: kept), color: "pink", pinned: false, modified: Date())]
     }

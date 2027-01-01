@@ -128,4 +128,17 @@ final class AOM916PersistenceTests: XCTestCase {
         try XCTUnwrap(finish)(true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
+
+    func testScratchpadNeverReplacesTemporarilyUnavailableNotes() throws {
+        let root = try folder(), file = root.appendingPathComponent("notes.json")
+        try FileManager.default.createSymbolicLink(atPath: file.path, withDestinationPath: "later.json")
+        let store = ScratchpadStore(fileURL: file)
+        XCTAssertTrue(store.notes.first?.text.contains("not saved") == true)
+        let bytes = Data("[]".utf8)
+        try bytes.write(to: root.appendingPathComponent("later.json"))
+        store.add("new")
+        store.saveNow()
+        XCTAssertTrue(AOMPathPolicy.isSymlink(file))
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
 }
