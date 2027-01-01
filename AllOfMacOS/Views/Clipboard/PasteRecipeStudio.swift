@@ -83,6 +83,7 @@ struct PasteRecipeStudio: View {
         }
         .padding(AOMSpace.x5)
         .frame(minWidth: 900, minHeight: 620)
+        .aomStartsUnfocused()
         .aomToast(toast)
         .confirmationDialog("Save your changes?", isPresented: $asksToSave) {
             Button("Save") {

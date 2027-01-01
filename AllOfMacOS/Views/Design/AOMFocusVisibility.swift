@@ -100,3 +100,39 @@ struct AOMObjectCard: ViewModifier {
             .onHover { inside in withAnimation(AOMMotion.quick) { hovering = inside } }
     }
 }
+
+/// macOS puts the cursor in a window's first field and selects what it holds.
+/// Where that is the name of something saved, a stray key would replace it.
+private struct AOMStartsUnfocused: NSViewRepresentable {
+    final class Probe: NSView {
+        private weak var watched: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let watched { NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: watched) }
+            watched = window
+            guard let window else { return }
+            if window.isKeyWindow { becameKey() } else {
+                NotificationCenter.default.addObserver(self, selector: #selector(becameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+            }
+        }
+
+        /// Once: coming back from another app keeps the cursor where it was.
+        @objc private func becameKey() {
+            guard let window = watched else { return }
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+            DispatchQueue.main.async { [weak window] in
+                guard let window, (window.firstResponder as? NSText)?.isFieldEditor == true else { return }
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe(frame: .zero) }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
+extension View {
+    /// Nothing is being typed in when the window opens; Tab still goes to the first field.
+    func aomStartsUnfocused() -> some View { background(AOMStartsUnfocused().accessibilityHidden(true)) }
+}

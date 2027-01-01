@@ -82,6 +82,7 @@ struct CopyRulesSheet: View {
         }
         .frame(width: 640, height: 580)
         .background(AOMColor.canvas)
+        .aomStartsUnfocused()
     }
 
     private func section(_ rule: Binding<CopyRule>) -> some View {
