@@ -218,6 +218,7 @@ final class AOM931Read10Tests: XCTestCase {
         XCTAssertEqual(found("세 손가락 왼쪽 쓸기"), ["3 Finger Swipe Left"])
         XCTAssertEqual(found("3손가락 위로"), ["3 Finger Swipe Up"])
         XCTAssertEqual(found("세손가락 쓸기 위로"), ["3 Finger Swipe Up"])
+        XCTAssertEqual(found("tpthsrkfkr Tmfrl dnlfh"), ["3 Finger Swipe Up"])
         XCTAssertEqual(found("swipe left 4"), ["4 Finger Swipe Left"])
         XCTAssertEqual(found("두 손가락 더블 탭"), ["2 Finger Double Tap"])
         XCTAssertEqual(found("반시계"), ["Circle Counter-Clockwise"])

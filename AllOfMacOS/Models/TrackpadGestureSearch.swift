@@ -36,8 +36,13 @@ extension TrackpadGesture {
     static func found(_ query: String) -> [TrackpadGesture] {
         // "3손가락" and "세손가락" too.
         let query = query.trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: "([1-5]|한|두|세|네|다섯)(?=손)", with: "$1 ", options: .regularExpression)
         guard !query.isEmpty else { return allCases }
-        return HangulLayoutConverter.found(query) { query in allCases.filter { $0.isFound(by: query) } }
+        return HangulLayoutConverter.found(query) { text in
+            let spaced = text.replacingOccurrences(of: "([1-5]|한|두|세|네|다섯)(?=손)", with: "$1 ", options: .regularExpression)
+            let typed = spaced.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+            return allCases.filter { gesture in
+                gesture.rawValue.localizedCaseInsensitiveContains(spaced) || (!typed.isEmpty && typed.allSatisfy(gesture.has))
+            }
+        }
     }
 }
