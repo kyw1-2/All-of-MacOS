@@ -330,10 +330,7 @@ struct AddTriggerSheet: View {
         return "hand.point.up"
     }
 
-    private var filteredGestures: [TrackpadGesture] {
-        if gestureSearch.isEmpty { return TrackpadGesture.allCases.map { $0 } }
-        return TrackpadGesture.allCases.filter { $0.rawValue.localizedCaseInsensitiveContains(gestureSearch) }
-    }
+    private var filteredGestures: [TrackpadGesture] { TrackpadGesture.found(gestureSearch) }
 
     private var trackpadPicker: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {

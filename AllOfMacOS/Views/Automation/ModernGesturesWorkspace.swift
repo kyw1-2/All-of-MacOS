@@ -128,7 +128,9 @@ struct ModernGesturesWorkspace: View {
             return false
         }
         return words.allSatisfy { word in
-            fields.contains { $0.localizedStandardContains(word) } || contains(trigger.actions, word: word)
+            if fields.contains(where: { $0.localizedStandardContains(word) }) || contains(trigger.actions, word: word) { return true }
+            if case .trackpadGesture(let gesture) = trigger.input { return gesture.has(word.lowercased()) }
+            return false
         }
     }
 

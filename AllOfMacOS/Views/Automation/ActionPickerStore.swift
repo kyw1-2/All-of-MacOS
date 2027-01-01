@@ -48,6 +48,10 @@ struct ActionPickerStore {
 /// outrank description matches, and earlier matches outrank later ones.
 enum ActionSearch {
     static func results(for query: String, in types: [ActionType] = ActionType.allCases) -> [ActionType] {
+        HangulLayoutConverter.found(query) { matching($0, in: types) }
+    }
+
+    private static func matching(_ query: String, in types: [ActionType]) -> [ActionType] {
         let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !words.isEmpty else { return types }
         let scored: [(ActionType, Int)] = types.compactMap { type in

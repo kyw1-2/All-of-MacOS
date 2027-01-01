@@ -212,6 +212,19 @@ final class AOM931Read10Tests: XCTestCase {
         XCTAssertFalse(ActionType.emptyTrash.isCalled("trash"), "an English word is the action's own name")
     }
 
+    /// 9.16: gestures by their words in any order, in Korean too.
+    func testGesturesAreFoundByTheirWords() {
+        func found(_ query: String) -> [String] { TrackpadGesture.found(query).map(\.rawValue) }
+        XCTAssertEqual(found("세 손가락 왼쪽 쓸기"), ["3 Finger Swipe Left"])
+        XCTAssertEqual(found("3손가락 위로"), ["3 Finger Swipe Up"])
+        XCTAssertEqual(found("세손가락 쓸기 위로"), ["3 Finger Swipe Up"])
+        XCTAssertEqual(found("swipe left 4"), ["4 Finger Swipe Left"])
+        XCTAssertEqual(found("두 손가락 더블 탭"), ["2 Finger Double Tap"])
+        XCTAssertEqual(found("반시계"), ["Circle Counter-Clockwise"])
+        XCTAssertEqual(found("").count, TrackpadGesture.allCases.count)
+        XCTAssertEqual(found("zzz"), [])
+    }
+
     func testScrollingGoesTheWayTheStepSays() {
         func sum(_ direction: String) -> [Int32] {
             let steps = ScrollPlan.steps(direction: direction, amount: 10, durationMs: 100) ?? []
