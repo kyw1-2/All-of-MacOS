@@ -138,13 +138,37 @@ final class AOM918PanelGrowthTests: XCTestCase {
                         AgentAccount(id: "0000000b", agent: .claude, name: "Research Group for the Long Semester", email: "lab@example.com")]
         for count in 0...accounts.count {
             let added = AOMAgentUsage.cells(of: Array(accounts.prefix(count)), [], states: [:], now: now)
-            let (steps, limit) = try grow(cells: agents + added) { _ in AOMAgentUsageList.wish() }
+            // Its own pool: what is autoreleased keeps the panel before, whose list would hear the wish.
+            let (steps, limit) = try autoreleasepool { try grow(cells: agents + added) { _ in AOMAgentUsageList.wish() } }
             let first = try XCTUnwrap(steps.first), last = try XCTUnwrap(steps.last)
             XCTAssertGreaterThan(last.window, first.window + 60, "the list came, with \(count) added")
             if last.window < limit - 1 { try check(steps) } else {
                 for step in steps { XCTAssertEqual(step.tile.width, first.tile.width, accuracy: 0.5); XCTAssertFalse(step.takesRoom) }
             }
         }
+    }
+
+    /// A closed panel goes with all it held: it opens dozens of times a day.
+    func testAClosedPanelLeavesNothingBehind() throws {
+        weak var view: NSView?
+        weak var left: Model?
+        try autoreleasepool {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            let item = NSStatusBar.system.statusItem(withLength: 40), controller = AOMStatusPanelController.shared
+            defer { NSStatusBar.system.removeStatusItem(item) }
+            turn(0.2)
+            let now = Date(), model = Model()
+            model.cells = AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
+            left = model
+            controller.show(Panel(model: model) { controller.contentMayHaveChanged() }, under: try XCTUnwrap(item.button))
+            view = NSApp.windows.first { $0.title == "AOM Menu Bar Panel" && $0.isVisible }?.contentView
+            XCTAssertNotNil(view)
+            turn(0.6)
+            controller.close()
+        }
+        for _ in 0..<100 where view != nil || left != nil { autoreleasepool { turn(0.03) } }
+        XCTAssertNil(view)
+        XCTAssertNil(left)
     }
 
     /// More than the screen has room for scrolls, and keeps its width.
