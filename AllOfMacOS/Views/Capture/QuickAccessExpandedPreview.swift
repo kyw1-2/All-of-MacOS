@@ -464,16 +464,15 @@ enum CapturePreviewActions {
     }
 
     /// Beside the destination first, so that one that fails leaves what was there.
-    private nonisolated static func copy(_ source: URL, to destination: URL) throws {
-        guard source.standardizedFileURL != destination.standardizedFileURL else { return }
-        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".aom-export-\(UUID().uuidString).mp4")
-        defer { try? FileManager.default.removeItem(at: temporary) }
-        try FileManager.default.copyItem(at: source, to: temporary)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
-        } else {
-            try FileManager.default.moveItem(at: temporary, to: destination)
-        }
+    /// 9.17: and only while that is what was there when the panel was answered. A
+    /// long recording takes minutes to another disk, and a file that got the name
+    /// meanwhile was replaced by it.
+    nonisolated static func copy(_ source: URL, to slot: AOMFileSlot) throws {
+        guard source.standardizedFileURL != slot.url.standardizedFileURL else { return }
+        let staged = slot.staged()
+        defer { try? FileManager.default.removeItem(at: staged) }
+        try FileManager.default.copyItem(at: source, to: staged)
+        try slot.publish(staged)
     }
 
     /// `asSheet`: of the window that has the keys. A card and a pin are too small
@@ -509,6 +508,7 @@ enum CapturePreviewActions {
                 return
             }
             if isVideo {
+                let slot = AOMFileSlot(destination)
                 let source = entry.playableVideoURL, target = CaptureHistory.shared.exportTarget(for: entry)
                 Task { @MainActor in
                     do {
@@ -517,7 +517,7 @@ enum CapturePreviewActions {
                         }
                         // 9.2: off the main thread. A long recording saved to
                         // another disk held AOM until it was copied.
-                        try await Task.detached(priority: .userInitiated) { try copy(source, to: destination) }.value
+                        try await Task.detached(priority: .userInitiated) { try copy(source, to: slot) }.value
                         CaptureHistory.shared.attachFile(destination, ifCurrent: target)
                         GestureHUD.shared.show(title: "Saved", detail: destination.lastPathComponent)
                         completion(true)

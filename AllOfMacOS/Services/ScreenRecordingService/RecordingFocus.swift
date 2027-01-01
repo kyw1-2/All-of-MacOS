@@ -57,9 +57,16 @@ enum RecordingFocus {
 
     /// After an unexpected exit: run the end Shortcut that was journaled.
     static func recoverAfterUnexpectedExit() {
-        guard !engaged, let entry = RecordingSystemState.read(journalURL) else { return }
+        guard !engaged, var entry = RecordingSystemState.read(journalURL) else { return }
+        // A Shortcut that was renamed or deleted never succeeds: after a few
+        // launches it isn't asked for again, nor its failure told again.
+        let tries = Int(entry["tries"] ?? "") ?? 0
+        guard tries < recoveryTries else { try? FileManager.default.removeItem(at: journalURL); return }
+        entry["tries"] = String(tries + 1)
+        guard RecordingSystemState.write(entry, to: journalURL) else { return }
         turnOff(entry)
     }
+    static let recoveryTries = 3
 
     private static func turnOff(_ entry: [String: String]) {
         let name = entry["offShortcut"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

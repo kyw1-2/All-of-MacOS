@@ -4,7 +4,8 @@ import Combine
 
 final class WindowManager: ObservableObject {
     static let shared = WindowManager()
-    final class Target {
+    /// Never changes, and the accessibility calls take it on any thread.
+    final class Target: @unchecked Sendable {
         let window: AXUIElement
         let pid: pid_t
         init(window: AXUIElement, pid: pid_t) { self.window = window; self.pid = pid }

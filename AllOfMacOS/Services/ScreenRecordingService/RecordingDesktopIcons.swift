@@ -73,10 +73,18 @@ final class RecordingDesktopIcons {
 
     /// Puts back what `hide()` changed; does nothing without a journal.
     func restore() {
-        guard let entry = RecordingSystemState.read(journal),
-              entry.isEmpty || entry["previous"] == "true" || entry["previous"] == "false" else { return }
-        let previous = entry["previous"].map { $0 == "true" }
+        guard isHidingIcons else { return }
+        let entry = RecordingSystemState.read(journal)
+        let previous = ["true": true, "false": false][entry?["previous"] ?? ""]
         let current = finder.read()
+        // `hide()` writes a journal only while the icons show, so one that can't
+        // be read still says that they have to come back (9.17). Left alone, the
+        // desktop stayed empty for good, with nothing in AOM to fill it again.
+        // What the setting was isn't known then: one that shows them stays.
+        if previous == nil, entry?.isEmpty != true, current ?? true {
+            try? FileManager.default.removeItem(at: journal)
+            return
+        }
         if (current ?? true) != (previous ?? true) {
             finder.write(previous)
             finder.restart()

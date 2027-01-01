@@ -391,7 +391,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
                 cameraMovie.writer.cancelWriting()
                 cameraOutput?.discard()
             }
-            screenOutput?.discard()
+            (screenOutput ?? RecordingOutput(url))?.discard()
             RecordingRecovery.remove(url); clearSession()
             throw error
         }
@@ -444,7 +444,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let rect = recordingRect; let scale = recordedScale; let points = cursorSamples.points
         let telemetry = currentTrack(points: points)
         let takeJournal = journal
-        let screenFile = screenOutput, cameraFile = cameraOutput
+        // One that couldn't be opened as it began is looked up by its name, as before 9.17.
+        let screenFile = screenOutput ?? RecordingOutput(url), cameraFile = cameraOutput
         let overflowed = inputEventsOverflowed
         let interruption = self.interruption
         let cameraWriter = cameraMovie?.writer
@@ -621,7 +622,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         let activeStreams = streams; let old = movie, oldCamera = cameraMovie; let writer = movie?.writer; let cameraWriter = cameraMovie?.writer; let url = outputURL
         let pipeline = pipeline
         let takeJournal = journal
-        let screenFile = screenOutput, cameraFile = cameraOutput
+        let screenFile = screenOutput ?? url.flatMap(RecordingOutput.init), cameraFile = cameraOutput
         clearSession()
         let sidecarQueue = sidecarQueue
         Task {

@@ -812,8 +812,8 @@ final class ScreenCaptureService {
                 continuation.resume(with: Result {
                     let data = try self.encode(result, format: format, quality: quality, colorProfile: colorProfile)
                     let staged = slot.staged()
-                    try data.write(to: staged, options: .withoutOverwriting)
                     defer { try? FileManager.default.removeItem(at: staged) }
+                    try data.write(to: staged, options: .withoutOverwriting)
                     try slot.publish(staged)
                 })
             }

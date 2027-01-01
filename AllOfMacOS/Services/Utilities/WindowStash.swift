@@ -130,22 +130,21 @@ final class WindowStash: ObservableObject {
         if out?.id == id { endOut() }
         inTransit[id] = item
         changed()
-        let destination = Self.home(of: item).origin
-        queue.async {
-            AXUIElementSetMessagingTimeout(item.target.window, 0.5)
-            let restored = Self.write(destination, to: item.target.window)
-            AXUIElementSetMessagingTimeout(item.target.window, 0)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.inTransit.removeValue(forKey: id) != nil else { return }
-                if restored {
-                    self.changed()
-                    Self.raise(item)
-                } else {
-                    self.items.append(item)
-                    self.changed()
-                }
-            }
+        let target = item.target, destination = Self.home(of: item).origin
+        queue.async { [weak self] in
+            AXUIElementSetMessagingTimeout(target.window, 0.5)
+            let restored = Self.write(destination, to: target.window)
+            AXUIElementSetMessagingTimeout(target.window, 0)
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.cameBack(id, restored) } }
         }
+    }
+
+    private func cameBack(_ id: UUID, _ restored: Bool) {
+        guard let item = inTransit.removeValue(forKey: id) else { return }
+        // One that stayed behind the edge keeps its strip, to be asked again.
+        if !restored { items.append(item) }
+        changed()
+        if restored { Self.raise(item) }
     }
 
     /// At once and for all: quit, sleep, another arrangement of displays, turned off.
@@ -435,17 +434,17 @@ final class WindowStash: ObservableObject {
             guard let self, let windows, AXIsProcessTrusted() else { return }
             let previous = self.owed
             let available = windows.filter { !self.holds($0.target) }
-            self.queue.async {
+            self.queue.async { [weak self] in
                 let pending = Self.restore(previous, from: available) { point, window in
                     let target = window.target.window
                     AXUIElementSetMessagingTimeout(target, 0.3)
                     defer { AXUIElementSetMessagingTimeout(target, 0) }
                     return Self.write(point, to: target)
                 }
-                DispatchQueue.main.async {
-                    self.owed = pending
-                    self.save()
-                }
+                DispatchQueue.main.async { MainActor.assumeIsolated {
+                    self?.owed = pending
+                    self?.save()
+                } }
             }
         }
     }

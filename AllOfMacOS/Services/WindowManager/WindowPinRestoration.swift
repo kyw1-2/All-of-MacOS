@@ -26,13 +26,21 @@ enum WindowPinRestoration {
 
     static func remember(_ pin: LivePinnedWindow, frame: CGRect, defaults: UserDefaults) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: pin.target.pid), let date = app.launchDate else { return false }
-        guard var entries = entries(in: defaults) else { return false }
+        var entries = entries(in: defaults) ?? setAside(in: defaults)
         entries.removeAll { $0.windowID == pin.id }
         entries.append(Entry(windowID: pin.id, pid: pin.target.pid, bundleID: pin.bundleID, launchDate: date, frame: frame, parkedFrame: nil))
         guard let data = try? JSONEncoder().encode(entries), data.count < byteLimit else { return false }
         defaults.set(data, forKey: key)
         // This small journal must reach disk before the source leaves the desktop.
         return defaults.synchronize()
+    }
+
+    /// A journal that can't be read can't bring a window back either, and no
+    /// window could be parked again while it stood there. Its bytes are kept
+    /// under another name.
+    static func setAside(in defaults: UserDefaults) -> [Entry] {
+        defaults.set(defaults.object(forKey: key), forKey: key + ".unreadable")
+        return []
     }
 
     static func recordParkedFrame(_ frame: CGRect, id: CGWindowID, defaults: UserDefaults) -> Bool {

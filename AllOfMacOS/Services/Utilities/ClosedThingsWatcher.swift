@@ -11,7 +11,7 @@ final class ClosedThingsWatcher: ObservableObject {
     static let shared = ClosedThingsWatcher()
     @Published private(set) var closed = ClosedThings()
 
-    final class PendingRead {
+    final class PendingRead: Sendable {
         private let waiting = AOMLocked(false)
 
         func schedule() -> Bool {
@@ -26,7 +26,8 @@ final class ClosedThingsWatcher: ObservableObject {
     }
 
     /// One app that was in front, and its windows that were.
-    private final class Ear {
+    /// What changes of it is `queue`'s own.
+    private final class Ear: @unchecked Sendable {
         let pid: pid_t
         let app: ClosedThings.App
         let element: AXUIElement

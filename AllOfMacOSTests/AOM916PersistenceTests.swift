@@ -91,19 +91,28 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertNil(store.loadActivity())
     }
 
-    func testBrokenDesktopJournalDoesNotRemoveFinderPreference() throws {
+    func testBrokenDesktopJournalStillBringsTheIconsBack() throws {
         let file = try folder().appendingPathComponent("desktop.json")
         var setting: Bool? = false
         var restarts = 0
         let icons = RecordingDesktopIcons(journal: file, finder: .init(
             read: { setting }, write: { setting = $0 }, restart: { restarts += 1 }))
         for json in ["{", #"{"previous":"maybe"}"#, #"{"unknown":"true"}"#] {
+            (setting, restarts) = (false, 0)
             try Data(json.utf8).write(to: file)
             icons.restore()
-            XCTAssertEqual(setting, false)
+            XCTAssertNil(setting, "hide() had found them showing")
+            XCTAssertEqual(restarts, 1)
+            XCTAssertFalse(icons.isHidingIcons)
+            // Shown again by the person meanwhile: their setting stays.
+            (setting, restarts) = (true, 0)
+            try Data(json.utf8).write(to: file)
+            icons.restore()
+            XCTAssertEqual(setting, true)
             XCTAssertEqual(restarts, 0)
-            XCTAssertEqual(try Data(contentsOf: file), Data(json.utf8))
+            XCTAssertFalse(icons.isHidingIcons)
         }
+        (setting, restarts) = (false, 0)
         try Data("{}".utf8).write(to: file)
         icons.restore()
         XCTAssertNil(setting)
@@ -121,9 +130,9 @@ final class AOM916PersistenceTests: XCTestCase {
         let legacy = ["offShortcut": "Off"]
         XCTAssertTrue(RecordingSystemState.write(legacy, to: file))
         RecordingFocus.recoverAfterUnexpectedExit()
-        XCTAssertEqual(RecordingSystemState.read(file), legacy)
+        XCTAssertEqual(RecordingSystemState.read(file)?["offShortcut"], "Off")
         try XCTUnwrap(finish)(false)
-        XCTAssertEqual(RecordingSystemState.read(file), legacy)
+        XCTAssertEqual(RecordingSystemState.read(file)?["offShortcut"], "Off")
         RecordingFocus.recoverAfterUnexpectedExit()
         let newer = ["offShortcut": "Off", "take": "next"]
         XCTAssertTrue(RecordingSystemState.write(newer, to: file))
@@ -131,6 +140,19 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(RecordingSystemState.read(file), newer)
         RecordingFocus.recoverAfterUnexpectedExit()
         try XCTUnwrap(finish)(true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testFocusRecoveryGivesUpOnAShortcutThatNeverWorks() throws {
+        let file = try folder().appendingPathComponent("focus.json")
+        let original = RecordingFocus.journalURL, runner = RecordingFocus.runner
+        defer { RecordingFocus.runner = runner; RecordingFocus.journalURL = original }
+        RecordingFocus.journalURL = file
+        var asked = 0
+        RecordingFocus.runner = { _, done in asked += 1; done(false) }
+        XCTAssertTrue(RecordingSystemState.write(["offShortcut": "Renamed"], to: file))
+        for _ in 0..<6 { RecordingFocus.recoverAfterUnexpectedExit() }
+        XCTAssertEqual(asked, RecordingFocus.recoveryTries)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 

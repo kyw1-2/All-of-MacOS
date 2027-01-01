@@ -13,8 +13,8 @@ public enum AOMStudioSourceLink {
         guard presentation.deletingLastPathComponent() == source.deletingLastPathComponent(), presentation != source else { throw CocoaError(.fileWriteInvalidFileName) }
         let target = url(for: presentation)
         let staged = AOMFileSlot(target).staged()
-        try JSONEncoder().encode(source.lastPathComponent).write(to: staged, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: staged) }
+        try JSONEncoder().encode(source.lastPathComponent).write(to: staged, options: .withoutOverwriting)
         do { try AOMFileSlot.nameNew(staged.path, target.path) }
         catch let error as POSIXError where error.code == .EEXIST {
             // The recording service also confirms the link after rendering.

@@ -83,8 +83,8 @@ public struct AOMCursorTrack: Codable, Sendable {
         let url = Self.sidecarURL(for: movie)
         if replacingExisting { try data.write(to: url, options: .atomic); return }
         let staged = AOMFileSlot(url).staged()
-        try data.write(to: staged, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: staged) }
+        try data.write(to: staged, options: .withoutOverwriting)
         try AOMFileSlot.nameNew(staged.path, url.path)
     }
 
