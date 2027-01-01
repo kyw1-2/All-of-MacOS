@@ -84,10 +84,11 @@ enum AOMMenuShelfPolicy {
     static func ordered(_ items: [AOMMenuShelfItem], pinned: Set<String>, query: String) -> [AOMMenuShelfItem] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var unique = Set<String>()
-        return items.filter { unique.insert($0.id).inserted }
-            .filter { q.isEmpty || $0.title.lowercased().contains(q) || $0.baseName.lowercased().contains(q)
-                || $0.ownerName.lowercased().contains(q) || $0.ownerBundleID.lowercased().contains(q) }
-            .sorted {
+        let single = items.filter { unique.insert($0.id).inserted }
+        return (q.isEmpty ? single : HangulLayoutConverter.found(q) { q in
+            single.filter { $0.title.lowercased().contains(q) || $0.baseName.lowercased().contains(q)
+                || PaletteApplications.isCalled($0.ownerName, id: $0.ownerBundleID, q) }
+        }).sorted {
                 let a = pinned.contains($0.pinKey), b = pinned.contains($1.pinKey)
                 if a != b { return a }
                 let lhs = $0.ownerName.localizedStandardCompare($1.ownerName)

@@ -1525,6 +1525,12 @@ enum MenuBarMapCursor {
     /// come first.
     @MainActor static func matches(_ text: String, in lanes: [MenuBarSection: [MenuBarLayoutItem]],
                                    review: MenuBarPositionReview? = nil) -> [MenuBarLayoutItem] {
+        HangulLayoutConverter.found(text) { found($0, in: lanes, review: review) }
+    }
+
+    @MainActor private static func found(_ text: String, in lanes: [MenuBarSection: [MenuBarLayoutItem]],
+                                         review: MenuBarPositionReview?) -> [MenuBarLayoutItem] {
+        let korean = PaletteAppNames.isKorean(text)
         let fold: (String) -> String = { $0.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
         let words = fold(text).split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -1538,6 +1544,7 @@ enum MenuBarMapCursor {
             let position = review?.positions[entry.id]
             let fields = [entry.item.displayName, entry.item.baseName, entry.item.layoutOwnerName,
                           entry.item.ownerName, section, position?.label ?? "", position?.state.searchTerms ?? ""]
+                + (korean ? PaletteApplications.others(named: entry.item.ownerName) : [])
             let haystack = fold(fields.joined(separator: " "))
             return words.allSatisfy { haystack.contains($0) }
         }
