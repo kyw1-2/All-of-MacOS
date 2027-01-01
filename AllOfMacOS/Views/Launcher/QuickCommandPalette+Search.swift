@@ -694,18 +694,22 @@ extension QuickCommandPalette {
                     keywords: "drop shelf dropover yoink files 보관함 선반 파일 모음 \(rank == 0 ? "last used" : "")",
                     primaryTitle: "Open Shelf") { FilesShelfPanelController.shared.show(shelf: shelf.id) }
         }
-        command("capture.area", "Capture Area", "Drag a region to capture", "viewfinder",
-                keys: captureKeys(.captureArea)) { CaptureCoordinator.shared.captureArea() }
-        command("capture.window", "Capture Window", "Pick a window to capture", "macwindow",
-                keys: captureKeys(.captureWindow)) {
+        command("capture.area", "Capture Area", "Drag a region to capture · 영역 캡처", "viewfinder",
+                keys: captureKeys(.captureArea),
+                keywords: "screenshot region selection cleanshot 영역 화면 캡처 스크린샷 부분 찍기") { CaptureCoordinator.shared.captureArea() }
+        command("capture.window", "Capture Window", "Pick a window to capture · 창 캡처", "macwindow",
+                keys: captureKeys(.captureWindow),
+                keywords: "screenshot window 창 화면 캡처 스크린샷 찍기") {
             CaptureCoordinator.shared.captureWindowInteractive()
         }
-        command("capture.fullscreen", "Capture Full Screen", "The display under the pointer", "display",
-                keys: captureKeys(.captureFullscreen)) {
+        command("capture.fullscreen", "Capture Full Screen", "The display under the pointer · 전체 화면 캡처", "display",
+                keys: captureKeys(.captureFullscreen),
+                keywords: "screenshot whole screen display 전체 화면 캡처 스크린샷 찍기") {
             CaptureCoordinator.shared.captureFullscreen()
         }
-        command("capture.text", "Capture Text", "Recognize text in a region and copy it", "text.viewfinder",
-                keys: captureKeys(.ocr)) {
+        command("capture.text", "Capture Text", "Recognize text in a region and copy it · 글자 복사", "text.viewfinder",
+                keys: captureKeys(.ocr),
+                keywords: "ocr text recognize copy 글자 텍스트 인식 추출 복사 문자 캡처") {
             CaptureCoordinator.shared.captureText()
         }
         // 9.6: a word in what the front window shows, pictures and videos too.
@@ -722,12 +726,14 @@ extension QuickCommandPalette {
         }
         command("capture.phone", "Scan with iPhone", "Paper into your captures with the iPhone’s camera · 아이폰으로 스캔", "iphone.gen3",
                 keywords: "continuity camera scanner document paper ipad photo 아이폰 스캔 스캐너 문서 종이 카메라") { AOMFileToolsLauncher.scanWithPhone() }
-        command("capture.record", "Record Screen", "Start a screen recording", "record.circle",
-                keys: captureKeys(.recordScreen)) {
+        command("capture.record", "Record Screen", "Start a screen recording · 화면 녹화", "record.circle",
+                keys: captureKeys(.recordScreen),
+                keywords: "record video gif screencast 화면 녹화 동영상 영상 찍기") {
             ScreenRecordingService.shared.promptAndStartRecording()
         }
-        command("clipboard.shelf", "Open Clipboard Shelf", "Find and paste a copied item", "doc.on.clipboard",
-                keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString) {
+        command("clipboard.shelf", "Open Clipboard Shelf", "Find and paste a copied item · 클립보드 기록", "doc.on.clipboard",
+                keys: ClipboardShortcuts.shared.shortcut(for: .history)?.displayString,
+                keywords: "clipboard history paste shelf 클립보드 기록 보관함 붙여넣기 복사한 것") {
             ClipboardPanelController.shared.show()
         }
         command("clipboard.rules", "Copy Rules", "What happens by itself when you copy: clean up, run an automation · 복사 규칙", "arrow.triangle.branch",
@@ -737,7 +743,7 @@ extension QuickCommandPalette {
         }
         let source = session.target?.name
         let linkSubtitle = source.map { "From \($0): Markdown, rich text and the URL" } ?? "Markdown, rich text and the URL"
-        command("links.copyCurrent", "Copy Link to Current Item", linkSubtitle, "link.badge.plus", primaryTitle: "Copy Link",
+        command("links.copyCurrent", "Copy Link to Current Item", linkSubtitle + " · 현재 항목 링크 복사", "link.badge.plus", keywords: "link url markdown page tab file 링크 주소 복사 현재 페이지 마크다운", primaryTitle: "Copy Link",
                 secondaries: [
                     PaletteAction(title: "Copy as Markdown", symbol: "text.badge.checkmark") { close(); session.copyLink(style: .markdown) },
                     PaletteAction(title: "Copy URL", symbol: "link") { close(); session.copyLink(style: .plainURL) },
@@ -745,25 +751,29 @@ extension QuickCommandPalette {
             session.copyLink(style: .rich)
         }
         if let app = source {
-            command("menus.shortcuts", "Show Keyboard Shortcuts for \(app)", "Every menu shortcut in \(app), grouped by menu",
-                    "command.square", primaryTitle: "Show") {
+            command("menus.shortcuts", "Show Keyboard Shortcuts for \(app)", "Every menu shortcut in \(app), grouped by menu · 단축키 보기",
+                    "command.square", keywords: "cheatsheet keys menu 단축키 보기 목록 메뉴", primaryTitle: "Show") {
                 PaletteShortcutSheet.shared.showForPreviousApp()
             }
         }
         let holdOn = PaletteShortcutSheet.shared.isEnabled
         command("menus.holdCommand", holdOn ? "Turn Off Hold ⌘ for Shortcuts" : "Turn On Hold ⌘ for Shortcuts",
-                "Hold ⌘ in any app to see its menu shortcuts", "command") {
+                "Hold ⌘ in any app to see its menu shortcuts · ⌘ 길게 눌러 단축키 보기", "command",
+                keywords: "cheatsheet shortcuts keyboard hold 단축키 보기 목록 길게 누르기") {
             PaletteShortcutSheet.shared.setEnabled(!holdOn)
             GestureHUD.shared.show(title: holdOn ? "Hold ⌘ Off" : "Hold ⌘ On",
                                    detail: holdOn ? nil : "Hold ⌘ for \(PaletteShortcutSheet.shared.holdDescription) to see an app's shortcuts.")
         }
-        command("window.left", "Tile Window Left Half", "Move the front window to the left half", "rectangle.lefthalf.filled") {
+        command("window.left", "Tile Window Left Half", "Move the front window to the left half · 창 왼쪽 절반", "rectangle.lefthalf.filled",
+                keywords: "snap left half rectangle magnet 창 왼쪽 절반 반 나누기 분할 2분할") {
             ActionExecutor.executeAction(TriggerAction(actionType: .snapWindowLeft))
         }
-        command("window.right", "Tile Window Right Half", "Move the front window to the right half", "rectangle.righthalf.filled") {
+        command("window.right", "Tile Window Right Half", "Move the front window to the right half · 창 오른쪽 절반", "rectangle.righthalf.filled",
+                keywords: "snap right half rectangle magnet 창 오른쪽 절반 반 나누기 분할 2분할") {
             ActionExecutor.executeAction(TriggerAction(actionType: .snapWindowRight))
         }
-        command("window.maximize", "Maximize Window", "Fill the visible screen", "arrow.up.left.and.arrow.down.right") {
+        command("window.maximize", "Maximize Window", "Fill the visible screen · 창 최대화", "arrow.up.left.and.arrow.down.right",
+                keywords: "full screen zoom fill 창 최대화 꽉 채우기 크게") {
             ActionExecutor.executeAction(TriggerAction(actionType: .maximizeWindow))
         }
         // 6.5: the tiling layouts that already exist, runnable from a search
@@ -778,15 +788,18 @@ extension QuickCommandPalette {
         // 9.4: apps, windows, tabs, folders and documents as a scene.
         command("scene.saveOpen", "Save What’s Open", "Apps, windows, tabs and folders as a scene · 지금 작업 저장", "square.and.arrow.down.on.square",
                 keywords: "scene workspace session restore resume tabs windows 장면 작업 저장 이어 하기 창 탭 복원") { AOMFileToolsLauncher.saveWhatsOpen() }
-        command("window.switcher", "Window Switcher", "Every window with thumbnails, like AltTab", "rectangle.stack",
-                keys: captureKeys(.windowSwitcher)) {
+        command("window.switcher", "Window Switcher", "Every window with thumbnails, like AltTab · 창 전환", "rectangle.stack",
+                keys: captureKeys(.windowSwitcher),
+                keywords: "alttab switch windows expose 창 전환 바꾸기 모든 창 목록") {
             WindowSwitcherController.shared.show()
         }
-        command("window.pinFront", "Pin Front Window", "Keep the front window on top", "pin",
-                keys: captureKeys(.togglePinFrontWindow)) {
+        command("window.pinFront", "Pin Front Window", "Keep the front window on top · 창 맨 위 고정", "pin",
+                keys: captureKeys(.togglePinFrontWindow),
+                keywords: "always on top float pin 창 고정 항상 위 맨 위 띄우기") {
             ActionExecutor.executeAction(TriggerAction(actionType: .togglePinFrontWindow))
         }
-        command("window.unpinAll", "Unpin All Windows", "Remove every live window pin", "pin.slash") {
+        command("window.unpinAll", "Unpin All Windows", "Remove every live window pin · 창 고정 모두 풀기", "pin.slash",
+                keywords: "pin float top 창 고정 해제 풀기 모두") {
             ActionExecutor.executeAction(TriggerAction(actionType: .unpinAllWindows))
         }
         let awake = KeepAwakeService.shared
@@ -859,16 +872,20 @@ extension QuickCommandPalette {
             ClipboardPanelController.shared.pasteNext()
         }
         command("menus.edit", "Floating Menus & Widgets", "Create menus, clocks and variable widgets · 플로팅 메뉴",
-                "rectangle.grid.2x2") {
+                "rectangle.grid.2x2", keywords: "floating menu widget clock 플로팅 메뉴 위젯 시계 만들기 편집") {
             FloatingMenuController.shared.edit()
         }
-        items.append(PaletteItem(id: "quicklinks.edit", title: "Edit Quicklinks…",
-                                 subtitle: "Keywords that search a site: g Google, n Naver, gh GitHub …", icon: "link.circle",
-                                 section: .commands, primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingQuicklinks = true }))
-        items.append(PaletteItem(id: "links.router", title: "Link Rules…",
-                                 subtitle: "Open links in the right browser or app and remove tracking parameters",
-                                 icon: "arrow.triangle.branch", section: .commands,
-                                 primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false) { editingLinkRouter = true }))
+        func sheet(_ id: String, _ title: String, _ subtitle: String, _ icon: String, keywords: String, _ run: @escaping () -> Void) {
+            var item = PaletteItem(id: id, title: title, subtitle: subtitle, icon: icon, section: .commands,
+                                   primary: PaletteAction(title: "Edit", effect: .stay, saysDone: false, run: run))
+            item.usesCatalogCaption = true
+            item.keywords = keywords
+            items.append(item)
+        }
+        sheet("quicklinks.edit", "Edit Quicklinks…", "Keywords that search a site: g Google, n Naver, gh GitHub … · 바로가기 편집", "link.circle",
+              keywords: "quicklink bookmark search site 바로가기 빠른 링크 검색어 사이트 편집") { editingQuicklinks = true }
+        sheet("links.router", "Link Rules…", "Open links in the right browser or app and remove tracking parameters · 링크 규칙", "arrow.triangle.branch",
+              keywords: "browser choose default velja finicky router tracking 링크 규칙 브라우저 고르기 추적 제거") { editingLinkRouter = true }
         // 6.7: Raycast's System Commands are found from the root search too.
         if isSearching {
             items += PaletteSystemCommand.all.map(systemCommandItem)
@@ -1119,9 +1136,12 @@ extension QuickCommandPalette {
             item.usesCatalogCaption = true
             return item
         }
-        items.append(PaletteItem(id: "go.settings", title: "Settings", subtitle: "Open All of MacOS Settings",
-                                 icon: "gearshape", section: .navigation, shortcut: "⌘,",
-                                 primary: PaletteAction(title: "Open", opensOnHangulCommit: true) { close(); openAOMSettings() }))
+        var settings = PaletteItem(id: "go.settings", title: "Settings", subtitle: "Open All of MacOS Settings · 설정",
+                                   icon: "gearshape", section: .navigation, shortcut: "⌘,",
+                                   primary: PaletteAction(title: "Open", opensOnHangulCommit: true) { close(); openAOMSettings() })
+        settings.usesCatalogCaption = true
+        settings.keywords = "preferences options 설정 환경설정 환경 설정"
+        items.append(settings)
         return items
     }
 
