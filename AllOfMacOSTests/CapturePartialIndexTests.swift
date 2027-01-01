@@ -58,6 +58,19 @@ final class CapturePartialIndexTests: XCTestCase {
         } catch CaptureError.unreadable {}
     }
 
+    func testCopyTableRejectsTheMissingPicturePlaceholder() async {
+        let entry = CaptureHistoryEntry(id: UUID(), kind: .area, capturedAt: Date(), windowTitle: nil,
+                                        fileURL: nil, pointSize: CGSize(width: 2, height: 2), scale: 1,
+                                        pixelWidth: 2, pixelHeight: 2,
+                                        cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let previous = CaptureActions.output
+        defer { CaptureActions.output = previous }
+        var reason: String?
+        CaptureActions.output.notify = { _, detail in reason = detail }
+        await CaptureActions.openTable(entry) { _ in XCTFail("Started table recognition without a picture") }
+        XCTAssertEqual(reason, CaptureError.unreadable.localizedDescription)
+    }
+
     func testPendingRecordsSurviveReopensAndRemovalOfAnAvailableRow() throws {
         try withFixture { f in
             let removed = UUID(), held = UUID(), kept = UUID(), absent = UUID()
