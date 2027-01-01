@@ -1,3 +1,18 @@
+## [9.20.0] - 2027-01-02 — Nothing lost on the way
+
+Looked through everything in AOM that moves, replaces or removes a file.
+
+- **Moving to another disk** removes the original only when every name and size in the copy is there, and not when you pressed Stop or something in the folder couldn't be read.
+- **Backup**: a file in the backup that changed since it was read is left alone, and so is one that came back in the original meanwhile. A file you saved again during the backup is copied as it is now.
+- **Server sync**: a file that arrived with another size than listed, or was edited on both sides within a minute, no longer counts as the same on both, so a later sync can't take it for deleted. A record older than a year is not used for that either.
+- **Server files**: deleting asks the server first whether it is still the file you chose, and a download that ends early no longer replaces yours.
+- **Uninstalling an app** no longer has data checked that it shares with other apps of the same maker; you can still pick it. Settings of an installed sister app stay with any kind of app name.
+- **Archives**: an archive can't be written over one of the files in it, and damaged ZIP files no longer make AOM quit.
+- **PDF and video**: splitting, merging and converting keep a file that came under the same name meanwhile. A PDF with an impossible page size is refused.
+- **Hangul files**: damaged ones end with a message, and no text is read twice.
+- **Emptying the Trash** stops when the Trash is a link to another folder, and leaves an item with a disk mounted in it.
+- **Codex**: signing in to another account outside AOM is noticed, and the account's name and limits follow.
+
 ## [9.19.0] - 2027-01-02 — Quiet when nobody is there
 
 - **Page to page with scroll bars that always show** (System Settings › Appearance): after the Menu Bar page was opened, each of the next presses in the sidebar took about a second. The bar took its width from the page, the page became shorter, the bar went and the page grew again, over and over, behind other pages too. A page now keeps its width, with a bar or without one.

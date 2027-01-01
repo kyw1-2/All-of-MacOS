@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.20
+        Item(version: "9.20.0", symbol: "externaldrive.badge.checkmark", title: "Moves and Backups Check Twice",
+             detail: "Moving to another disk removes the original only when everything in the copy is there. A backup leaves alone what changed meanwhile.",
+             note: "Improved"),
+        Item(version: "9.20.0", symbol: "person.crop.circle.badge.checkmark", title: "Codex Sign-In Followed",
+             detail: "When you sign Codex in to another account outside AOM, its name and limits change here too.",
+             note: "Fixed"),
         // 9.19
         Item(version: "9.19.0", symbol: "scroll", title: "Pages Keep Their Width",
              detail: "With scroll bars that always show, going from page to page no longer waits after the Menu Bar page was open.",
