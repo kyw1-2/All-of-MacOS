@@ -6,6 +6,24 @@ import XCTest
 
 @MainActor
 final class AOM916LaunchRecoveryTests: XCTestCase {
+    func testScratchpadFailureReportingDoesNotOpenNotesAtLaunchOrQuit() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("notes.json")
+        let access = ScratchpadStore.Access()
+        var called = false
+        access.onFailure = { _ in called = true }
+        access.opened?.saveNow()
+        XCTAssertNil(access.opened)
+        let first = access.open(fileURL: file)
+        XCTAssertTrue(first === access.open())
+        first.onSaveFailure?(CocoaError(.fileWriteOutOfSpace))
+        XCTAssertTrue(called)
+        first.add("pending")
+        access.opened?.saveNow()
+        XCTAssertEqual(ScratchpadStore(fileURL: file).notes.map(\.text), ["pending"])
+    }
+
     func testFirstSubscriberAfterUserSwitchWaitsForThisSession() {
         let workspace = NotificationCenter(), session = NotificationCenter()
         let use = AOMScreenUse(workspace: workspace, session: session, onConsole: false)

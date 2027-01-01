@@ -6,7 +6,27 @@ import AppKit
 /// is where text stays.
 @MainActor
 public final class ScratchpadStore: ObservableObject {
-    public static let shared = ScratchpadStore()
+    // Installing the failure HUD at launch and flushing at quit must not open
+    // (or quarantine) notes that were never used in this session.
+    @MainActor final class Access {
+        private(set) var opened: ScratchpadStore?
+        var onFailure: (@MainActor (Error) -> Void)? {
+            didSet { opened?.onSaveFailure = onFailure }
+        }
+
+        func open(fileURL: URL? = nil) -> ScratchpadStore {
+            if let opened { return opened }
+            let store = ScratchpadStore(fileURL: fileURL)
+            store.onSaveFailure = onFailure
+            opened = store
+            return store
+        }
+    }
+
+    private static let access = Access()
+    public static var shared: ScratchpadStore { access.open() }
+    public static func reportSaveFailures(_ report: @escaping @MainActor (Error) -> Void) { access.onFailure = report }
+    public static func saveIfOpened() { access.opened?.saveNow() }
 
     public struct Note: Codable, Identifiable, Equatable {
         public var id: UUID

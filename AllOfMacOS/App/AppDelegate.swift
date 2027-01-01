@@ -250,7 +250,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             // 8.10 (analysis report P1-4): SIGTERM quits through applicationWillTerminate.
             MainActor.assumeIsolated { AOMTerminationSignals.install() }
             MainActor.assumeIsolated {
-                ScratchpadStore.shared.onSaveFailure = { error in
+                ScratchpadStore.reportSaveFailures { error in
                     GestureHUD.shared.show(title: "Notes Not Saved", detail: error.localizedDescription, kind: .failure)
                 }
             }
@@ -808,7 +808,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
         MainActor.assumeIsolated { AOMExtras.shared.end() }
         MainActor.assumeIsolated { TimeTracker.shared.save(); AOMRestLogger.shared.stop() }
         MainActor.assumeIsolated { GlobalHotKeyManager.shared.stop(); DictationController.shared.stop(); SensorHistory.shared.stop(); ClipboardImageOptimizer.shared.stop() }
-        MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.shared.saveNow(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
+        MainActor.assumeIsolated { WindowDimmer.shared.stop(); MenuBarBackdrop.shared.stop(); ScratchpadStore.saveIfOpened(); ClipboardStore.shared.flushForQuit(); BluetoothBatteries.shared.stop() }
         MainActor.assumeIsolated { CaptureCoordinator.restoreInterruptedDesktopIcons() }
         MainActor.assumeIsolated { CaptureHistory.drainPendingWritesForQuit() }
         HardwareCareModel.shared.stop()
