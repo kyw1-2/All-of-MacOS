@@ -37,4 +37,20 @@ final class AOM916PersistenceTests: XCTestCase {
         XCTAssertEqual(logger.log.rests, [DateInterval(start: now - 60, duration: 60)])
         XCTAssertEqual(try JSONDecoder().decode(AOMRestLog.self, from: Data(contentsOf: file)), logger.log)
     }
+
+    func testRecentJumpPreservesDamageAndReadsISOHistory() throws {
+        let root = try folder(), file = root.appendingPathComponent("recent-folders.json")
+        let broken = Data("[{".utf8)
+        try broken.write(to: file)
+        FilesRecentFolderStore(fileURL: file).note(root)
+        FilesAtomicWriter.flush()
+        let kept = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: root.path).first { $0.hasPrefix("recent-folders.unreadable-") })
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(kept)), broken)
+        try Data(#"[{"path":"/previous","date":"2026-12-24T00:00:00Z"}]"#.utf8).write(to: file)
+        FilesRecentFolderStore(fileURL: file).note(root)
+        FilesAtomicWriter.flush()
+        let jumps = FilesRecentFolderStore.load(from: file)
+        XCTAssertEqual(jumps.count, 2)
+        XCTAssertEqual(jumps.last?.path, "/previous")
+    }
 }
