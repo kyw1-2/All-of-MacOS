@@ -99,6 +99,51 @@ final class AOM953SpeedTests: XCTestCase {
         XCTAssertTrue(index.lacks(needles, entry))
     }
 
+    func testKoreanActionCatalogKeepsOrderWhileTyping() {
+        let actions = ActionType.allCases
+        let words = ["창", "창왼", "창왼쪽", "음소거", "녹화", "찾을수없는동작"]
+        Speed99.compare("services916-action-names", before: {
+            words.map { word in
+                actions.filter { action in
+                    action.koreanName.localizedStandardContains(word)
+                        || action.koreanName.replacingOccurrences(of: " ", with: "").localizedStandardContains(word)
+                }
+            }
+        }, after: { words.map { word in actions.filter { $0.isCalled(word) } } })
+    }
+
+    func testTypingAcrossAppsActionsAndClipboard() {
+        let apps = (0..<200).map { n in
+            PaletteApplications.App(name: "Example \(n)", url: URL(fileURLWithPath: "/Synthetic/\(n).app"), others: ["예제 \(n)"])
+        }
+        let prototype = clip("synthetic")
+        let entries = (0..<10_000).map { n -> ClipboardEntry in
+            var row = prototype
+            row.id = UUID()
+            row.sourceName = apps[n % apps.count].name
+            return row
+        }
+        func sample<T: Equatable>(_ label: String, _ words: [String], _ run: (String) -> T) {
+            let reference = words.map(run)
+            for (i, word) in words.enumerated() {
+                var times: [Double] = []
+                for _ in 0..<3 {
+                    let start = DispatchTime.now().uptimeNanoseconds
+                    let hits = run(word)
+                    times.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6)
+                    XCTAssertEqual(hits, reference[i])
+                }
+                print("PROBE services916-\(label) chars=\(word.count) ms=\(times.sorted()[1])")
+            }
+        }
+        sample("apps200", ["예", "예제", "예제 1"]) { PaletteApplications.matching($0, in: apps).map(\.name) }
+        sample("actions", ["창", "창왼", "창왼쪽"]) { ActionSearch.results(for: $0).map(\.rawValue) }
+        sample("clips10000", ["1", "19", "199"]) { word in
+            let search = ClipboardSearchQuery("from:\"Example \(word)\"")
+            return entries.filter { search.matches($0, boards: []) }.map(\.id)
+        }
+    }
+
     func testTenThousandClipTagSearch() {
         let prototype = clip("text")
         let entries = (0..<10_000).map { i -> ClipboardEntry in
