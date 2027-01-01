@@ -69,6 +69,20 @@ final class AOM931Read07Tests: XCTestCase {
         }
     }
 
+    func testRangeKeepsEndMarkerAndMidnightOnTheCorrectSide() throws {
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 12, day: 31, hour: 10)))
+        for (text, start, minutes) in [("9시부터 오후 6시까지 회의", 9, 540), ("9시~오후 6시 회의", 9, 540),
+                                      ("23시~밤 12시 회의", 23, 60), ("20:00-01:30 회의", 20, 330),
+                                      ("09:00-00:15 회의", 9, 915), ("tomorrow 11-1pm meeting", 11, 120)] {
+            let found = try XCTUnwrap(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
+            XCTAssertEqual(calendar.component(.hour, from: found.date), start, text)
+            XCTAssertEqual(found.duration, TimeInterval(minutes * 60), text)
+        }
+        for text in ["9시~25시 회의", "10:00-12:65 회의", "9시부터 오전 15시까지 회의", "9시~24시 30분 회의"] {
+            XCTAssertNil(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
+        }
+    }
+
     func testDaysOfTheMonthAndDaysFromNow() throws {
         try check("25일 치과", "치과", [12, 25])
         try check("30일 3시 치과", "치과", [11, 30, 15, 0])
