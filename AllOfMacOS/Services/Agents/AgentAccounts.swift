@@ -127,11 +127,12 @@ final class AgentAccounts: ObservableObject {
         let ended: @Sendable (AgentSignInRun.End) -> Void = { [weak self] end in
             AOMMain.async { if let self, self.runs[id] === run { self.ended(end, id) } }
         }
-        Task.detached(priority: .userInitiated) { [weak self] in
+        let opened: @Sendable (URL) -> Void = { [weak self] page in
+            AOMMain.async { if let self, self.runs[id] === run { self.change(id) { $0.step = .browser(page) } } }
+        }
+        Task.detached(priority: .userInitiated) {
             guard ClaudeAppLink.isTrusted(command) else { return ended(.failed) }
-            run.begin(agent, with: command, environment: environment, folder: work, page: { page in
-                AOMMain.async { if let self, self.runs[id] === run { self.change(id) { $0.step = .browser(page) } } }
-            }, end: ended)
+            run.begin(agent, with: command, environment: environment, folder: work, page: opened, end: ended)
         }
     }
 

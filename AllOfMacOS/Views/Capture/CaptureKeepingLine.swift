@@ -12,8 +12,8 @@ struct CaptureKeeping: Equatable {
     /// Where Save puts them, or nil where Capture Settings asks each time.
     let folder: String?
 
-    @MainActor init(unsaved: Int, history: CaptureHistory = .shared) {
-        self.init(unsaved: unsaved, days: history.retentionDays, capacity: max(0, CaptureSettings.historyCapacity),
+    @MainActor init(unsaved: Int, history: CaptureHistory? = nil) {
+        self.init(unsaved: unsaved, days: (history ?? .shared).retentionDays, capacity: max(0, CaptureSettings.historyCapacity),
                   folder: CaptureSettings.asksForNameAfterCapture ? nil
                     : FileManager.default.displayName(atPath: CaptureSettings.saveDirectory.path))
     }

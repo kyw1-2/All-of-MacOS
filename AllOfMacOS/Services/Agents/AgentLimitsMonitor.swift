@@ -328,8 +328,8 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// 9.16: an agent that is on this Mac shows its usage by itself, with
     /// nothing to find and switch on first. Once somebody touched the switch,
     /// it stays as they left it.
-    static func showByItself(in defaults: UserDefaults, isHere: (CodingAgent) -> Bool = AgentLimitsMonitor.isHere) {
-        guard defaults.object(forKey: AOMExtra.agentLimits.key) == nil, CodingAgent.allCases.contains(where: isHere) else { return }
+    static func showByItself(in defaults: UserDefaults, isHere: @MainActor (CodingAgent) -> Bool = AgentLimitsMonitor.isHere) {
+        guard defaults.object(forKey: AOMExtra.agentLimits.key) == nil, CodingAgent.allCases.contains(where: { isHere($0) }) else { return }
         defaults.set(true, forKey: AOMExtra.agentLimits.key)
     }
 
