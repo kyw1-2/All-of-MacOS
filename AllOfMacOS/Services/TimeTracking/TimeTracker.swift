@@ -305,7 +305,17 @@ final class TimeTracker: ObservableObject {
     private var isUnsaved = false
     private var lastSave = Date.distantPast
 
-    private init() {
+    typealias OpenedDay = (segments: [TimeSegment], destination: URL)
+    typealias Sample = @Sendable (inout TimeLedger) -> Void
+    private let dayReader: @Sendable (String) -> OpenedDay
+    private var opening: AOMLocked<OpenedDay?>?
+    private var samples: [Sample] = []
+    private var flushWhenReady = false
+
+    init(dayReader: @escaping @Sendable (String) -> OpenedDay = { day in
+        TimeTracker.openDay(TimeTracker.directory.appendingPathComponent(day + ".json"))
+    }) {
+        self.dayReader = dayReader
         if let saved = StoredPreference.read([TimeProject].self, key: Key.projects, in: UserDefaults.standard) { projects = saved }
         if let raw = UserDefaults.standard.dictionary(forKey: Key.categories) as? [String: String] {
             categories = raw.compactMapValues(TimeCategory.init(rawValue:))
@@ -326,7 +336,8 @@ final class TimeTracker: ObservableObject {
             if let activations { NSWorkspace.shared.notificationCenter.removeObserver(activations) }
             activations = nil
             screenUse = nil
-            save()
+            generation &+= 1
+            save(synchronously: false)
             return
         }
         guard activations == nil else { return }
@@ -356,7 +367,7 @@ final class TimeTracker: ObservableObject {
         timer?.invalidate(); timer = nil
         let now = Date()
         let day = Self.dayKey(now)
-        if day != ledgerDay { save(synchronously: false); loadDay(day) }
+        if day != ledgerDay { loadDay(day) }
         let front = newcomer ?? NSWorkspace.shared.frontmostApplication
         let bundleID = front?.bundleIdentifier
         let away = isPaused || !screenInUse
@@ -366,11 +377,9 @@ final class TimeTracker: ObservableObject {
         let titles = recordsTitles
         if newcomer != nil {
             generation &+= 1 // a title still being read is the last app's
-            ledger.switched(to: bundleID, app: app, at: now, idle: idle)
-            publish()
+            sample { $0.switched(to: bundleID, app: app, at: now, idle: idle) }
         } else if idle || !titles {
-            ledger.record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle)
-            publish()
+            sample { $0.record(bundleID: bundleID, app: app, title: nil, at: now, idle: idle) }
         }
         if !idle, titles, let bundleID, let pid = front?.processIdentifier {
             // 7.27: the window title (an Accessibility round trip, up to 100 ms
@@ -400,8 +409,16 @@ final class TimeTracker: ObservableObject {
         guard isEnabled, recordsTitles, !isPaused, screenInUse, !ScreenLock.isLockedForPolling, !excluded.contains(bundleID) else { return }
         let now = Date()
         guard Self.dayKey(now) == ledgerDay else { return } // the day turned while the title was read
-        ledger.record(bundleID: bundleID, app: app, title: title, at: now, idle: false)
-        publish()
+        sample { $0.record(bundleID: bundleID, app: app, title: title, at: now, idle: false) }
+    }
+
+    func sample(_ apply: @escaping Sample) {
+        if opening != nil {
+            samples.append(apply)
+        } else {
+            apply(&ledger)
+            publish()
+        }
     }
 
     /// Keeps what changed, and saves it now and then. The report asks for it
@@ -439,44 +456,91 @@ final class TimeTracker: ObservableObject {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    private func loadDay(_ day: String) {
+    func loadDay(_ day: String) {
         guard day != ledgerDay else { return }
-        // The day that just ended, before its last save has reached the disk.
-        // 9.3.1: only while a report has its days here. AOM runs for weeks, and
-        // every day of them stayed; one read later waits for the save.
-        if !ledgerDay.isEmpty, !pastDays.isEmpty { pastDays[ledgerDay] = ledger.kept }
-        ledgerDay = day
-        let url = Self.directory.appendingPathComponent("\(day).json")
-        let opened = Self.openDay(url)
-        dayFile = opened.destination
-        if dayFile != url {
-            GestureHUD.shared.show(title: "Time Record Unreadable", detail: "The original was left alone. New time goes to \(opened.destination.lastPathComponent).", kind: .failure)
+        save(synchronously: false, leavingDay: true)
+        if !ledgerDay.isEmpty, !pastDays.isEmpty {
+            // An unfinished day will be read after its queued save.
+            pastDays[ledgerDay] = opening == nil ? ledger.kept : nil
         }
+        generation &+= 1
+        ledgerDay = day
+        ledger = TimeLedger()
+        today = []
+        dayFile = nil
+        samples = []
+        flushWhenReady = false
+        let request = AOMLocked<OpenedDay?>(nil)
+        opening = request
+        let read = dayReader
+        Self.ioQueue.async { [weak self] in
+            request.value = read(day)
+            AOMMain.async { self?.finishOpening(request) }
+        }
+    }
+
+    private func finishOpening(_ request: AOMLocked<OpenedDay?>) {
+        guard opening === request, let opened = request.value else { return }
+        opening = nil
+        dayFile = opened.destination
         ledger = TimeLedger(segments: opened.segments)
         today = ledger.kept
+        for apply in samples { apply(&ledger) }
+        samples = []
+        publish()
+        if flushWhenReady { save(synchronously: false) }
+        flushWhenReady = false
+        objectWillChange.send()
+        if opened.destination.lastPathComponent != ledgerDay + ".json" {
+            GestureHUD.shared.show(title: "Time Record Unreadable", detail: "The original was left alone. New time goes to \(opened.destination.lastPathComponent).", kind: .failure)
+        }
     }
 
     /// Saves the day, if it changed. 7.27: on the I/O queue during the day; at
     /// quit (the default) it waits for the write, so nothing is lost. The
     /// folder is pruned at most once an hour instead of on every save.
-    func save(synchronously: Bool = true) {
-        guard let url = dayFile, isUnsaved else {
-            if synchronously { Self.ioQueue.sync {} } // one that is still being written
+    func save(synchronously: Bool = true, leavingDay: Bool = false) {
+        // A rollover or quit may arrive before the main queue receives the
+        // read. Replay the snapshot behind that read, never over an empty day.
+        let snapshot: @Sendable () -> OpenedDay?
+        if let opening, !samples.isEmpty {
+            guard synchronously || leavingDay else {
+                flushWhenReady = true
+                return
+            }
+            let pending = samples
+            snapshot = {
+                guard let opened = opening.value else { return nil }
+                var record = TimeLedger(segments: opened.segments)
+                let before = record.kept
+                for apply in pending { apply(&record) }
+                let after = record.kept
+                return after == before ? nil : (after, opened.destination)
+            }
+        } else if let url = dayFile, isUnsaved {
+            let segments = ledger.kept
+            snapshot = { (segments, url) }
+        } else {
+            if synchronously { Self.ioQueue.sync {} }
             return
         }
         isUnsaved = false
         lastSave = Date()
-        let segments = ledger.kept
+        let day = ledgerDay, epoch = erasures
         let prunes = Date().timeIntervalSince(lastPrune) > 3600
         if prunes { lastPrune = Date() }
-        let work: @Sendable () -> Void = {
+        let work: @Sendable () -> Void = { [weak self] in
+            guard let (segments, url) = snapshot() else { return }
             do {
                 try AOMAtomicFileStore.write(JSONEncoder().encode(segments), to: url)
             } catch {
                 GestureLog.shared.logFromAnyThread("Time tracking: could not save \(url.lastPathComponent): \(error.localizedDescription)", level: .error)
-                AOMMain.async { TimeTracker.shared.isUnsaved = true }
+                AOMMain.async {
+                    guard let self, self.ledgerDay == day, self.erasures == epoch else { return }
+                    self.isUnsaved = true
+                }
             }
-            if prunes { Self.prune(keepingDays: 90) }
+            if prunes { Self.prune(url.deletingLastPathComponent(), keepingDays: 90) }
         }
         if synchronously { Self.ioQueue.sync(execute: work) } else { Self.ioQueue.async(execute: work) }
     }
@@ -528,6 +592,12 @@ final class TimeTracker: ObservableObject {
     /// Reads the finished days the report needs, off the main thread and after
     /// every save already queued.
     func readPastDays(_ days: Int, now: Date = Date()) async {
+        while let request = opening {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                Self.ioQueue.async { continuation.resume() }
+            }
+            finishOpening(request)
+        }
         let missing = Self.dayKeys(days, now: now).filter { $0 != ledgerDay && pastDays[$0] == nil }
         guard !missing.isEmpty else { return }
         let asked = erasures
@@ -585,10 +655,15 @@ final class TimeTracker: ObservableObject {
         ledger = TimeLedger()
         today = []
         pastDays = [:]
+        let pending = opening
+        opening = nil
+        samples = []
+        flushWhenReady = false
         erasures += 1
         var failure: String?
         let directory = Self.directory
         Self.ioQueue.sync { failure = Self.erase(directory) }
+        if let pending { dayFile = pending.value?.destination }
         if failure == nil, !ledgerDay.isEmpty { dayFile = directory.appendingPathComponent(ledgerDay + ".json") }
         if let failure {
             GestureHUD.shared.show(title: "Time Records Not Fully Erased", detail: "Some records are still on this Mac: \(failure)")
@@ -608,9 +683,9 @@ final class TimeTracker: ObservableObject {
         name.range(of: #"^\d{4}-\d{2}-\d{2}\.json"#, options: .regularExpression) != nil
     }
 
-    nonisolated private static func prune(keepingDays days: Int) {
+    nonisolated private static func prune(_ folder: URL, keepingDays days: Int) {
         guard let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return }
-        prune(directory, before: dayKey(cutoff))
+        prune(folder, before: dayKey(cutoff))
     }
 
     /// Removes the day records in `folder` older than the day `oldest`.

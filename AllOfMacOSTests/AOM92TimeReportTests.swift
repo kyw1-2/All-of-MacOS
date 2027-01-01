@@ -45,6 +45,39 @@ final class AOM92TimeReportTests: XCTestCase {
         return ledger
     }
 
+    func testPendingDayReplaysSamplesBeforeRolloverAndIgnoresStaleRead() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let now = Date(), day = TimeTracker.dayKey(now)
+        let prior = TimeTracker.dayKey(now.addingTimeInterval(-86400 * 2))
+        let file = directory.appendingPathComponent(prior + ".json")
+        let original = ledger([(0, "editor", nil), (30, "editor", nil)]).kept
+        try JSONEncoder().encode(original).write(to: file)
+        let tracker = TimeTracker { key in
+            XCTAssertFalse(Thread.isMainThread)
+            return TimeTracker.openDay(directory.appendingPathComponent(key + ".json"))
+        }
+        tracker.loadDay(prior)
+        let begin = start.addingTimeInterval(120)
+        for offset in [0.0, 20.0] {
+            tracker.sample { $0.record(bundleID: "mail", app: "Mail", title: nil, at: begin.addingTimeInterval(offset), idle: false) }
+        }
+        // No turn of the main queue between the two opens.
+        tracker.loadDay(day)
+        for offset in [0.0, 40.0] {
+            tracker.sample { $0.record(bundleID: "notes", app: "Notes", title: nil, at: now.addingTimeInterval(offset), idle: false) }
+        }
+        await tracker.readPastDays(1, now: now)
+        tracker.save()
+        let previous = TimeTracker.openDay(file).segments
+        XCTAssertEqual(previous.first, original.first)
+        XCTAssertEqual(previous.map(\.duration), [30, 20])
+        XCTAssertEqual(tracker.segments(on: [day])[0].map(\.duration), [40])
+        let saved = TimeTracker.openDay(directory.appendingPathComponent(day + ".json")).segments
+        XCTAssertEqual(saved.map(\.app), ["Notes"])
+    }
+
     func testTimeSaveLeavesUnreadableDayWhenMoveFails() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
