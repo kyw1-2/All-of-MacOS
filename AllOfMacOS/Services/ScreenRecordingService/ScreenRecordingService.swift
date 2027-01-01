@@ -435,6 +435,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
         if needsMix {
             do { try await RecordingExportService.mixRecordedAudio(in: url) }
+            catch let error as AOMFileSlot.Failure {
+                // A different movie must not receive this take's keys or camera.
+                GestureHUD.shared.show(title: "Recording Changed", detail: error.localizedDescription, kind: .failure)
+                throw error
+            }
             catch {
                 GestureHUD.shared.show(title: "Audio Mix Warning",
                                        detail: "Both audio tracks were saved, but could not be mixed: \(error.localizedDescription)",

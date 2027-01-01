@@ -203,6 +203,7 @@ public enum RecordingExportService {
     /// a generation of quality.
     public static func mixRecordedAudio(in source: URL) async throws {
         try Task.checkCancellation()
+        let originalSlot = AOMFileSlot(source)
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard tracks.count > 1 else { return }
@@ -257,7 +258,11 @@ public enum RecordingExportService {
         }
         writer.outputURL = movie; writer.outputFileType = .mp4
         try await complete(writer)
-        _ = try FileManager.default.replaceItemAt(source, withItemAt: movie)
+        try Task.checkCancellation()
+        guard originalSlot.stamp != nil, AOMFileSlot(source) == originalSlot else {
+            throw AOMFileSlot.Failure.changed(source.lastPathComponent)
+        }
+        try originalSlot.publish(movie)
     }
 
     /// Fragmented MP4 files keep completed fragments usable after a stream or
@@ -286,7 +291,9 @@ public enum RecordingExportService {
         // 9.3.1: the film is back by here. Sound that couldn't be mixed (both
         // tracks stay in it), or a pointer or camera file that couldn't be
         // copied, had it deleted again and the recovery called impossible.
-        try? await mixRecordedAudio(in: target)
+        do { try await mixRecordedAudio(in: target) }
+        catch let changed as AOMFileSlot.Failure { throw changed }
+        catch { /* The two original audio tracks are still playable. */ }
         if let track = AOMCursorTrack.read(for: source) ?? AOMCursorJournal.read(for: source) { try? track.write(for: target, replacingExisting: false) }
         let camera = AOMStudioCameraFrames.url(for: source)
         if FileManager.default.fileExists(atPath: camera.path) {
