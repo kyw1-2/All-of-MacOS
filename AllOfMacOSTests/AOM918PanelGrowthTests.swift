@@ -1,4 +1,5 @@
 import AppKit
+@testable import AOMCore
 @testable import AllOfMacOS
 import SwiftUI
 import XCTest
@@ -50,6 +51,9 @@ final class AOM918PanelGrowthTests: XCTestCase {
 
     private struct Step { let window: CGFloat, bar: CGRect, tile: CGRect, foot: CGRect, hasScroller: Bool, takesRoom: Bool }
 
+    override func setUp() async throws { AOMStatusPanelController.moves = { true } }
+    override func tearDown() async throws { AOMStatusPanelController.moves = { !AOMMotion.systemReduceMotion } }
+
     private func turn(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     private func step(_ window: NSWindow) throws -> Step {
@@ -93,7 +97,11 @@ final class AOM918PanelGrowthTests: XCTestCase {
         for step in steps {
             print("GROWTH window=\(Int(step.window)) bar=\(Int(step.bar.minY)) tile=\(step.tile.minX),\(Int(step.tile.minY)) w\(Int(step.tile.width)) foot=\(Int(step.foot.maxY)) scroller=\(step.hasScroller) room=\(step.takesRoom)")
         }
-        return (steps, controller.heightLimit)
+        let limit = controller.heightLimit
+        // Once it has faded: a list of its own would still hear the next wish.
+        controller.close()
+        for _ in 0..<100 where window.contentView != nil { turn(0.02) }
+        return (steps, limit)
     }
 
     private func rows(_ count: Int) -> (Model) -> Void {
@@ -112,6 +120,7 @@ final class AOM918PanelGrowthTests: XCTestCase {
             XCTAssertEqual(step.window - step.foot.maxY, first.window - first.foot.maxY, accuracy: 1, "the foot goes with the window's edge")
         }
         XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { $1.window >= $0.window - 0.5 }, "it only grows")
+        XCTAssertGreaterThan(Set(steps.map { Int($0.window) }).count, 3, "it grows before the eyes, not at once")
     }
 
     func testAListUnfoldsWithoutAScrollBarAndInOnePiece() throws {
