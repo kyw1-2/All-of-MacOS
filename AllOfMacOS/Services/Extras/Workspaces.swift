@@ -60,6 +60,9 @@ final class Workspaces: ObservableObject, AOMExtraService {
     private var epoch = 0
     /// Windows that didn't go back when they were asked to; tried again later.
     private var owed: [Saved] = []
+    private var recoveryPending = false
+    private var recoveryRead = 0
+    private var unreadableRecovery = false
     /// Chosen while windows were still on their way.
     private var next: Int?
     private var keys: Keys?
@@ -91,6 +94,12 @@ final class Workspaces: ObservableObject, AOMExtraService {
             all.save()
         }
         on(.default, NSApplication.didChangeScreenParametersNotification) { all, _ in all.displaysChanged() }
+        on(.default, PermissionWatchdog.accessibilityLost) { all, _ in
+            all.recoveryRead &+= 1
+        }
+        on(.default, PermissionWatchdog.accessibilityRecovered) { all, _ in
+            if all.recoveryPending { all.restoreOwed() }
+        }
         settingsChanged()
     }
 
@@ -130,7 +139,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     @discardableResult
     func go(to number: Int) -> Bool {
-        guard isOn, (1...WorkspacePlan.count).contains(number) else { return false }
+        guard isOn, !unreadableRecovery, (1...WorkspacePlan.count).contains(number) else { return false }
         guard AXIsProcessTrusted() else {
             AOMExtraNotice.warn("Workspaces Can’t Move Windows", AOMPermission.accessibility.recoveryHint, key: "workspaces")
             return false
@@ -141,7 +150,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             guard epoch == self.epoch else { return }
-            guard isOn, let windows else { finishMove(); return }
+            guard isOn, AXIsProcessTrusted(), let windows else { finishMove(); return }
             let from = current, comes = away[number] ?? []
             let front = WindowManager.shared.captureTarget()
             last[from] = front.flatMap { front in windows.first { Self.same($0.target, front) }?.target }
@@ -179,7 +188,7 @@ final class Workspaces: ObservableObject, AOMExtraService {
     /// The window in front goes to another workspace; this one stays.
     @discardableResult
     func sendFront(to number: Int) -> Bool {
-        guard isOn, !isMoving, number != current, (1...WorkspacePlan.count).contains(number),
+        guard isOn, !unreadableRecovery, !isMoving, AXIsProcessTrusted(), number != current, (1...WorkspacePlan.count).contains(number),
               let front = WindowManager.shared.captureTarget() else { return false }
         isMoving = true
         let epoch = epoch
@@ -408,9 +417,11 @@ final class Workspaces: ObservableObject, AOMExtraService {
     }
 
     private func save() {
+        guard !unreadableRecovery else { return }
         let saved = away.values.joined().map(Saved.init) + owed
         guard !saved.isEmpty else { UserDefaults.standard.removeObject(forKey: Self.savedKey); return }
-        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedKey)
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        UserDefaults.standard.set(data, forKey: Self.savedKey)
     }
 
     // The snapshot does not change when an AX write moves a window. Two
@@ -424,17 +435,32 @@ final class Workspaces: ObservableObject, AOMExtraService {
 
     /// Windows that an AOM that crashed left behind the corner.
     func recover() {
-        guard let data = UserDefaults.standard.data(forKey: Self.savedKey) else { return }
-        let saved = ((try? JSONDecoder().decode([Saved].self, from: data)) ?? []).filter {
+        unreadableRecovery = false
+        recoveryPending = false
+        guard let object = UserDefaults.standard.object(forKey: Self.savedKey) else { owed = []; return }
+        guard let data = object as? Data, let records = try? JSONDecoder().decode([Saved].self, from: data) else {
+            unreadableRecovery = true
+            AOMExtraNotice.warn("Workspaces Can’t Move Windows", "The saved window positions couldn’t be read.", key: "workspaces")
+            return
+        }
+        owed = records.filter {
             NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier == $0.bundleID
         }
-        owed = saved
-        guard !saved.isEmpty else { save(); return }
+        guard !owed.isEmpty else { save(); return }
+        recoveryPending = true
+        restoreOwed()
+    }
+
+    private func restoreOwed() {
+        guard AXIsProcessTrusted() else { return }
+        recoveryRead &+= 1
+        let request = recoveryRead
         let epoch = epoch
         WindowManager.shared.readWindows(holdsPlacing: false) { [self] windows in
             // Nothing was read: they stay written down.
-            guard epoch == self.epoch, var windows else { return }
-            owed = saved.filter { one in
+            guard epoch == self.epoch, request == recoveryRead, AXIsProcessTrusted(), var windows else { return }
+            recoveryPending = false
+            owed = owed.filter { one in
                 guard let window = Self.takeParkedWindow(pid: one.pid, parked: one.parked, from: &windows) else { return false }
                 return !Self.write(one.home.origin, to: window.target.window, within: 0.3)
             }
