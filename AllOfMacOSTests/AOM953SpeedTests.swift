@@ -89,6 +89,18 @@ final class AOM953SpeedTests: XCTestCase {
 
     /// Most clips are told apart without a comparison of their text, and a
     /// clip that was changed since is compared as it is now.
+    func testClipboardIndexCountsNotesAndFallsBackWhenFull() throws {
+        let index = ClipboardTextIndex()
+        let first = clip("first")
+        let second = clip("second", note: String(repeating: "note ", count: 40))
+        let needle = try XCTUnwrap(ClipboardTextIndex.needles(for: "absent"))
+        index.make([first, second], byteLimit: 100)
+        XCTAssertTrue(index.lacks(needle, first))
+        XCTAssertFalse(index.lacks(needle, second), "over budget goes to the normal comparison")
+        index.make([second])
+        XCTAssertTrue(index.lacks(needle, second))
+    }
+
     func testStaleClipboardBuildCannotReplaceNewerWords() throws {
         let index = ClipboardTextIndex()
         let entry = clip("new")
