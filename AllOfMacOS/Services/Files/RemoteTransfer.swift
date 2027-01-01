@@ -64,7 +64,6 @@ final class RemoteMeter: Sendable {
 
 /// What the tasks with a server have in common.
 enum RemoteTransfer {
-    /// Three tries with 1 s and 2 s between them, where another may help.
     enum Outdated: LocalizedError, Equatable {
         case changed, short
         var errorDescription: String? {
@@ -75,6 +74,7 @@ enum RemoteTransfer {
         }
     }
 
+    /// Three tries with 1 s and 2 s between them, where another may help.
     static func retrying(_ body: () async throws -> Void) async throws {
         try await retrying(untilStopped: { false }, body)
     }
