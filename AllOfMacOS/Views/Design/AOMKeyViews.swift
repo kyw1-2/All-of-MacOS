@@ -40,6 +40,7 @@ struct AOMKeyRecorder: View {
     @State private var isRecording = false
     @State private var refusal: String?
     @State private var monitor: Any?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shortcut = key.shortcut
@@ -47,14 +48,14 @@ struct AOMKeyRecorder: View {
             HStack(spacing: AOMSpace.x2) {
                 Button { if isRecording { stop() } else { start() } } label: {
                     if isRecording {
-                        well(Text("Type shortcut…").aomText(AOMFont.caption.weight(.medium), AOMColor.accent), active: true)
+                        well(Text("Type shortcut…").aomText(AOMFont.callout.weight(.medium), AOMColor.accent), active: true)
                     } else if let shortcut {
                         AOMShortcutKeys(shortcut: shortcut)
                     } else {
-                        well(Text("Record Shortcut").aomText(AOMFont.caption, AOMColor.textGuide), active: false)
+                        well(Text("Record Shortcut").aomText(AOMFont.callout.weight(.medium), AOMColor.text), active: false)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LauncherChipPressStyle())
                 .help(isRecording ? "Press the new shortcut, or Escape to cancel" : "Click to record a new shortcut")
                 .accessibilityLabel(isRecording ? "Stop recording" : "Shortcut for \(key.title)")
                 .accessibilityValue(shortcut?.displayString ?? "None")
@@ -81,12 +82,12 @@ struct AOMKeyRecorder: View {
     }
 
     private func well(_ text: some View, active: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AOMRadius.control, style: .continuous)
-        return text
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x1)
-            .background(shape.fill(active ? AnyShapeStyle(AOMColor.accent.opacity(0.12)) : AnyShapeStyle(AOMColor.track)))
-            .overlay { if active { shape.strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+        text
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(height: AOMButtonMetrics.height(.small))
+            .background(active ? AOMColor.accent.opacity(0.12) : AOMColor.controlFill(scheme), in: Capsule())
+            .overlay { if active { Capsule().strokeBorder(AOMColor.accent, lineWidth: 1.5) } }
+            .contentShape(Capsule())
     }
 
     private func start() {
