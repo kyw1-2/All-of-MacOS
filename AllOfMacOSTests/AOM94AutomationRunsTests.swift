@@ -218,6 +218,30 @@ final class AOM94AutomationRunsTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testCompactionRetainsUnknownRowsAndStillBoundsKnownRuns() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("runs.jsonl")
+        let future = Data(String(repeating: "{\"future\":1}\n", count: 210).utf8)
+        try future.write(to: file)
+        let id = UUID()
+        let empty = AutomationRuns(file: file)
+        _ = empty.runs(of: id)
+        empty.flush(waits: true)
+        XCTAssertEqual(try Data(contentsOf: file), future)
+        let run = AutomationRun(trigger: id, app: "Fixture", outcome: .ran)
+        let repeated = AutomationRuns.lines(Array(repeating: run, count: 250))
+        try (future + repeated).write(to: file)
+        let mixed = AutomationRuns(file: file)
+        _ = mixed.runs(of: id)
+        mixed.flush(waits: true)
+        let saved = try Data(contentsOf: file)
+        XCTAssertEqual(AutomationRuns.read(saved).runs[id]?.map(\.id), [run.id])
+        XCTAssertNotNil(saved.range(of: future))
+        XCTAssertLessThan(saved.count, future.count + repeated.count)
+    }
+
     func testFirstRunAfterACutLineSurvivesRestart() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
