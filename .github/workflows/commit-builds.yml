@@ -1,0 +1,51 @@
+# Lives only on a throwaway ci/commits* branch: the same measurements on two versions, on one machine.
+name: Commit builds
+on:
+  push:
+    branches: ['ci/commits**']
+permissions:
+  contents: read
+concurrency:
+  group: commit-builds-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 110
+    env:
+      AOM_COMPILE_BY_FILE: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: after, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: before, ref: edd33200b38d6ab65008c3cfa56c31ed8c48beb4, persist-credentials: false, fetch-depth: 0 }
+      - name: same measurements in both
+        run: |
+          mkdir -p tools && cp after/.github/bench-*.py tools/
+          cp after/scripts/bench/AOM918Benchmarks.swift tools/
+          echo "SIDES=$(cat after/.github/bench-sides)" >> "$GITHUB_ENV"
+          echo "FILTER=$(cat after/.github/bench-filter)" >> "$GITHUB_ENV"
+          for side in before after; do
+            find "$side/AllOfMacOSTests" -type f -delete
+            cp tools/AOM918Benchmarks.swift "$side/AllOfMacOSTests/"
+          done
+      - name: build
+        run: |
+          set -o pipefail
+          for side in $SIDES; do
+            (cd "$side" && swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -DAOM_INTERNAL_PREVIEWS 2>&1 | grep -E "error|Build|warning: unre" | tail -40)
+          done
+      - name: measure
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; sw_vers -productVersion; system_profiler SPDisplaysDataType | grep -E "Resolution|Online" || true
+          for key in reduceTransparency reduceMotion; do
+            defaults write com.apple.universalaccess "$key" -bool false || sudo defaults write com.apple.universalaccess "$key" -bool false || true
+          done
+          killall cfprefsd || true
+          first="$(echo $SIDES | awk '{print $1}')"; last="$(echo $SIDES | awk '{print $NF}')"
+          for round in 1 2 3; do
+            for side in $SIDES $(echo $SIDES | awk '{for(i=NF;i>0;i--) printf "%s ",$i}'); do
+              load="$(sysctl -n vm.loadavg)"
+              (cd "$side" && swift test -c release --skip-build -Xswiftc -enable-testing -Xswiftc -DAOM_INTERNAL_PREVIEWS --filter "$FILTER" 2>&1 | grep -E "BENCH|PAGE|error:|Fatal|failed" | sed "s/^/$side $round load=$load /")
+            done
+          done
