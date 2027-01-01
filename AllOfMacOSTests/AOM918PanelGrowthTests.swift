@@ -9,7 +9,11 @@ import XCTest
 /// looked at, as with a mouse attached (macOS's wide scroll bar).
 @MainActor
 final class AOM918PanelGrowthTests: XCTestCase {
-    private final class Model: ObservableObject { @Published var rows = 0 }
+    private final class Model: ObservableObject {
+        @Published var rows = 0
+        /// The coding agents' line, whose list a press opens.
+        var cells: [AOMAgentUsage.Cell] = []
+    }
 
     /// Where a part of the panel stands.
     private struct Mark: NSViewRepresentable {
@@ -29,6 +33,9 @@ final class AOM918PanelGrowthTests: XCTestCase {
                 AOMPanelScroll {
                     VStack(spacing: AOMSpace.x3) {
                         Color.gray.frame(height: 200).background(Mark(name: "tile"))
+                        if !model.cells.isEmpty {
+                            AOMAgentUsageLine(cells: model.cells, open: {}, refresh: {}, resized: resized)
+                        }
                         ForEach(0..<model.rows, id: \.self) { _ in Color.gray.frame(height: 60).transition(.opacity) }
                         Color.gray.frame(height: 40)
                     }
@@ -66,19 +73,19 @@ final class AOM918PanelGrowthTests: XCTestCase {
                     takesRoom: view.hasVerticalScroller && view.scrollerStyle == .legacy && view.contentView.frame.width < view.frame.width - 1)
     }
 
-    /// The steps of half a second after `rows` rows have come.
-    private func grow(to rows: Int, from first: Int = 0) throws -> (steps: [Step], limit: CGFloat) {
+    /// The steps of half a second after `press`.
+    private func grow(cells: [AOMAgentUsage.Cell] = [], after press: (Model) -> Void) throws -> (steps: [Step], limit: CGFloat) {
         NSApplication.shared.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: 40), controller = AOMStatusPanelController.shared
         defer { controller.close(); NSStatusBar.system.removeStatusItem(item) }
         turn(0.3)
         let model = Model()
-        model.rows = first
+        model.cells = cells
         controller.show(Panel(model: model) { controller.contentMayHaveChanged() }, under: try XCTUnwrap(item.button))
         let window = try XCTUnwrap(NSApp.windows.first { $0.title == "AOM Menu Bar Panel" && $0.isVisible })
         turn(AOMStatusPanelController.settleSeconds + 0.4)
         var steps = [try step(window)]
-        AOMStatusPanelController.unfold { model.rows = rows }
+        press(model)
         for _ in 0..<50 {
             turn(0.01)
             steps.append(try step(window))
@@ -89,10 +96,13 @@ final class AOM918PanelGrowthTests: XCTestCase {
         return (steps, controller.heightLimit)
     }
 
-    func testAListUnfoldsWithoutAScrollBarAndInOnePiece() throws {
-        let (steps, _) = try grow(to: 4)
+    private func rows(_ count: Int) -> (Model) -> Void {
+        { model in AOMStatusPanelController.unfold { model.rows = count } }
+    }
+
+    /// In one piece, without a bar, and nothing above the list moves.
+    private func check(_ steps: [Step]) throws {
         let first = try XCTUnwrap(steps.first), last = try XCTUnwrap(steps.last)
-        XCTAssertEqual(last.window, first.window + 4 * (60 + AOMSpace.x3), accuracy: 1, "as high as what is in it")
         for step in steps {
             XCTAssertFalse(step.hasScroller, "no scroll bar at \(step.window) of \(last.window)")
             XCTAssertEqual(step.tile.width, first.tile.width, accuracy: 0.5)
@@ -104,9 +114,33 @@ final class AOM918PanelGrowthTests: XCTestCase {
         XCTAssertTrue(zip(steps, steps.dropFirst()).allSatisfy { $1.window >= $0.window - 0.5 }, "it only grows")
     }
 
+    func testAListUnfoldsWithoutAScrollBarAndInOnePiece() throws {
+        let (steps, _) = try grow(after: rows(4))
+        try check(steps)
+        let first = try XCTUnwrap(steps.first), last = try XCTUnwrap(steps.last)
+        XCTAssertEqual(last.window, first.window + 4 * (60 + AOMSpace.x3), accuracy: 1, "as high as what is in it")
+    }
+
+    /// The real line of agents: its list with one account of each, and with a
+    /// second and a third one added.
+    func testTheAgentsListOpensWithoutAScrollBar() throws {
+        let now = Date(), agents = AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
+        let accounts = [AgentAccount(id: "0000000a", agent: .codex, name: "Codex 1", email: "me@example.com"),
+                        AgentAccount(id: "0000000b", agent: .claude, name: "Research Group for the Long Semester", email: "lab@example.com")]
+        for count in 0...accounts.count {
+            let added = AOMAgentUsage.cells(of: Array(accounts.prefix(count)), [], states: [:], now: now)
+            let (steps, limit) = try grow(cells: agents + added) { _ in AOMAgentUsageList.wish() }
+            let first = try XCTUnwrap(steps.first), last = try XCTUnwrap(steps.last)
+            XCTAssertGreaterThan(last.window, first.window + 60, "the list came, with \(count) added")
+            if last.window < limit - 1 { try check(steps) } else {
+                for step in steps { XCTAssertEqual(step.tile.width, first.tile.width, accuracy: 0.5); XCTAssertFalse(step.takesRoom) }
+            }
+        }
+    }
+
     /// More than the screen has room for scrolls, and keeps its width.
     func testAPageTallerThanTheScreenScrollsAndKeepsItsWidth() throws {
-        let (steps, limit) = try grow(to: 40)
+        let (steps, limit) = try grow(after: rows(40))
         let first = try XCTUnwrap(steps.first), last = try XCTUnwrap(steps.last)
         XCTAssertEqual(last.window, limit, accuracy: 1)
         for step in steps {

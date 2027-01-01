@@ -540,6 +540,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                         AOMMenuBarPanel(model: model, actions: actions, startPage: .tools)
                             .environment(\.aomTilesEditing, true)
                     }
+                    // Each as high as what is in it: a panel takes the height its window has (9.18).
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(AOMSpace.x4))
                     let window = NSWindow(contentViewController: host)
                     window.title = "AOM Menu Bar Panel"

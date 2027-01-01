@@ -116,7 +116,7 @@ struct AOMAgentUsageLine: View {
         // Opened from elsewhere: the tile on Tools.
         .onAppear { if AOMAgentUsageList.takeWish() { isListed = true } }
         .onReceive(NotificationCenter.default.publisher(for: AOMAgentUsageList.wished)) { _ in
-            if AOMAgentUsageList.takeWish() { (isListed, selected) = (true, nil) }
+            if AOMAgentUsageList.takeWish() { AOMStatusPanelController.unfold { (isListed, selected) = (true, nil) } }
         }
         .onChange(of: isListed) { _, _ in
             holdEscape()
