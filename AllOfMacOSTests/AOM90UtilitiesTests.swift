@@ -25,6 +25,8 @@ final class AOM90UtilitiesTests: XCTestCase {
         check("타이머 1시간반", 5_400)
         check("타이머 1시간 30분 빨래", 5_400, "빨래")
         check("10분뒤 타이머", 600)
+        check("10분 뒤 알려줘", 600)
+        check("30분 뒤에 빨래 알려줘", 1_800, "빨래")
         check("timer 10 room 204", 600, "room 204")
     }
 
@@ -38,7 +40,7 @@ final class AOM90UtilitiesTests: XCTestCase {
     }
 
     func testOtherLinesStaySearches() {
-        for text in ["timer", "tea 10", "timer tea", "timer 0", "timer 25h", "timers settings", "", "menubar timer app"] {
+        for text in ["timer", "tea 10", "timer tea", "timer 0", "timer 25h", "timers settings", "", "menubar timer app", "회의 알려줘", "10분 알려줘"] {
             XCTAssertNil(AOMTimerQuery.parse(text), text)
         }
         XCTAssertTrue(AOMTimerQuery.isBare(" Timer "))

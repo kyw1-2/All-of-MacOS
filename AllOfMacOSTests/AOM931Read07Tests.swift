@@ -82,6 +82,25 @@ final class AOM931Read07Tests: XCTestCase {
         for text in ["1박 2일 여행", "3일 동안 운동", "3일차 기록"] { XCTAssertNil(try read(text), text) }
     }
 
+    func testWaitsMonthsAndLengths() throws {
+        try check("30분 뒤 전화", "전화", [11, 26, 10, 30])
+        try check("2시간 반 뒤에 회의", "회의", [11, 26, 12, 30])
+        try check("call mom in 20 minutes", "call mom", [11, 26, 10, 20])
+        try check("다음 달 5일 월세", "월세", [12, 5])
+        try check("다음달 5일 오후 3시 회의", "회의", [12, 5, 15, 0])
+        try check("이번 달 말일 카드값", "카드값", [11, 30])
+        try check("말일까지 신고", "신고", [11, 30])
+        try check("내일 하루 종일 워크숍", "워크숍", [11, 27])
+        try check("종일반 등록 내일", "종일반 등록", [11, 27])
+        for text in ["다음 달 32일 회의", "다음 달 여행 계획", "월말 정산", "말일"] { XCTAssertNil(try read(text), text) }
+        let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 10)))
+        for (text, minutes) in [("내일 3시부터 2시간 회의", 120), ("내일 3시부터 90분간 회의", 90), ("내일 3시 회의 1시간 반 동안", 90)] {
+            let sentence = try XCTUnwrap(QuickEntryParser.parse(text, now: now, calendar: calendar), text)
+            XCTAssertEqual(sentence.title, "회의", text)
+            XCTAssertEqual(sentence.duration, TimeInterval(minutes * 60), text)
+        }
+    }
+
     func testTonight() throws {
         try check("call mom tonight", "call mom", [11, 26, 20, 0])
         try check("dinner tonight 21:30", "dinner", [11, 26, 21, 30])

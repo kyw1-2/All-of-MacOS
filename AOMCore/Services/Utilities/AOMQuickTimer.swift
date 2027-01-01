@@ -66,7 +66,16 @@ public enum AOMTimerQuery {
         (["s", "sec", "secs", "second", "seconds", "초"], 1),
     ]
     /// "10분뒤", "10분짜리": particles that ride on a length.
-    private static let particles = ["짜리", "동안", "뒤", "후", "만"]
+    private static let particles = ["짜리", "동안", "뒤에", "후에", "뒤", "후", "만"]
+    /// "10분 뒤 알려줘" asks for a timer without its name.
+    private static let calls: Set<String> = ["알려줘", "알려줘요", "알림", "깨워줘", "깨워줘요"]
+
+    private static func call(in words: [String]) -> Int? {
+        guard let last = words.last, calls.contains(last), words.contains(where: { word in
+            ["뒤", "후", "뒤에", "후에"].contains { word.hasSuffix($0) }
+        }) else { return nil }
+        return words.count - 1
+    }
 
     /// Only the word itself: show the presets.
     public static func isBare(_ text: String) -> Bool {
@@ -76,7 +85,7 @@ public enum AOMTimerQuery {
     public static func parse(_ text: String) -> Request? {
         var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard (2...14).contains(words.count), text.count <= 120,
-              let trigger = words.firstIndex(where: { triggers.contains($0.lowercased()) }) else { return nil }
+              let trigger = words.firstIndex(where: { triggers.contains($0.lowercased()) }) ?? call(in: words) else { return nil }
         words.remove(at: trigger)
         var seconds = 0.0
         var started = false, running = false
@@ -100,7 +109,7 @@ public enum AOMTimerQuery {
                 continue
             }
             running = false
-            if !(label.isEmpty && fillers.contains(word)) { label.append(words[index]) }
+            if !(label.isEmpty && fillers.contains(word)), !particles.contains(word) { label.append(words[index]) }
             index += 1
         }
         let total = Int(seconds.rounded())
