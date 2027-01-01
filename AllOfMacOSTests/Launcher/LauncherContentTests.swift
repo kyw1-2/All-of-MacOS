@@ -160,6 +160,24 @@ final class AOM72LauncherTests: XCTestCase {
         XCTAssertEqual(PaletteScripts.Outcome(status: 0, output: "a\nb\n\n", timedOut: false, cancelled: false).lastLine, "b")
     }
 
+    func testScriptCacheBoundsPathsAndRechecksEvictedFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let data = Data("synthetic".utf8)
+        let file = folder.appendingPathComponent("first")
+        try data.write(to: file)
+        for i in 0...PaletteScripts.cacheLimit {
+            let alias = folder.appendingPathComponent(String(i))
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: file)
+            XCTAssertEqual(PaletteScripts.cachedFingerprint(alias), PaletteScripts.fingerprint(data))
+        }
+        XCTAssertLessThanOrEqual(PaletteScripts.cachedPathCount, PaletteScripts.cacheLimit)
+        let changed = Data("updated synthetic".utf8)
+        try changed.write(to: file, options: .atomic)
+        XCTAssertEqual(PaletteScripts.cachedFingerprint(folder.appendingPathComponent("0")), PaletteScripts.fingerprint(changed))
+    }
+
     func testScriptScanReadsOnlyTitledScripts() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM72Scripts-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
