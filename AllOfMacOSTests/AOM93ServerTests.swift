@@ -404,6 +404,21 @@ final class AOM93ServerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: taken.path, isDirectory: &isFolder) && isFolder.boolValue)
     }
 
+    @MainActor func testDeleteChecksTheServerAgainAfterConfirmation() async throws {
+        let server = Server(["/note": "old"]), nas = connection("NAS")
+        let model = RemoteFilesModel([nas]) { _ in server }
+        model.open(nas.id)
+        try await wait { !model.items.isEmpty }
+        let pinned = try XCTUnwrap(model.pin(model.items[0]))
+        await server.put("/note", "new", Date(timeIntervalSince1970: 1_700_000_001))
+        XCTAssertTrue(model.delete(pinned))
+        let job = try XCTUnwrap(model.tasks.last)
+        try await wait { job.state.isEnded }
+        XCTAssertEqual(job.state.end?.kind, .failed)
+        let remaining = await server.texts
+        XCTAssertEqual(remaining, ["/note": "new"])
+    }
+
     @MainActor func testADeletionIsATaskOfThePlaceItWasAskedFor() async throws {
         let server = Server(["/Photos/1.jpg": "1", "/Photos/2.jpg": "2", "/a.txt": "a"]), nas = connection("NAS")
         let model = RemoteFilesModel([nas]) { _ in server }
