@@ -26,6 +26,7 @@
 - **Files**: a copy from Finder that was canceled or replaced no longer moves files later.
 - **Time**: a day that cannot be read is kept, and new time is saved beside it.
 - **Drawing gestures**: a certainty under 70% counts now; the lower half of the slider changed nothing. Record and Test are one choice, and a test says how close the drawing was.
+- **Lists and choices** in Folder Rules, storage, Free Up Space, servers, Homebrew, archives, comparing and the charge limit are kept once macOS is done drawing them. macOS logged that as undefined behavior each time.
 - **Backups** keep the keyboard's double-press time, the hours for free times, smart guides and Today's hidden previews too.
 - **Gestures**: TipTap and press-drag have one range on both of their pages, and Force Click's pressure ends at 1.00, where readings do.
 - **Launcher sums** read Korean numbers and units ("3만 5천 + 2만", "3만원의 10%", "10인치") and questions about them ("10킬로를 파운드로", "30평은 몇 제곱미터", "화씨 100도", "시속 100킬로"). Long answers have commas to look at; Copy still gives plain digits.

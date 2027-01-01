@@ -39,7 +39,7 @@ final class AOM916ListUpdateTests: XCTestCase {
     private func warnings(since: Date) throws -> Int {
         let store = try OSLogStore(scope: .currentProcessIdentifier)
         return try store.getEntries(at: store.position(date: since), matching: NSPredicate(format: "subsystem == 'com.apple.runtime-issues'"))
-            .filter { $0.composedMessage.contains("Publishing changes from within view updates") }.count
+            .filter { $0.date >= since && $0.composedMessage.contains("Publishing changes from within view updates") }.count
     }
 
     private func segments(in view: NSView?) -> NSSegmentedControl? {

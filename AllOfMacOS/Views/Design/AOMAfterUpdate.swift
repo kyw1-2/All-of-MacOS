@@ -17,7 +17,7 @@ extension Binding {
     }
 
     /// The same for a choice that does more than being kept.
-    @MainActor init(get: @escaping () -> Value, after set: @escaping (Value) -> Void) {
-        self.init(get: get, set: { new in DispatchQueue.main.async { set(new) } })
+    @MainActor init(get: @escaping @MainActor () -> Value, after set: @escaping @MainActor (Value) -> Void) {
+        self.init(get: { get() }, set: { new in DispatchQueue.main.async { set(new) } })
     }
 }
