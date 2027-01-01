@@ -37,6 +37,26 @@ final class AOM7401Tests: XCTestCase {
 
     // MARK: Time Tracking — pruning
 
+    func testPruningCannotDeleteFoldersOrFollowALinkedTimeDirectory() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let folder = root.appendingPathComponent("records")
+        let directory = folder.appendingPathComponent("2026-01-01.json")
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let link = root.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: link, withDestinationURL: folder)
+        let other = folder.appendingPathComponent("2026-01-02.json.notes.json")
+        let child = directory.appendingPathComponent("keep")
+        let old = folder.appendingPathComponent("2026-01-03.json")
+        for file in [child, other, old] { try Data([1]).write(to: file) }
+        TimeTracker.prune(link, before: "2026-06-01")
+        XCTAssertTrue(fm.fileExists(atPath: old.path))
+        TimeTracker.prune(folder, before: "2026-06-01")
+        XCTAssertFalse(fm.fileExists(atPath: old.path))
+        for file in [child, other] { XCTAssertEqual(try Data(contentsOf: file), Data([1])) }
+    }
+
     func testPruningRemovesOnlyOldDays() throws {
         let fm = FileManager.default
         let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
