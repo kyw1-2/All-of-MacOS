@@ -242,6 +242,22 @@ final class CapturePartialIndexTests: XCTestCase {
         }
     }
 
+    func testClosingAnOverlayAfterHistoryRemovalCannotRestoreIt() throws {
+        try withFixture { f in
+            let id = UUID()
+            try f.seed([id])
+            try f.png.write(to: f.image(id))
+            let history = CaptureHistory(directory: f.folder)
+            let open = try XCTUnwrap(history.entries.first)
+            let detached = CaptureHistoryEntry(image: open.image, kind: .area, capturedAt: Date(), windowTitle: nil,
+                                               fileURL: nil, pointSize: open.pointSize, scale: 1)
+            XCTAssertTrue(CaptureCoordinator.canRestore(open))
+            history.removeFromHistory([id])
+            XCTAssertFalse(CaptureCoordinator.canRestore(open))
+            XCTAssertTrue(CaptureCoordinator.canRestore(detached))
+        }
+    }
+
     func testCommittedClearWaitsForTheLastPreview() throws {
         try withFixture { f in
             let id = UUID()
