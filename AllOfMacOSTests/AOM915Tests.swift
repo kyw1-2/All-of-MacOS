@@ -277,4 +277,16 @@ final class OtherLayoutSearchTests: XCTestCase {
             XCTAssertEqual(ClipboardSearchQuery.date(from: korean), ClipboardSearchQuery.date(from: english), korean)
         }
     }
+
+    /// 9.16: the event log, by a gesture's Korean words.
+    func testTheEventLogIsFilteredInKorean() {
+        let now = Date()
+        let events = ["3 Finger Swipe Up", "Button 4"].map { GestureEvent(gesture: $0, timestamp: now.addingTimeInterval(-60), fired: true) }
+        func found(_ query: String) -> [String] {
+            AOMActivityLog.events(events, now: now, within: nil, bucketStart: nil, hourly: true, runsOnly: false, query: query).map(\.gesture)
+        }
+        XCTAssertEqual(found("세 손가락 위"), ["3 Finger Swipe Up"])
+        XCTAssertEqual(found("button"), ["Button 4"])
+        XCTAssertEqual(found("").count, 2)
+    }
 }

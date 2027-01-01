@@ -1230,6 +1230,8 @@ enum AOMActivityLog {
                                       query: String = "", collect: (Int) -> T) -> [T] {
         let earliest = interval.map { now.addingTimeInterval(-$0) }
         let bin = bucketStart.flatMap { calendar.dateInterval(of: unit, for: $0) }
+        // 9.16: a gesture by its words, in Korean too ("세 손가락 위").
+        let gestures = query.isEmpty ? [] : Set(TrackpadGesture.found(query).map(\.rawValue))
         var result: [T] = []
         for i in events.indices.reversed() {
             let event = events[i]
@@ -1237,7 +1239,7 @@ enum AOMActivityLog {
             guard event.timestamp <= now else { continue }
             if runsOnly && !event.fired { continue }
             if let bin, !(bin.start..<bin.end).contains(event.timestamp) { continue }
-            if !query.isEmpty, !event.gesture.localizedStandardContains(query),
+            if !query.isEmpty, !gestures.contains(event.gesture), !event.gesture.localizedStandardContains(query),
                !(event.fired && event.triggerName?.localizedStandardContains(query) == true) { continue }
             result.append(collect(i))
             if result.count == limit { break }
