@@ -68,7 +68,7 @@ final class AOM94PanelTilesTests: XCTestCase {
     func testATileSaysWhyItCantBeUsed() {
         let off = AOMAgentLimitsTileHost.state([], isOn: false)
         XCTAssertEqual(off.word, "Off")
-        XCTAssertEqual(off.subtitle, "Turn on in Settings")
+        XCTAssertEqual(off.subtitle, "Press to turn on")
         XCTAssertTrue(off.needsStep)
         let tile = AOMTileState(title: "App Audio", subtitle: "Needs macOS 14.2", symbol: "waveform", isOn: false, isEnabled: false,
                                 reason: "macOS 14.2", run: {})

@@ -43,6 +43,8 @@ struct AOMPanelPagesView: View {
         .padding(AOMSpace.x3)
         .frame(width: AOMSize.menuPanelWidth, alignment: .topLeading)
         .onChange(of: page) { _, _ in DispatchQueue.main.async { actions.resized() } }
+        // The tile of the agents' limits opens their list, which is on Now.
+        .onReceive(NotificationCenter.default.publisher(for: AOMAgentUsageList.wished)) { _ in page = .now }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("menu.page", ["page": page.rawValue])
 #endif

@@ -35,16 +35,28 @@ public struct AgentLimit: Codable, Equatable, Sendable, Identifiable {
     /// The models it is for, where an agent counts them apart: "Gemini",
     /// "Claude and GPT".
     public var group: String?
+    /// 9.16: of which added account; nil is the one its command is signed in to
+    /// on this Mac, as it always was.
+    public var account: String?
+    /// "Codex 2", "Codex · Work".
+    public var accountTitle: String?
 
     public init(agent: CodingAgent, minutes: Int, used: Double, resets: Date?, seen: Date, group: String? = nil) {
         (self.agent, self.minutes, self.used, self.resets, self.seen, self.group) = (agent, minutes, used, resets, seen, group)
     }
 
-    public var id: String { [agent.rawValue, group, String(minutes)].compactMap { $0 }.joined(separator: ".") }
+    /// The same limit as one of an added account's.
+    public func of(_ account: AgentAccount) -> AgentLimit {
+        var limit = self
+        (limit.account, limit.accountTitle) = (account.id, account.title)
+        return limit
+    }
+
+    public var id: String { [agent.rawValue, account.map { "#" + $0 }, group, String(minutes)].compactMap { $0 }.joined(separator: ".") }
     /// Where there is little room: "Gemini", "Codex".
-    public var brief: String { group ?? agent.name }
+    public var brief: String { group ?? accountTitle ?? agent.name }
     /// "Antigravity Gemini", or the agent's name alone.
-    public var owner: String { [agent.name, group].compactMap { $0 }.joined(separator: " ") }
+    public var owner: String { [accountTitle ?? agent.name, group].compactMap { $0 }.joined(separator: " ") }
 
     /// "5h", "7d".
     public var short: String { minutes % 1440 == 0 ? "\(minutes / 1440)d" : minutes % 60 == 0 ? "\(minutes / 60)h" : "\(minutes)m" }
@@ -102,20 +114,20 @@ public enum AgentLimits {
 
     /// The agents in the order they are shown, and of each the shorter limit first.
     private static func inOrder(_ one: AgentLimit, _ other: AgentLimit) -> Bool {
-        func place(_ limit: AgentLimit) -> (Int, Int, String) {
+        func place(_ limit: AgentLimit) -> (Int, String, Int, Int, String) {
             let agent = CodingAgent.allCases.firstIndex(of: limit.agent) ?? 0
             // Antigravity's own models before the others it offers.
             let group = limit.group == nil ? 0 : limit.group == "Gemini" ? 1 : 2
-            return (agent * 10 + group, limit.minutes, limit.group ?? "")
+            return (agent, limit.account ?? "", group, limit.minutes, limit.group ?? "")
         }
         return place(one) < place(other)
     }
 
     /// An agent that was asked named all its limits. One it didn't name is
     /// gone: a plan that ended, whose five hours stood there as begun anew.
-    public static func answered(_ known: [AgentLimit], by agent: CodingAgent, _ new: [AgentLimit]) -> [AgentLimit] {
+    public static func answered(_ known: [AgentLimit], by agent: CodingAgent, account: String? = nil, _ new: [AgentLimit]) -> [AgentLimit] {
         let named = Set(new.map(\.id))
-        return merged(known.filter { $0.agent != agent || named.contains($0.id) }, new)
+        return merged(known.filter { $0.agent != agent || $0.account != account || named.contains($0.id) }, new)
     }
 
     /// The one that ends first: of those that run, the most used.

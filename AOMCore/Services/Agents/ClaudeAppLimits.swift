@@ -118,7 +118,8 @@ public extension AgentLimits {
     /// The agents that told something, and those `waiting` to, in their order.
     static func rings(_ all: [AgentLimit], at now: Date, waiting: Set<CodingAgent> = []) -> [AgentRing] {
         CodingAgent.allCases.compactMap { agent in
-            let own = all.filter { $0.agent == agent }
+            // 9.16: the one the agent works with. The added accounts are in the list.
+            let own = all.filter { $0.agent == agent && $0.account == nil }
             guard !own.isEmpty || waiting.contains(agent) else { return nil }
             return AgentRing(agent: agent, percent: tightest(own.filter { !$0.isStale(at: now) }, at: now)?.percent)
         }

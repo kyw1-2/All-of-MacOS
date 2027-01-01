@@ -20,11 +20,13 @@ enum AOMSettingsLink {
     static let captureShortcuts = "shortcuts#shortcutRecorder"
     static let inputSourceRules = "input#inputSourcesRules"
     static let agentLimits = "ai#agentLimits"
+    /// 9.16: the accounts themselves, past the switch.
+    static let agentAccounts = "ai#agentLimitsNow"
     static let commandKeys = "shortcuts#launcherHotkeys"
     static let captureFormat = "capture#captureFormat"
     static let recordingFormat = "capture#recordingFormat"
     static var rows: [String] {
-        [modules, aiProviders, launcherShortcut, captureShortcuts, inputSourceRules, agentLimits, commandKeys, captureFormat, recordingFormat]
+        [modules, aiProviders, launcherShortcut, captureShortcuts, inputSourceRules, agentLimits, agentAccounts, commandKeys, captureFormat, recordingFormat]
     }
 
     /// `place`: a section, one of its rows ("capture#captureFormat", 9.4), or

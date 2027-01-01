@@ -6,6 +6,7 @@ import SwiftUI
 struct AgentLimitsRows: View {
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     @ObservedObject private var setUp = AgentSetUp.shared
+    @ObservedObject private var accounts = AgentAccounts.shared
     @AppStorage private var isOn: Bool
 
     init() { _isOn = AppStorage(wrappedValue: false, AOMExtra.agentLimits.key) }
@@ -14,26 +15,38 @@ struct AgentLimitsRows: View {
         TimelineView(.everyMinute) { time in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(agents, id: \.self) { agent in
-                    let limits = monitor.limits.filter { $0.agent == agent }
+                    let limits = monitor.limits.filter { $0.agent == agent && $0.account == nil }
                     AOMSettingRow(agent.name, detail: detail(agent, limits, now: time.date), indent: true) {
                         VStack(alignment: .trailing, spacing: AOMSpace.x2) {
                             ForEach(limits) { bar($0, now: time.date) }
                             if isOn { AgentSetUpButtons(agent: agent, trouble: hasReading(limits, now: time.date) ? nil : monitor.troubles[agent], step: setUp.steps[agent]) }
                         }
                     }
+                    ForEach(accounts.accounts(of: agent)) { account in
+                        let own = monitor.limits.filter { $0.account == account.id }
+                        AgentAccountRow(account: account, detail: detail(account, own, now: time.date)) { ForEach(own) { bar($0, now: time.date) } }
+                    }
                 }
                 if isOn {
-                    HStack {
-                        Spacer()
-                        Button(monitor.asking.isEmpty ? "Refresh" : "Asking…") { monitor.ask(ifOlderThan: 0) }
-                            .disabled(!monitor.asking.isEmpty)
-                            .controlSize(.small)
+                    AOMAddAccountLine {
+                        Button(monitor.isAsking ? "Asking…" : "Refresh") { monitor.askAll(ifOlderThan: 0) }.disabled(monitor.isAsking)
                     }
+                    .controlSize(.small)
+                    .padding(.leading, AOMSpace.x4)
                     .padding(.vertical, AOMSpace.x1)
                 }
             }
         }
-        .onAppear { monitor.ask() }
+        .onAppear { monitor.askAll() }
+    }
+
+    private func detail(_ account: AgentAccount, _ limits: [AgentLimit], now: Date) -> String? {
+        let state = accounts.state(of: account.id)
+        guard isOn else { return "Off" }
+        if let step = state.step { return AgentSetUp.words(step) }
+        if let problem = state.problem { return problem }
+        if hasReading(limits, now: now) { return [account.email, pace(limits, now: now)].compactMap { $0 }.joined(separator: " · ") }
+        return state.isAsking ? "Asking…" : state.trouble.map { AgentLimitsMonitor.words($0, of: account.agent) } ?? AOMAgentUsage.reason(limits, now: now)
     }
 
     /// DeepSeek Harness only once its add-on told something: there is nothing to set up.
@@ -83,6 +96,38 @@ struct AgentLimitsRows: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(limit.owner), \(limit.name)")
         .accessibilityValue([words, AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// An added account: its name is a person's to give, and it goes from here.
+private struct AgentAccountRow<Bars: View>: View {
+    let account: AgentAccount
+    let detail: String?
+    @ViewBuilder let bars: () -> Bars
+    @State private var name = ""
+    @FocusState private var isNaming: Bool
+
+    var body: some View {
+        AOMSettingRow(account.title, detail: detail, indent: true) {
+            VStack(alignment: .trailing, spacing: AOMSpace.x2) {
+                TextField("Name", text: $name, prompt: Text(account.name))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: AOMSize.agentLimitBar)
+                    .focused($isNaming)
+                    .onSubmit(keep)
+                    .accessibilityLabel("Name of \(account.title)")
+                bars()
+                AgentAccountButtons(account: account)
+            }
+        }
+        .onAppear { name = account.name }
+        .onChange(of: account.name) { _, new in if !isNaming { name = new } }
+        .onChange(of: isNaming) { _, naming in if !naming { keep() } }
+    }
+
+    private func keep() {
+        AgentAccounts.shared.rename(account.id, name)
+        name = AgentAccounts.shared.all.first { $0.id == account.id }?.name ?? account.name
     }
 }
 

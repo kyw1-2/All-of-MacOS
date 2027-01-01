@@ -22,7 +22,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     private var asked: [CodingAgent: Date] = [:]
     @Published private(set) var asking: Set<CodingAgent> = []
     /// One after the other: an agent takes some hundred megabytes while it answers.
-    private let askQueue = DispatchQueue(label: "com.kyw.allofmacos.agent-ask", qos: .utility)
+    nonisolated static let askQueue = DispatchQueue(label: "com.kyw.allofmacos.agent-ask", qos: .utility)
     /// Reached limits whose line on the island was put away, until they begin anew.
     private var dismissed: [String: Date] = [:]
     private var watcher: RepositoryWatcher?
@@ -166,6 +166,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         self.reader = reader
         let session = generation
         present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
+        AgentAccounts.shared.start()
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
         claudeInstalled = ClaudeAppLink.isConnected()
@@ -200,6 +201,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                             guard let self, self.generation == session else { return }
                             self.wakeRefresh = nil
                             self.ask(ifOlderThan: 600)
+                            AgentAccounts.shared.ask(ifOlderThan: 600)
                         }
                     }
                     self.wakeRefresh = work
@@ -233,6 +235,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 monitor.accept(found)
                 // Harness has no command. Its report was just read above.
                 monitor.ask(ifOlderThan: 120, CodingAgent.allCases.filter { $0 != .harness })
+                AgentAccounts.shared.ask()
             }
         }
     }
@@ -242,6 +245,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         guard isOn else { return }
         reader?.queue.stop()
         reader = nil
+        AgentAccounts.shared.stop()
         wakeRefresh?.cancel()
         wakeRefresh = nil
         generation = UUID()
@@ -319,6 +323,42 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         historyWatcher?.start()
     }
 
+    // MARK: Before the switch was ever touched
+
+    /// 9.16: an agent that is on this Mac shows its usage by itself, with
+    /// nothing to find and switch on first. Once somebody touched the switch,
+    /// it stays as they left it.
+    static func showByItself(in defaults: UserDefaults, isHere: (CodingAgent) -> Bool = AgentLimitsMonitor.isHere) {
+        guard defaults.object(forKey: AOMExtra.agentLimits.key) == nil, CodingAgent.allCases.contains(where: isHere) else { return }
+        defaults.set(true, forKey: AOMExtra.agentLimits.key)
+    }
+
+    // MARK: The added accounts
+
+    /// What an added account's command answered.
+    func heard(_ new: [AgentLimit], of account: AgentAccount) {
+        let own = new.map { $0.of(account) }
+        found(own, next: AgentLimits.answered(limits, by: account.agent, account: account.id, own))
+    }
+
+    func forget(account id: String) {
+        for limit in limits where limit.account == id { (paces[limit.id], dismissed[limit.id]) = (nil, nil) }
+        limits.removeAll { $0.account == id }
+        waitForRenewal()
+        changed()
+    }
+
+    func retitle(_ account: AgentAccount) {
+        limits = limits.map { $0.account == account.id ? $0.of(account) : $0 }
+        changed()
+    }
+
+    /// Everything that is shown in the list: the agents and the added accounts.
+    func askAll(ifOlderThan age: TimeInterval = 120) {
+        ask(ifOlderThan: age)
+        AgentAccounts.shared.ask(ifOlderThan: age)
+    }
+
     // MARK: Asking
 
     nonisolated static func retryDelay(age: TimeInterval, trouble: AgentTrouble?) -> TimeInterval {
@@ -372,20 +412,20 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 }
             }
             queued[agent] = work
-            askQueue.async(execute: work)
+            Self.askQueue.async(execute: work)
         }
     }
 
     /// An agent that writes no figures down was at work. Where Claude Code
     /// itself tells AOM, the last word is young and it isn't asked.
     private func worked(_ agent: CodingAgent) {
-        let last = limits.filter { $0.agent == agent }.map(\.seen).max() ?? .distantPast
+        let last = limits.filter { $0.agent == agent && $0.account == nil }.map(\.seen).max() ?? .distantPast
         if troubles[agent] == nil, Date().timeIntervalSince(last) > 600 { ask(ifOlderThan: 600, [agent]) }
     }
 
     nonisolated static func newerReadings(_ limits: [AgentLimit], for agent: CodingAgent,
                                          since start: Date, now: Date) -> [AgentLimit] {
-        limits.filter { $0.agent == agent && $0.seen > start && !$0.isOver(at: now) && !$0.isStale(at: now) }
+        limits.filter { $0.agent == agent && $0.account == nil && $0.seen > start && !$0.isOver(at: now) && !$0.isStale(at: now) }
     }
 
     private func heard(_ answer: AgentAnswer, from agent: CodingAgent, started: Date) {
@@ -425,7 +465,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     /// Without its command an agent may still be here, as an app.
-    private static func isHere(_ agent: CodingAgent) -> Bool {
+    static func isHere(_ agent: CodingAgent) -> Bool {
         guard agent != .harness else { return false }
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil { return true }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -485,7 +525,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         for limit in new.sorted(by: { $0.seen < $1.seen }) { sample(limit, now: now) }
         guard next != limits else { return }
         limits = next
-        for limit in new where !limit.isStale(at: now) && !limit.isOver(at: now) {
+        for limit in new where limit.account == nil && !limit.isStale(at: now) && !limit.isOver(at: now) {
             troubles[limit.agent] = nil
         }
         var told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) ?? [:]
@@ -544,7 +584,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         for limit in limits where limit.isOver(at: now) { told[limit.id] = nil; paces[limit.id] = nil; dismissed[limit.id] = nil }
         UserDefaults.standard.setEncoded(told, forKey: Self.toldKey)
         // The weekly limit may be the one that holds it back.
-        if alerts, let limit = ready.first(where: { ready in !limits.contains { $0.agent == ready.agent && $0.group == ready.group && $0.isReached && !$0.isOver(at: now) } }) {
+        if alerts, let limit = ready.first(where: { ready in !limits.contains { $0.agent == ready.agent && $0.account == ready.account && $0.group == ready.group && $0.isReached && !$0.isOver(at: now) } }) {
             AOMExtraNotice.say("\(limit.owner) is ready again", "A new \(limit.name) began", symbol: AOMExtra.agentLimits.symbol, key: "agentLimit", for: 5)
         }
         waitForRenewal()
@@ -553,8 +593,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         // used now where the last word is a round old. One that can't tell isn't
         // asked for that.
         let due = limits.filter { limit in [limit.validUntil, limit.staleAt].contains { $0 > scheduled && $0 <= now } }
-        let agents = Set(due.map(\.agent)).filter { troubles[$0] == nil }
+        let agents = Set(due.filter { $0.account == nil }.map(\.agent)).filter { troubles[$0] == nil }
         if !agents.isEmpty { ask(ifOlderThan: 0, Array(agents)) }
+        let accounts = Set(due.compactMap(\.account)).filter { AgentAccounts.shared.state(of: $0).trouble == nil }
+        if !accounts.isEmpty { AgentAccounts.shared.ask(ifOlderThan: 0, accounts) }
     }
 
     private func changed() {
@@ -571,8 +613,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     }
 
     func cells(now: Date) -> [AOMAgentUsage.Cell] {
-        AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, now: now)
+        let accounts = AgentAccounts.shared
+        return AOMAgentUsage.cells(limits, troubles: troubles, present: present, steps: AgentSetUp.shared.steps, asking: asking, now: now)
+            + (isOn ? AOMAgentUsage.cells(of: accounts.all, limits, states: accounts.states, now: now) : [])
     }
+
+    /// Something is being read now.
+    var isAsking: Bool { !asking.isEmpty || AgentAccounts.shared.isAsking }
 
     private var localeObserver: NSObjectProtocol?
     private var statusText = StatusText()
@@ -619,9 +666,10 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
     }
 
-    /// The agents that stand still, for the island.
+    /// The agents that stand still, for the island: an added account holds
+    /// nobody up on this Mac.
     func stopped(now: Date) -> [AgentLimit] {
-        limits.filter { $0.isReached && !$0.isOver(at: now) && dismissed[$0.id] == nil }
+        limits.filter { $0.account == nil && $0.isReached && !$0.isOver(at: now) && dismissed[$0.id] == nil }
     }
 
     func dismiss(_ id: String) {
@@ -658,10 +706,11 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let item = NSMenuItem(title: "Agent Limits", action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: AOMExtra.agentLimits.symbol, accessibilityDescription: nil)
         let menu = NSMenu(title: "Agent Limits")
-        for agent in CodingAgent.allCases {
-            let own = limits.filter { $0.agent == agent }
+        let owners = CodingAgent.allCases.map { (agent: $0, account: nil as AgentAccount?) } + AgentAccounts.shared.all.map { ($0.agent, $0) }
+        for (agent, account) in owners {
+            let own = limits.filter { $0.agent == agent && $0.account == account?.id }
             guard !own.isEmpty else { continue }
-            menu.addItem(.sectionHeader(title: agent.name))
+            menu.addItem(.sectionHeader(title: account?.title ?? agent.name))
             for limit in own {
                 let title = [limit.group, limit.name].compactMap { $0 }.joined(separator: " ").capitalizedFirst, words = Self.words(limit, now: now) + (Self.age(limit, now: now).map { ", " + $0 } ?? "")
                 let row = NSMenuItem(title: title, action: nil, keyEquivalent: "")

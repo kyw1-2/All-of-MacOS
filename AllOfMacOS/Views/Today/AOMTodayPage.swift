@@ -329,6 +329,7 @@ private struct AOMTodayAgentLine: View {
     var standsAlone = true
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     @ObservedObject private var setUp = AgentSetUp.shared
+    @ObservedObject private var accounts = AgentAccounts.shared
 
     @MainActor static func isShown(at now: Date) -> Bool {
         PresetManager.isUIPreview || !AgentLimitsMonitor.shared.cells(now: now).isEmpty
@@ -339,7 +340,7 @@ private struct AOMTodayAgentLine: View {
         let cells = PresetManager.isUIPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : monitor.cells(now: now)
         if !cells.isEmpty {
             AOMAgentTable(cells: cells, note: AOMAgentUsage.note(limits, now: now)) {
-                AOMSettingsLink.open(AOMSettingsLink.agentLimits)
+                AOMSettingsLink.open(AOMSettingsLink.agentAccounts)
             }
             // Its rows' own inset: the words start where the card's do.
             .padding(.horizontal, standsAlone ? AOMSpace.x3 : -AOMSpace.x1)

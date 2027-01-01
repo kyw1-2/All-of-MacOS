@@ -21,16 +21,18 @@ struct AOMAgentLimitsTileHost: View {
     var body: some View {
         AOMTileView(spec: spec, state: PresetManager.isUIPreview ? Self.state(Self.sample, isOn: true) : Self.state(monitor.limits, isOn: isOn),
                     editing: editing, resize: resize, remove: remove, actions: actions)
-            .onAppear { if !PresetManager.isUIPreview { monitor.ask() } }
+            .onAppear { if !PresetManager.isUIPreview { monitor.askAll() } }
     }
 
     static func state(_ limits: [AgentLimit], isOn: Bool, now: Date = Date()) -> AOMTileState {
         // 9.6.2: as in the panel's line: an old figure isn't the one of now.
         let fresh = limits.filter { !$0.isStale(at: now) }, tight = AgentLimits.tightest(fresh, at: now)
-        let run: @MainActor () -> Void = { AOMSettingsLink.open(AOMSettingsLink.agentLimits) }
+        // 9.16: both presses went to Settings. Off, it is switched on here; on,
+        // the list of the accounts opens on the page beside this one.
+        let run: @MainActor () -> Void = { AOMAgentUsageList.wish() }
         guard isOn else {
-            return AOMTileState(title: "Agent Limits", subtitle: "Turn on in Settings", symbol: AOMExtra.agentLimits.symbol,
-                                needsStep: true, reason: "Off", run: run)
+            return AOMTileState(title: "Agent Limits", subtitle: "Press to turn on", symbol: AOMExtra.agentLimits.symbol,
+                                needsStep: true, reason: "Off", run: { AOMExtras.shared.set(.agentLimits, on: true) })
         }
         return AOMTileState(title: "Agent Limits",
                             subtitle: tight.map { "\($0.brief) \($0.short)" + ($0.resets.map { ", resets \(AgentLimitsMonitor.clock($0, now: now))" } ?? "") }

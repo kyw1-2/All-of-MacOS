@@ -182,6 +182,13 @@ public enum AgentAsk {
     /// Holds one conversation and ends the agent. Blocking: off the main thread.
     public static func hold<Talk: AgentTalk>(_ talk: Talk, with executable: String, _ arguments: [String], environment: [String: String],
                                              folder: URL, timeout: TimeInterval = 30) -> AgentAnswer {
+        guard let end = converse(talk, with: executable, arguments, environment: environment, folder: folder, timeout: timeout) else { return .trouble(.missing) }
+        return end.answer ?? .trouble(.silent)
+    }
+
+    /// The same, for what else was said in it. nil: the command didn't start.
+    public static func converse<Talk: AgentTalk>(_ talk: Talk, with executable: String, _ arguments: [String], environment: [String: String],
+                                                 folder: URL, timeout: TimeInterval = 30) -> Talk? {
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -204,7 +211,7 @@ public enum AgentAsk {
         }
         do { try process.run() } catch {
             output.fileHandleForReading.readabilityHandler = nil
-            return .trouble(.missing)
+            return nil
         }
         say(talk.opening)
         _ = done.wait(timeout: .now() + timeout)
@@ -214,6 +221,6 @@ public enum AgentAsk {
         let end = Date().addingTimeInterval(3)
         while process.isRunning, Date() < end { usleep(50_000) }
         AOMProcessRunner.stop(process)
-        return state.value.answer ?? .trouble(.silent)
+        return state.value
     }
 }

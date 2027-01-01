@@ -213,6 +213,7 @@ final class AOMExtras {
         if Self.isOn(.lidAwake, in: defaults) { defaults.set(false, forKey: AOMExtra.lidAwake.key) }
         BuiltInDisplayOff.settleWhatIsOwed()
         DuckMusic.settleWhatIsOwed()
+        if !PresetManager.isRunningTests, !PresetManager.isUIPreview { AgentLimitsMonitor.showByItself(in: defaults) }
         refresh()
     }
 

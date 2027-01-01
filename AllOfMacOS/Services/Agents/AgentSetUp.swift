@@ -20,6 +20,7 @@ final class AgentSetUp: ObservableObject {
     @Published private(set) var problems: [CodingAgent: String] = [:]
     private var runs: [CodingAgent: AgentSignInRun] = [:]
     private var job: AOMJob?
+    private var calledOff: Set<CodingAgent> = []
     /// Just set up: its next answer is news, or leads on to the sign-in.
     private var isNew: Set<CodingAgent> = []
 
@@ -101,7 +102,7 @@ final class AgentSetUp: ObservableObject {
     }
 
     func cancel(_ agent: CodingAgent) {
-        runs[agent]?.stop()
+        if let run = runs[agent] { calledOff.insert(agent); run.stop() }
         if agent == .antigravity { job?.stop() }
     }
 
@@ -127,13 +128,20 @@ final class AgentSetUp: ObservableObject {
 
     private func ended(_ end: AgentSignInRun.End, _ agent: CodingAgent) {
         (runs[agent], steps[agent]) = (nil, nil)
+        problems[agent] = Self.words(end, calledOff: calledOff.remove(agent) != nil)
+        guard end == .signedIn else { return }
+        if agent == .claude { try? Data().write(to: ClaudeAppLink.signInMark) }
+        isNew.insert(agent)
+        AgentLimitsMonitor.shared.sourceChanged(agent)
+    }
+
+    /// 9.16: a sign-in that came to nothing says what to do next. Until then
+    /// one nobody finished in time only went away.
+    nonisolated static func words(_ end: AgentSignInRun.End, calledOff: Bool) -> String? {
         switch end {
-        case .signedIn:
-            if agent == .claude { try? Data().write(to: ClaudeAppLink.signInMark) }
-            isNew.insert(agent)
-            AgentLimitsMonitor.shared.sourceChanged(agent)
-        case .failed: problems[agent] = "The sign-in didn’t finish. Try again"
-        case .stopped: break
+        case .signedIn: nil
+        case .failed: "The sign-in didn’t finish. Press Sign In to open the page again."
+        case .stopped: calledOff ? "Sign-in cancelled. Press Sign In to start again." : "Nobody signed in within 15 minutes. Press Sign In to open the page again."
         }
     }
 
