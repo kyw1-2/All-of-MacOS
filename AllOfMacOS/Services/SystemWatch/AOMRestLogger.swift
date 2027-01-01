@@ -9,9 +9,12 @@ final class AOMRestLogger {
     static let shared = AOMRestLogger(url: AOMSupportDirectory.file("Insights/rest.json"))
 
     private let url: URL
-    private(set) var log = AOMRestLog()
+    private var startedAt: Date?
+    private var history = AOMRestLog()
+    var log: AOMRestLog { finishStart(); return history }
     /// Told apart by Recap, which draws the week again when it changes.
-    private(set) var revision = 0
+    private var changes = 0
+    var revision: Int { finishStart(); return changes }
     private var observers: [NSObjectProtocol] = []
     private var savesBlocked = false
 
@@ -21,11 +24,7 @@ final class AOMRestLogger {
 
     func start(now: Date = Date()) {
         guard observers.isEmpty, !PresetManager.isUIPreview else { return }
-        let restored = AOMCheckedFile.load(url, owner: "Recap") { try JSONDecoder().decode(AOMRestLog.self, from: $0) }
-        savesBlocked = restored.problem("Rest history")?.blocksSaving == true
-        if savesBlocked { AOMApp.log("recap").error("Rest history is unreadable; leaving it untouched") }
-        if let kept = restored.value { log = kept }
-        change { $0.end(now) }
+        startedAt = now
         let center = NSWorkspace.shared.notificationCenter
         observers = [
             center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -37,6 +36,18 @@ final class AOMRestLogger {
         ]
     }
 
+    /// Listen immediately, but read after window registration unless Recap,
+    /// sleep or quit needs the history first. Close the rest at launch time.
+    func finishStart() {
+        guard let startedAt else { return }
+        self.startedAt = nil
+        let restored = AOMCheckedFile.load(url, owner: "Recap") { try JSONDecoder().decode(AOMRestLog.self, from: $0) }
+        savesBlocked = restored.problem("Rest history")?.blocksSaving == true
+        if savesBlocked { AOMApp.log("recap").error("Rest history is unreadable; leaving it untouched") }
+        if let kept = restored.value { history = kept }
+        record { $0.end(startedAt) }
+    }
+
     /// AOM quits: from here on nothing runs.
     func stop(now: Date = Date()) {
         guard !observers.isEmpty else { return }
@@ -46,14 +57,19 @@ final class AOMRestLogger {
     }
 
     private func change(_ work: (inout AOMRestLog) -> Void) {
-        let before = log
-        work(&log)
-        guard log != before else { return }
-        revision += 1
+        finishStart()
+        record(work)
+    }
+
+    private func record(_ work: (inout AOMRestLog) -> Void) {
+        let before = history
+        work(&history)
+        guard history != before else { return }
+        changes += 1
         guard !savesBlocked else { return }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(log).write(to: url, options: .atomic)
+            try JSONEncoder().encode(history).write(to: url, options: .atomic)
         } catch { AOMApp.log("recap").error("Couldn't save rest history: \(error.localizedDescription)") }
     }
 }

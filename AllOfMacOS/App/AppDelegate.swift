@@ -262,10 +262,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 DictationController.shared.refreshShortcut()
                 SensorHistory.shared.refresh()
                 ClipboardImageOptimizer.shared.refresh()
-                Task.detached(priority: .utility) {
-                    DictationHistory.prune()
-                    RemoteSyncBaselines.shared.takeOver(from: .standard)
-                }
                 // 7.28: each starts only when its setting is on.
                 WindowDimmer.shared.start()
                 ScratchpadController.shared.refreshEdgeTrigger()
@@ -438,7 +434,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MainActor.assumeIsolated { WhatsNew.presentIfUpdated() } }
             }
             NSApp.servicesProvider = self
-            NSUpdateDynamicServices()
             Task { @MainActor in ScreenRecordingService.shared.offerInterruptedRecordingRecovery() }
             // A clipboard manager launched later can take the shelf shortcut.
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification,
@@ -497,6 +492,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
             }
             // 9.2: from here on AOM comes forward without its main window.
             MainActor.assumeIsolated { AOMStandIn.shared.install() }
+            // The provider is already live. Refresh the Services list and do
+            // housekeeping after the icon and first window (also for hidden launches).
+            if !PresetManager.isUIPreview {
+                NSUpdateDynamicServices()
+                if !PresetManager.isRunningTests {
+                    MainActor.assumeIsolated { AOMRestLogger.shared.finishStart() }
+                    Task.detached(priority: .utility) {
+                        DictationHistory.prune()
+                        RemoteSyncBaselines.shared.takeOver(from: .standard)
+                    }
+                }
+            }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             // Isolated previews can be reviewed as the active app, so window
             // chrome, selection and glass render in their key-window state.

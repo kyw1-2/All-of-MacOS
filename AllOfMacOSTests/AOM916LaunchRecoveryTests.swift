@@ -6,6 +6,22 @@ import XCTest
 
 @MainActor
 final class AOM916LaunchRecoveryTests: XCTestCase {
+    func testEarlyQuitClosesRestAtLaunchBeforeDeferredRead() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let original = Data(#"{"since":100,"rests":[]}"#.utf8)
+        try original.write(to: file)
+        let logger = AOMRestLogger(url: file), launch = Date(timeIntervalSinceReferenceDate: 120)
+        logger.start(now: launch)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        logger.stop(now: launch + 0.1)
+        logger.finishStart()
+        let written = try JSONDecoder().decode(AOMRestLog.self, from: Data(contentsOf: file))
+        XCTAssertEqual(written.rests, [DateInterval(start: launch - 20, duration: 20)])
+        XCTAssertEqual(written.since, launch + 0.1)
+        XCTAssertEqual(logger.revision, 2)
+    }
+
     func testScratchpadFailureReportingDoesNotOpenNotesAtLaunchOrQuit() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
