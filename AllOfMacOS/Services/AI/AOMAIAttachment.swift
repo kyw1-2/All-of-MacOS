@@ -1,5 +1,32 @@
 import AOMCore
 import AppKit
+import Combine
+
+/// One user-authorized screen reading, possibly multiple attachments. A
+/// lock, sleep or session switch retires the old reading even if the screen
+/// becomes usable again while OCR is suspended.
+struct AOMScreenAttachmentAdmission {
+    private(set) var retired = false
+    mutating func observe(screenInUse: Bool) { if !screenInUse { retired = true } }
+    func allows(screenInUse: Bool, locked: Bool, permission: Bool, cancelled: Bool) -> Bool {
+        !retired && screenInUse && !locked && permission && !cancelled
+    }
+}
+
+@MainActor
+final class AOMScreenAttachmentSession {
+    private var admission = AOMScreenAttachmentAdmission()
+    private var activity: AnyCancellable?
+    init() {
+        activity = AOMScreenUse.shared.$isInUse.sink { [weak self] active in
+            self?.admission.observe(screenInUse: active)
+        }
+    }
+    var allowsRead: Bool {
+        admission.allows(screenInUse: AOMScreenUse.shared.isInUse, locked: ScreenLock.isLocked,
+                         permission: ScreenCaptureService.hasPermission, cancelled: Task.isCancelled)
+    }
+}
 
 /// Text that goes with one question (7.4): the clipboard (@clip), the
 /// window the launcher opened over (@window) or the display under the
@@ -23,6 +50,12 @@ struct AOMAIAttachment: Equatable {
 
     /// Pure: OCR text to an attachment, or why it isn't attached.
     static func screenText(_ text: String, label: String, heading: String) -> Result<AOMAIAttachment, AOMAIError> {
+        // Descriptive metadata leaves the Mac too, even when the OCR text is
+        // innocuous. Never put a detected secret into a receipt or heading.
+        guard !ClipboardSecretScanner.containsSecret(inText: label),
+              !ClipboardSecretScanner.containsSecret(inText: heading) else {
+            return .failure(AOMAIError(message: "The screen attachment metadata looks like a password or key, so it wasn't attached."))
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(AOMAIError(message: "No text found in the \(label.lowercased()), so nothing was attached.")) }
         if ClipboardSecretScanner.containsSecret(inText: trimmed) {
@@ -33,10 +66,13 @@ struct AOMAIAttachment: Equatable {
 
     /// Reads @screen or @window now.
     @MainActor
-    static func capture(_ source: AOMAIRecordSource, frontApp: NSRunningApplication?) async -> Result<AOMAIAttachment, AOMAIError> {
+    static func capture(_ source: AOMAIRecordSource, frontApp: NSRunningApplication?,
+                        session: AOMScreenAttachmentSession) async -> Result<AOMAIAttachment, AOMAIError> {
         guard ScreenCaptureService.hasPermission else {
             return .failure(AOMAIError(message: "\(source.mention) needs Screen Recording for AOM (System Settings › Privacy & Security)."))
         }
+        let changed = AOMAIError(message: "The screen or app session changed during reading. Attach it again when ready.")
+        guard session.allowsRead else { return .failure(changed) }
         let service = ScreenCaptureService.shared
         do {
             switch source {
@@ -44,15 +80,25 @@ struct AOMAIAttachment: Equatable {
                 guard let app = frontApp, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
                     return .failure(AOMAIError(message: "@window reads the app the launcher opened over; open the launcher from that app."))
                 }
+                func stillSameApp() -> Bool {
+                    !app.isTerminated && NSRunningApplication(processIdentifier: app.processIdentifier)?.isEqual(app) == true
+                }
+                guard stillSameApp() else { return .failure(changed) }
                 let window = try await service.frontWindow(of: app.processIdentifier)
+                guard session.allowsRead, stillSameApp(), window.owningApplication?.processID == app.processIdentifier else { return .failure(changed) }
                 let result = try await service.captureWindow(window)
+                guard session.allowsRead, stillSameApp() else { return .failure(changed) }
                 let name = app.localizedName ?? "App"
-                let title = (window.title ?? "").isEmpty ? name : "\(name) — \(window.title ?? "")"
                 let text = await ClipboardImageText.recognize(result.image, maximumLength: limit)?.text ?? ""
-                return screenText(text, label: "\(name) window", heading: "Text read from the user's \(title) window (OCR)")
+                guard session.allowsRead, stillSameApp() else { return .failure(changed) }
+                // Do not send raw window titles, which can contain sensitive
+                // document names or URLs outside the intended OCR content.
+                return screenText(text, label: "\(name) window", heading: "Text read from the user's \(name) window (OCR)")
             case .screen:
-                let result = try await service.captureDisplayUnderPointerWithoutAOM()
+                let result = try await service.captureScreenAttachmentWithoutAOM()
+                guard session.allowsRead else { return .failure(changed) }
                 let text = await ClipboardImageText.recognize(result.image, maximumLength: limit)?.text ?? ""
+                guard session.allowsRead else { return .failure(changed) }
                 return screenText(text, label: "Screen", heading: "Text read from the user's screen (OCR)")
             default:
                 return .failure(AOMAIError(message: "\(source.mention) isn't read from the screen."))

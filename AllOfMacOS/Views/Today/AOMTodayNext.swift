@@ -1,7 +1,7 @@
 import AOMCore
 import SwiftUI
 
-/// Today's lead (9.24): what is on or next in large type, with how long there
+/// Today's lead (9.26): what is on or next in large type, with how long there
 /// is, and the rest of the day as plain lines under it. A day with room left in
 /// it has the next hours' weather there. Nothing here is a control but the
 /// lines themselves, which open what they name.

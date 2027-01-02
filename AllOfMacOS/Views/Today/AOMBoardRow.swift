@@ -13,7 +13,7 @@ struct AOMBoardLine<End: View>: View {
     /// The menu bar's Now page.
     var compact = false
     var agendaKind: AOMBoardItem.Kind?
-    /// 9.24: Today's lines under its lead: the kind's dot, and name and place on one line.
+    /// 9.26: Today's lines under its lead: the kind's dot, and name and place on one line.
     var dense = false
     @ViewBuilder let end: End
 
@@ -56,7 +56,7 @@ struct AOMBoardRow: View {
     var now = Date()
     /// The menu bar's Now page: smaller, with where or how in the tip.
     var compact = false
-    /// 9.24: under Today's lead.
+    /// 9.26: under Today's lead.
     var dense = false
     var open: (() -> Void)?
     /// 9.8: a file to come back to is done or moved on from its row. The first

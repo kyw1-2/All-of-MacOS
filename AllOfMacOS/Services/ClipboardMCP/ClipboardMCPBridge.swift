@@ -66,7 +66,11 @@ enum ClipboardMCPBridge {
             return String(decoding: data, as: UTF8.self)
         }
         func add(_ line: String) {
-            guard let object = Self.message(line), object["method"] != nil, let key = Self.key(object) else { return }
+            // An invalid envelope is rejected with a null ID, so it cannot
+            // be matched to an outstanding request. Use the same pure
+            // envelope policy rather than retaining malformed IDs forever.
+            guard let object = Self.message(line), case .request = ClipboardMCPHandler.envelope(object),
+                  let key = Self.key(object) else { return }
             lock.lock(); requests[key] = line; lock.unlock()
         }
         func resolve(reply line: String) {
@@ -168,7 +172,7 @@ enum ClipboardMCPBridge {
                     ended = true
                     // Preserve readLine's final unterminated stdin line only.
                     guard count == 0, fd == STDIN_FILENO, !lines.pending.isEmpty else { return nil }
-                    return String(decoding: lines.pending, as: UTF8.self)
+                    return String(data: lines.pending, encoding: .utf8)
                 }
                 guard let batch = lines.append(chunk[..<count]) else { ended = true; return nil }
                 ready = batch[...]

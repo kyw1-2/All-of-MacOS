@@ -63,11 +63,33 @@ public enum ZipArchive {
         }
     }
 
+    /// Read the file the descriptor refers to. A replaced path must not
+    /// block us opening a FIFO or turn a directory/device into an archive.
+    /// An existing user-chosen symlink to a regular archive is supported.
+    private static func openArchive(_ url: URL) throws -> FileHandle {
+        let fd = Darwin.open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            Darwin.close(fd)
+            throw Failure.unsupported("This isn't a regular archive file")
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
+    /// Pin the directory itself, not its changing mtime as children arrive.
+    private static func directoryIdentity(_ url: URL, followingLeaf: Bool = false) -> String? {
+        var info = stat()
+        let result = followingLeaf ? stat(url.path, &info) : lstat(url.path, &info)
+        guard result == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return "\(info.st_dev):\(info.st_ino)"
+    }
+
     // MARK: Reading the directory
 
     /// Every entry in the archive, AppleDouble files (`__MACOSX/`) left out.
     public static func entries(of url: URL) throws -> [Entry] {
-        let handle = try FileHandle(forReadingFrom: url)
+        let handle = try openArchive(url)
         defer { try? handle.close() }
         let length = Int64(try handle.seekToEnd())
         let tailLength = Int(min(length, 65_557))
@@ -212,7 +234,8 @@ public enum ZipArchive {
                         isCancelled: () -> Bool = { false }, report: (AOMJobProgress) -> Void = { _ in }) -> Outcome {
         var outcome = Outcome()
         let files = picked.filter { !$0.isDirectory }
-        let root = folder.standardizedFileURL
+        let chosen = folder.standardizedFileURL
+        let root = chosen.resolvingSymlinksInPath().standardizedFileURL
         // 7.6 (Codex Z01/Z02): the picked total, counted without overflow, has
         // to fit the job's budget and the free space before anything is written.
         guard let total = totalSize(files.filter { $0.unsupported == nil }) else {
@@ -228,11 +251,22 @@ public enum ZipArchive {
             outcome.refusal = "The picked files unpack to \(AOMFormatters.fileSize(total)), over the \(AOMFormatters.fileSize(budget)) this can hold. Nothing was extracted."
             return outcome
         }
+        // A chosen root may already be an alias (e.g. Downloads on another
+        // disk), but neither that route nor the directory may be replaced
+        // after the job has begun. Recheck even between individual entries.
+        guard let rootIdentity = directoryIdentity(root),
+              directoryIdentity(chosen, followingLeaf: true) == rootIdentity else {
+            outcome.refusal = "The extraction folder can't be verified. Choose it again."
+            return outcome
+        }
+        func rootStillOwned() -> Bool {
+            directoryIdentity(root) == rootIdentity && directoryIdentity(chosen, followingLeaf: true) == rootIdentity
+        }
         if let free = (freeSpace ?? availableSpace)(root), total > free - min(free / 20, 1_000_000_000) {
             outcome.refusal = "The picked files need \(AOMFormatters.fileSize(total)); \(AOMFormatters.fileSize(max(0, free))) is free there. Nothing was extracted."
             return outcome
         }
-        guard let handle = try? FileHandle(forReadingFrom: archive) else {
+        guard let handle = try? openArchive(archive) else {
             outcome.refusal = "The archive can't be opened. It may have been moved, or its disk isn't connected."
             return outcome
         }
@@ -240,7 +274,12 @@ public enum ZipArchive {
         // 7.29 security review (S1): files from a downloaded archive keep its
         // download mark, as Archive Utility's and ditto's do, so Gatekeeper
         // still checks a package or disk image that was inside.
-        let mark = AOMQuarantine.mark(of: archive)
+        // The descriptor's own mark takes priority. A marked symbolic
+        // link also remains marked when its target has no attribute.
+        var sourceInfo = stat()
+        let linkMark = lstat(archive.path, &sourceInfo) == 0 && sourceInfo.st_mode & S_IFMT == S_IFLNK
+            ? AOMQuarantine.mark(of: archive) : nil
+        let mark = AOMQuarantine.mark(ofDescriptor: handle.fileDescriptor) ?? linkMark
         var tally = AOMJobTally(bytes: total, items: files.count)
         for (number, entry) in files.enumerated() {
             if isCancelled() { outcome.cancelled = true; break }
@@ -250,17 +289,19 @@ public enum ZipArchive {
             func failed(_ reason: String) { outcome.failures.append(AOMJobFailure(id: String(entry.id), entry.name, reason)) }
             tally.next(entry.unsupported == nil ? entry.size : 0)
             say()
+            if isCancelled() { outcome.cancelled = true; break }
             guard entry.unsupported == nil, let components = entry.components else {
                 failed(entry.unsupported ?? "It can't be extracted")
                 continue
             }
             let parts = keepFolders ? components : [components[components.count - 1]]
             do {
-                let parent = try makeFolders(parts.dropLast(), in: root, mark: mark)
-                let parentIdentity = AOMFileIdentity.any(parent).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
+                guard rootStillOwned() else { throw Failure.outside(entry.path) }
+                let parent = try makeFolders(parts.dropLast(), in: root, mark: mark, rootStillOwned: rootStillOwned)
+                let parentIdentity = directoryIdentity(parent)
                 let written = try write(entry, from: handle, toFolder: parent, name: parts[parts.count - 1], root: root,
-                                        parentIdentity: parentIdentity, isCancelled: isCancelled) { tally.add($0); say() }
-                AOMQuarantine.apply(mark, to: written)
+                                        parentIdentity: parentIdentity, mark: mark, rootStillOwned: rootStillOwned,
+                                        isCancelled: isCancelled) { tally.add($0); say() }
                 outcome.written.append(written)
             } catch is CancellationError {
                 outcome.cancelled = true
@@ -274,9 +315,11 @@ public enum ZipArchive {
 
     /// Creates the folders on the way (keeping ones already there) and
     /// checks each stays inside `root`.
-    private static func makeFolders(_ parts: ArraySlice<String>, in root: URL, mark: Data? = nil) throws -> URL {
+    private static func makeFolders(_ parts: ArraySlice<String>, in root: URL, mark: Data? = nil,
+                                    rootStillOwned: () -> Bool) throws -> URL {
         var folder = root
         for part in parts {
+            guard rootStillOwned(), resolvesInside(folder, root) else { throw Failure.outside(part) }
             folder.appendPathComponent(part, isDirectory: true)
             var status = stat()
             if lstat(folder.path, &status) == 0 {
@@ -288,7 +331,7 @@ public enum ZipArchive {
                 AOMQuarantine.apply(mark, to: folder)
             }
             // A folder already there may be a link to somewhere else.
-            guard resolvesInside(folder, root) else { throw Failure.outside(part) }
+            guard rootStillOwned(), resolvesInside(folder, root) else { throw Failure.outside(part) }
         }
         return folder
     }
@@ -357,7 +400,7 @@ public enum ZipArchive {
     public static func data(of entry: Entry, in archive: URL, limit: Int64) throws -> Data {
         if let reason = entry.unsupported { throw Failure.unsupported(reason) }
         guard entry.size <= limit else { throw Failure.tooLarge }
-        let handle = try FileHandle(forReadingFrom: archive)
+        let handle = try openArchive(archive)
         defer { try? handle.close() }
         var data = Data()
         try unpack(entry, from: handle, isCancelled: { false }) { data.append(contentsOf: $0) }
@@ -377,7 +420,11 @@ public enum ZipArchive {
     }
 
     private static func write(_ entry: Entry, from handle: FileHandle, toFolder folder: URL, name: String, root: URL,
-                              parentIdentity: String?, isCancelled: () -> Bool, wrote: (Int64) -> Void) throws -> URL {
+                              parentIdentity: String?, mark: Data?, rootStillOwned: () -> Bool,
+                              isCancelled: () -> Bool, wrote: (Int64) -> Void) throws -> URL {
+        guard rootStillOwned(), resolvesInside(folder, root), let parentIdentity,
+              directoryIdentity(folder) == parentIdentity else { throw Failure.outside(name) }
+        if isCancelled() { throw CancellationError() }
         let temporary = folder.appendingPathComponent(".aom-unzip-\(UUID().uuidString)")
         let fd = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o666)
         guard fd >= 0 else { throw Failure.unsupported("the folder can't be written to") }
@@ -388,10 +435,10 @@ public enum ZipArchive {
         func ownsTemporary() -> Bool {
             // A FAT disk numbers a file by where its data begins, so an empty
             // one gets another number with its first bytes: ask again while it is open.
-            if isOpen { fstat(fd, &opened) }
+            if isOpen, fstat(fd, &opened) != 0 { return false }
             var current = stat()
             return lstat(temporary.path, &current) == 0 &&
-                current.st_dev == opened.st_dev && current.st_ino == opened.st_ino
+                current.st_dev == opened.st_dev && current.st_ino == opened.st_ino && current.st_mode & S_IFMT == S_IFREG
         }
         var committed = false
         defer {
@@ -405,19 +452,24 @@ public enum ZipArchive {
         // 7.27: no fsync per file (it made unpacking thousands of small files
         // crawl); the commit is still an exclusive rename of a complete file.
         var status = stat()
-        if entry.executable, fstat(output.fileDescriptor, &status) == 0 {
-            // For everyone who may read it.
-            fchmod(output.fileDescriptor, status.st_mode & 0o777 | (status.st_mode & 0o444) >> 2)
+        if fstat(output.fileDescriptor, &status) == 0 {
+            if entry.executable {
+                // For everyone who may read it.
+                fchmod(output.fileDescriptor, status.st_mode & 0o777 | (status.st_mode & 0o444) >> 2)
+            }
+            if let modified = entry.modified {
+                let time = timespec(tv_sec: Int(modified.timeIntervalSince1970), tv_nsec: 0)
+                _ = futimens(output.fileDescriptor, [status.st_atimespec, time])
+            }
         }
+        // Metadata belongs to the held inode, never to whatever might have
+        // appeared at its temporary or eventual final path since the read.
+        AOMQuarantine.apply(mark, toDescriptor: output.fileDescriptor)
         guard ownsTemporary() else { throw Failure.outside(name) }
         isOpen = false
         try output.close()
-        if let modified = entry.modified {
-            try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: temporary.path)
-        }
-        // 7.6 (Codex Z03): the folder is still the one made or checked before writing (not swapped for a link).
-        let identity = AOMFileIdentity.any(folder).map { $0.split(separator: ":").prefix(3).joined(separator: ":") }
-        guard resolvesInside(folder, root), let identity, let parentIdentity, identity == parentIdentity else { throw Failure.outside(name) }
+        // The folder is still the one made or checked before writing.
+        guard rootStillOwned(), resolvesInside(folder, root), directoryIdentity(folder) == parentIdentity else { throw Failure.outside(name) }
         // Progress for the last block can itself trigger Stop.
         if isCancelled() { throw CancellationError() }
         guard ownsTemporary() else { throw Failure.outside(name) }

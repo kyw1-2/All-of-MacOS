@@ -91,7 +91,7 @@ struct AOMHomeView: View {
         .aomScrollEdge()
         .aomPageGround()
         .aomPageToolbar {
-            // 9.24 (HIG Toolbars: "choose items deliberately to avoid
+            // 9.26 (HIG Toolbars: "choose items deliberately to avoid
             // overcrowding"): two. All Tools is a row of the sidebar and of the
             // View menu, and what can be started is one menu.
             if showsToday {

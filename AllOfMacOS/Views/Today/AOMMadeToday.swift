@@ -63,7 +63,7 @@ struct AOMMadeRow: View {
                 if look != nil { Button("Back to Now") { look = nil } }
             }
             .contentShape(Rectangle())
-            // 9.24: both pages stand in the sidebar, and Customize Today has the previews.
+            // 9.26: both pages stand in the sidebar, and Customize Today has the previews.
             .contextMenu {
                 Button("Open Capture") { openPage(.capture) }
                 Button("Open Clipboard") { openPage(.clipboard) }

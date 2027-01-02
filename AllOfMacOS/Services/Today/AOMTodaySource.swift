@@ -85,7 +85,7 @@ final class AOMTodaySource: ObservableObject {
         }
     }
 
-    /// When each thing on the board is over, by the row's id (9.24).
+    /// When each thing on the board is over, by the row's id (9.26).
     var ends: [String: Date] {
         var ends = Dictionary(events.map { ("event." + $0.id, $0.end) }) { first, _ in first }
         if let run = FocusSession.shared.run, !FocusSession.shared.awaitsNextRound { ends["focus"] = run.phaseEnd }

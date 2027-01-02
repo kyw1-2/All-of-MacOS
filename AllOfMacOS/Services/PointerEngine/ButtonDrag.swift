@@ -74,14 +74,25 @@ final class ButtonDrag {
         front = nil
     }
 
-    nonisolated static func go(_ way: ButtonDragTracker.Way) {
+    nonisolated static func go(_ way: ButtonDragTracker.Way, button: Int, stillCurrent: @escaping () -> Bool) {
         let type: ActionType = switch way {
         case .nextDesktop: .switchSpaceRight
         case .previousDesktop: .switchSpaceLeft
         case .missionControl: .missionControl
         case .appWindows: .appExpose
         }
-        DispatchQueue.main.async { ExtendedActions.perform(TriggerAction(actionType: type)) { _ in } }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                // The input tap's decision may have been queued before
+                // settings, pause, the front application's exception or
+                // a competing automation changed.
+                let exceptions = Set(UserDefaults.standard.stringArray(forKey: exceptionsKey) ?? [])
+                let excluded = NSWorkspace.shared.frontmostApplication?.bundleIdentifier.map(exceptions.contains) ?? false
+                guard stillCurrent(), AutomationGate.allows(.mouse), uses[button] == .desktops,
+                      !MouseButtonMonitor.isTaken(button), !excluded, AXIsProcessTrusted(), !ScreenLock.isLocked else { return }
+                ExtendedActions.perform(TriggerAction(actionType: type)) { _ in }
+            }
+        }
     }
 }
 
@@ -102,11 +113,14 @@ final class ButtonDragTap {
     private var restX = 0.0, restY = 0.0
     private var port: CFMachPort?
     private var source: CFRunLoopSource?
+    /// Invalidates an effect already enqueued to the main thread. Mutable
+    /// tracker state itself stays on the input thread.
+    private let effectGeneration = AOMLocked<UInt64>(0)
 
     // Test seams.
     var isAllowed: () -> Bool = { AutomationGate.allows(.mouse) }
     var post: (CGEvent) -> Void = { $0.post(tap: .cgSessionEventTap) }
-    var go: (ButtonDragTracker.Way) -> Void = ButtonDrag.go
+    var go: (ButtonDragTracker.Way, Int, @escaping () -> Bool) -> Void = ButtonDrag.go
 
     // MARK: From the main thread
 
@@ -125,23 +139,45 @@ final class ButtonDragTap {
 
     func close() {
         guard let port, let source else { return }
+        effectGeneration.withValue { $0 &+= 1 }
         CGEvent.tapEnable(tap: port, enable: false)
         AOMInputThread.shared.perform { [self] in
-            endGlide()
+            cancelEffects()
+            tracker.reset()
             CFMachPortInvalidate(port)
             AOMInputThread.shared.remove(source)
         }
     }
 
-    func follow(_ uses: [Int: ButtonDragTracker.Use]) { AOMInputThread.shared.perform { [self] in self.uses = uses } }
-    func rest(_ rests: Bool) { AOMInputThread.shared.perform { [self] in self.rests = rests } }
+    func follow(_ uses: [Int: ButtonDragTracker.Use]) { AOMInputThread.shared.perform { [self] in updateUses(uses) } }
+    func rest(_ rests: Bool) { AOMInputThread.shared.perform { [self] in updateRest(rests) } }
+
+    /// Also driven by the synthetic input tests, without installing a tap.
+    func updateUses(_ next: [Int: ButtonDragTracker.Use]) {
+        guard uses != next else { return }
+        uses = next
+        cancelEffects()
+    }
+
+    func updateRest(_ next: Bool) {
+        guard rests != next else { return }
+        rests = next
+        if next { cancelEffects() }
+    }
+
+    private func cancelEffects() {
+        effectGeneration.withValue { $0 &+= 1 }
+        tracker.cancelCurrent()
+        pressed = nil
+        endGlide()
+    }
 
     // MARK: On the input thread
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            cancelEffects()
             tracker.reset()
-            pressed = nil
             if let port { CGEvent.tapEnable(tap: port, enable: true) }
             return .passUnretained(event)
         }
@@ -153,6 +189,7 @@ final class ButtonDragTap {
         let tag = event.getIntegerValueField(.eventSourceUserData)
         guard tag != SyntheticInput.selfTag, tag != Self.clickTag else { return false }
         let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+        if tracker.button != nil, !tracker.isCancelled, rests || !isAllowed() { cancelEffects() }
         let output: ButtonDragTracker.Output
         switch type {
         case .otherMouseDown:
@@ -173,7 +210,9 @@ final class ButtonDragTap {
         case .pass: return false
         case .take: break
         case .scroll(let dx, let dy): scroll(dx, dy)
-        case .go(let way): go(way)
+        case .go(let way):
+            let generation = effectGeneration.value
+            go(way, button, { [weak self] in self?.effectGeneration.value == generation })
         case .glide(let dx, let dy): begin(ScrollGlide(dx: dx, dy: dy), at: time)
         case .click:
             for half in [pressed, event.copy()].compactMap({ $0 }) {
@@ -210,7 +249,8 @@ final class ButtonDragTap {
     }
 
     func glideOn(at time: TimeInterval) {
-        guard isAllowed(), let way = glide?.step(max(0, time - glidedAt)) else { return endGlide() }
+        guard !rests, isAllowed() else { cancelEffects(); return }
+        guard let way = glide?.step(max(0, time - glidedAt)) else { return endGlide() }
         glidedAt = time
         scroll(way.dx, way.dy)
     }

@@ -2,7 +2,7 @@ import AOMCore
 import SwiftUI
 
 /// The weather in Today's headline: the symbol, the temperature and what it is
-/// like, over the day's range and the city (9.24: a capsule with a figure
+/// like, over the day's range and the city (9.26: a capsule with a figure
 /// said neither). A press shows the hours and the week. With no city it offers
 /// to choose one.
 struct AOMWeatherChip: View {

@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import CryptoKit
+import CoreFoundation
 import Darwin
 import Foundation
 import ImageIO
@@ -13,23 +14,56 @@ enum ClipboardMCPHandler {
     static let parseError: [String: Any] = ["jsonrpc": "2.0", "id": NSNull(),
                                             "error": ["code": -32700, "message": "Parse error: the request is not a JSON object."]]
 
-    static func handle(_ message: [String: Any], store: ClipboardStore, automationAccess: Bool = false) -> [String: Any]? {
+    static let invalidRequest: [String: Any] = ["jsonrpc": "2.0", "id": NSNull(),
+        "error": ["code": -32600, "message": "Invalid JSON-RPC request envelope."]]
+
+    enum Envelope {
+        case request(id: Any, method: String)
+        case ignore
+        case invalid
+    }
+
+    /// MCP requests have a non-null string or integer ID. Notifications and
+    /// responses cannot execute a request, and malformed JSON is never sent to
+    /// a tool. JSON numbers outside the exactly representable range should use
+    /// string IDs, so the reply cannot accidentally identify another request.
+    nonisolated static func envelope(_ message: [String: Any]) -> Envelope {
+        guard message["jsonrpc"] as? String == "2.0" else { return .invalid }
         let id = message["id"]
-        guard let method = message["method"] as? String else {
-            // Responses (result/error) and id-less notifications get no reply;
-            // a request with an id but no method is an Invalid Request.
-            guard let id, message["result"] == nil, message["error"] == nil else { return nil }
-            return ["jsonrpc": "2.0", "id": id, "error": ["code": -32600, "message": "Invalid Request: method is missing."]]
+        let validID: Bool = {
+            if id is String { return true }
+            guard let number = id as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+            let value = number.doubleValue
+            return value.isFinite && value.rounded(.towardZero) == value && abs(value) <= 9_007_199_254_740_991
+        }()
+        let hasResult = message["result"] != nil, hasError = message["error"] != nil
+        if message["method"] == nil, hasResult != hasError { return .ignore }
+        guard let method = message["method"] as? String, !method.isEmpty, !hasResult, !hasError else { return .invalid }
+        if let params = message["params"], !(params is [String: Any]) { return .invalid }
+        guard let id else { return .ignore }
+        guard validID else { return .invalid }
+        return .request(id: id, method: method)
+    }
+
+    static func handle(_ message: [String: Any], store: ClipboardStore, automationAccess: Bool = false) -> [String: Any]? {
+        switch envelope(message) {
+        case .ignore: return nil
+        case .invalid: return invalidRequest
+        case .request(let id, let method): return dispatch(message, id: id, method: method, store: store, automationAccess: automationAccess)
         }
-        func result(_ value: Any) -> [String: Any]? {
-            guard let id else { return nil }
-            return ["jsonrpc": "2.0", "id": id, "result": value]
+    }
+
+    private static func dispatch(_ message: [String: Any], id: Any, method: String,
+                                 store: ClipboardStore, automationAccess: Bool) -> [String: Any] {
+        func result(_ value: Any) -> [String: Any] {
+            ["jsonrpc": "2.0", "id": id, "result": value]
         }
         switch method {
         case "initialize":
-            let requested = (message["params"] as? [String: Any])?["protocolVersion"] as? String
+            // The server supports this version. Echoing an arbitrary version
+            // requested by the client claims capabilities we do not implement.
             return result([
-                "protocolVersion": requested ?? protocolVersion,
+                "protocolVersion": protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "all-of-macos", "title": "All of MacOS Clipboard",
                                "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1"],
@@ -47,8 +81,6 @@ enum ClipboardMCPHandler {
                 return try call(name, arguments, store: store)
             })
         default:
-            if method.hasPrefix("notifications/") { return nil }
-            guard let id else { return nil }
             return ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found: \(method)"]]
         }
     }
@@ -60,15 +92,18 @@ enum ClipboardMCPHandler {
 
     /// `handle`, with those tools' work done away from the main thread.
     static func respond(to message: [String: Any], store: ClipboardStore, automationAccess: Bool = false) async -> [String: Any]? {
-        let (name, arguments) = tool(in: message)
-        guard message["method"] as? String == "tools/call", backgroundTools.contains(name) else {
-            return handle(message, store: store, automationAccess: automationAccess)
+        switch envelope(message) {
+        case .ignore: return nil
+        case .invalid: return invalidRequest
+        case .request(let id, let method):
+            let (name, arguments) = tool(in: message)
+            guard method == "tools/call", backgroundTools.contains(name) else {
+                return dispatch(message, id: id, method: method, store: store, automationAccess: automationAccess)
+            }
+            let answer: Result<[String: Any], Error>
+            do { answer = .success(try await callInBackground(name, arguments, store: store)) } catch { answer = .failure(error) }
+            return ["jsonrpc": "2.0", "id": id, "result": reply { try answer.get() }]
         }
-        // They change nothing, so one that wants no answer needs no work.
-        guard let id = message["id"] else { return nil }
-        let answer: Result<[String: Any], Error>
-        do { answer = .success(try await callInBackground(name, arguments, store: store)) } catch { answer = .failure(error) }
-        return ["jsonrpc": "2.0", "id": id, "result": reply { try answer.get() }]
     }
 
     private static func tool(in message: [String: Any]) -> (name: String, arguments: [String: Any]) {

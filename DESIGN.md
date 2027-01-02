@@ -5,9 +5,9 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
-## 9.24 — Today says before it offers
+## 9.26 — Today says before it offers
 
-Sources and where every control went: `docs/AOM-9.24-Today.md`.
+Sources and where every control went: `docs/AOM-9.26-Today.md`.
 
 - **A first page is read, not pressed.** What is next stands large with how long there is, the agents' usage has its figures with a bar and the time it begins anew, the Mac is five figures. Each can be taken in without a press.
 - **A capsule is for something that waits for an answer**, and there is one on its line. What merely opens another page is a plain line, a chevron link or the whole card.

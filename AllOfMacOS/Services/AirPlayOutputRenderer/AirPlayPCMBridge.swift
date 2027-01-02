@@ -62,12 +62,15 @@ final class AirPlayPCMBridge {
     func configure(outputRate: Double, deviceFrames: Int) {
         outputRateBits.store(outputRate.bitPattern)
         targetValue.store(UInt64(Self.target(outputRate: outputRate, deviceFrames: deviceFrames)))
+        resetCycleBaseline()
     }
     /// A new device format while the HAL callback is stopped: the queued
     /// audio fades out and the stream restarts at the new rate.
     func reconfigure(outputRate: Double, deviceFrames: Int) {
         configure(outputRate: outputRate, deviceFrames: deviceFrames)
         queue.requestClear()
+        gapFadeIndex = 0
+        gapFadeLength = 0
     }
     /// A buffer-size change only moves the target; safe while running.
     func updateDeviceFrames(_ frames: Int) {
@@ -143,12 +146,25 @@ final class AirPlayPCMBridge {
         let delivered = min(1, max(0, since / period))
         return -blockFrames * (1 - delivered)
     }
+    /// Called by the HAL callback, or by control only while the HAL is stopped.
+    /// Do not compare timestamps across an observed unknown cycle or restart.
+    func resetCycleBaseline() {
+        lastSampleTime = -1
+        lastCallbackFrames = 0
+    }
+
     /// Counts a gap between this cycle's sample time and where the last one
     /// ended; a jump back is a device restart, not a gap. Negative: unknown.
     /// Returns the gap in frames (0: none).
     @discardableResult
     func noteCycle(sampleTime: Double, frames: Int) -> Double {
-        guard sampleTime.isFinite, sampleTime >= 0 else { return 0 }
+        // The event ring also stores sample time as UInt64. Reject values
+        // outside that representation rather than trapping in a HAL callback.
+        guard frames > 0, frames <= StereoPCMQueue.maximumFrames,
+              sampleTime.isFinite, sampleTime >= 0, sampleTime < Double(UInt64.max) else {
+            resetCycleBaseline()
+            return 0
+        }
         var gap = 0.0
         if lastSampleTime >= 0 {
             let jump = sampleTime - (lastSampleTime + Double(lastCallbackFrames))
@@ -182,16 +198,17 @@ final class AirPlayPCMBridge {
         let entered = mach_absolute_time()
         let now = hostTime ?? entered
         callbackTick.store(entered)
-        let gap = noteCycle(sampleTime: sampleTime, frames: frames)
         let buffers = UnsafeMutableAudioBufferListPointer(output)
         for buffer in buffers {
             if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
         }
-        guard frames > 0, frames <= 16384, buffers.count == 1,
+        guard frames > 0, frames <= StereoPCMQueue.maximumFrames, buffers.count == 1,
               buffers[0].mNumberChannels == 2, Int(buffers[0].mDataByteSize) >= frames * 8,
               let data = buffers[0].mData?.assumingMemoryBound(to: Float.self) else {
+            resetCycleBaseline()
             invalid.store(1); return
         }
+        let gap = noteCycle(sampleTime: sampleTime, frames: frames)
         let rate = Double(bitPattern: outputRateBits.load())
         let late = Double(producerLateness.take()) * 48000 / 1e9
         let decay = max(0, 1 - Double(frames) / rate / Self.latenessDecaySeconds)

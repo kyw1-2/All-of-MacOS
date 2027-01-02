@@ -25,13 +25,18 @@ struct ClipboardMCPLines {
     private(set) var pending = Data()
     init(limit: Int) { self.limit = limit }
 
-    mutating func append(_ chunk: ArraySlice<UInt8>) -> [String]? {
+    mutating func append(_ chunk: ArraySlice<UInt8>, maximumLines: Int = .max) -> [String]? {
         var lines: [String] = []
         var start = chunk.startIndex
         for end in chunk.indices where chunk[end] == 10 {
             guard pending.count + (end - start) <= limit else { return nil }
             pending.append(contentsOf: chunk[start..<end])
-            if !pending.isEmpty { lines.append(String(decoding: pending, as: UTF8.self)) }
+            if !pending.isEmpty {
+                // Do not repair invalid input bytes into a different tool
+                // argument. A malformed frame closes the transport.
+                guard lines.count < maximumLines, let line = String(data: pending, encoding: .utf8) else { return nil }
+                lines.append(line)
+            }
             pending.removeAll(keepingCapacity: pending.count <= 65536)
             start = end + 1
         }
@@ -41,12 +46,57 @@ struct ClipboardMCPLines {
     }
 }
 
+/// Bound work before crossing to the main actor, not only after parsing or
+/// serialising a reply. A reservation lives until the work actually returns,
+/// including a disconnected client's still-running background read.
+final class MCPIngressBudget: @unchecked Sendable {
+    final class Lease: @unchecked Sendable {
+        private let owner: MCPIngressBudget
+        private let count: Int, bytes: Int
+        fileprivate init(_ owner: MCPIngressBudget, count: Int, bytes: Int) { self.owner = owner; self.count = count; self.bytes = bytes }
+        deinit { owner.returnLease(count: count, bytes: bytes) }
+    }
+    private let lock = NSLock()
+    private let maximumCount: Int, maximumBytes: Int
+    private var count = 0, bytes = 0
+    init(count: Int, bytes: Int) { maximumCount = max(0, count); maximumBytes = max(0, bytes) }
+    func reserve(count requestedCount: Int = 1, bytes requested: Int) -> Lease? {
+        lock.lock(); defer { lock.unlock() }
+        guard requestedCount > 0, requestedCount <= maximumCount - count,
+              requested >= 0, requested <= maximumBytes - bytes else { return nil }
+        count += requestedCount; bytes += requested
+        return Lease(self, count: requestedCount, bytes: requested)
+    }
+    private func returnLease(count returnedCount: Int, bytes returnedBytes: Int) {
+        lock.lock(); defer { lock.unlock() }
+        count -= returnedCount; bytes -= returnedBytes
+    }
+}
+
+/// The I/O queue can retire a connection before its previously queued main
+/// actor callbacks become runnable. Those callbacks must no longer act.
+final class MCPConnectionLifetime: @unchecked Sendable {
+    private let lock = NSLock()
+    private enum State { case active, finalDenial, retired }
+    private var state = State.active
+    var isActive: Bool { lock.lock(); defer { lock.unlock() }; return state == .active }
+    var maySend: Bool { lock.lock(); defer { lock.unlock() }; return state != .retired }
+    func retire() { lock.lock(); state = .retired; lock.unlock() }
+    /// An authentication denial can be flushed, but no new requests enter.
+    func drainFinalDenial() {
+        lock.lock(); defer { lock.unlock() }
+        if state == .active { state = .finalDenial }
+    }
+}
+
 @MainActor
 final class ClipboardMCPServer {
     static let shared = ClipboardMCPServer()
     private var generation = UUID()
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
+    private let connectionBudget = MCPIngressBudget(count: 16, bytes: 0)
+    private let requestBudget = MCPIngressBudget(count: 64, bytes: 16 * 1_024 * 1_024)
     private var connections: [ObjectIdentifier: Connection] = [:]
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.mcp")
 
@@ -113,6 +163,7 @@ final class ClipboardMCPServer {
         }
         startFailure = nil
         let session = generation
+        let budget = connectionBudget
         listenFD = fd
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in
@@ -122,9 +173,12 @@ final class ClipboardMCPServer {
             // Same-user peers only.
             var uid: uid_t = 0, gid: gid_t = 0
             guard getpeereid(client, &uid, &gid) == 0, uid == getuid(), Self.keepsQuiet(client) else { close(client); return }
+            // Pending accepts count against the same limit as active
+            // connections. Keep the existing listener generation fence.
+            guard let permit = budget.reserve(bytes: 0) else { Darwin.close(client); return }
             Task { @MainActor [weak self] in
                 guard let self, self.generation == session else { Darwin.close(client); return }
-                self.adopt(client)
+                self.adopt(client, permit: permit)
             }
         }
         // 7.27: the listener closes in the cancel handler, after the queue
@@ -147,24 +201,24 @@ final class ClipboardMCPServer {
         startFailure = nil
         generation = UUID()
         if listenFD >= 0 { listenFD = -1; _ = Self.removeSocket(at: ClipboardMCPSettings.socketURL.path) }
-        for connection in connections.values { connection.close() }
+        for connection in Array(connections.values) { connection.close() }
         connections.removeAll()
     }
 
     func dropConnections(of toolID: UUID) {
-        for (key, connection) in connections where connection.toolID == toolID {
+        for (key, connection) in Array(connections) where connection.toolID == toolID {
             connection.close(); connections[key] = nil
         }
         refresh()
     }
 
-    private func adopt(_ fd: Int32) {
+    private func adopt(_ fd: Int32, permit: MCPIngressBudget.Lease) {
         guard listenFD >= 0, connections.count < Self.maximumConnections else {
             let openCount = connections.count
             mcpLog.notice("Refusing a connection (\(openCount) open)")
             Darwin.close(fd); return
         }
-        let connection = Connection(fd: fd, queue: queue)
+        let connection = Connection(fd: fd, queue: queue, permit: permit, globalRequests: requestBudget)
         let key = ObjectIdentifier(connection)
         connections[key] = connection
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.authenticationTimeout) { [weak connection] in
@@ -182,6 +236,7 @@ final class ClipboardMCPServer {
     }
 
     private func handle(_ line: String, on connection: Connection) async {
+        guard !Task.isCancelled, connection.isOpen, ClipboardMCPSettings.shared.enabled else { return }
         guard let data = line.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             // JSON-RPC 2.0: an unparseable request still gets an answer (with a
@@ -203,9 +258,14 @@ final class ClipboardMCPServer {
             connection.send(["aom_mcp_auth": "ok"])
             return
         }
-        if let toolID = connection.toolID { ClipboardMCPSettings.shared.markUsed(toolID) }
-        let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
-        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: automation) {
+        guard let toolID = connection.toolID,
+              let tool = ClipboardMCPSettings.shared.tools.first(where: { $0.id == toolID }) else {
+            connection.close(); return
+        }
+        ClipboardMCPSettings.shared.markUsed(toolID)
+        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: tool.allowsAutomation),
+           !Task.isCancelled, connection.isOpen, connection.toolID == toolID, ClipboardMCPSettings.shared.enabled,
+           ClipboardMCPSettings.shared.tools.contains(where: { $0.id == toolID && $0.automationAccess == tool.automationAccess }) {
             connection.send(response)
         }
     }
@@ -242,6 +302,10 @@ final class ClipboardMCPServer {
         private let queue: DispatchQueue
         private let readSource: DispatchSourceRead
         private let writeSource: DispatchSourceWrite
+        private let permit: MCPIngressBudget.Lease?
+        private let globalRequests: MCPIngressBudget
+        private let unsentReplies = MCPIngressBudget(count: 64, bytes: 64 * 1_024 * 1_024)
+        private let lifetime = MCPConnectionLifetime()
         // Queue-confined state.
         private var input = ClipboardMCPLines(limit: Connection.maximumLineBytes)
         private var readSuspended = false
@@ -254,6 +318,7 @@ final class ClipboardMCPServer {
         // Main-actor state.
         private var started = false
         private var closed = false
+        var isOpen: Bool { !closed && lifetime.isActive }
         private var batch: Task<Void, Never>?
         var toolID: UUID?
         var onLine: (@MainActor (String) async -> Void)?
@@ -263,6 +328,7 @@ final class ClipboardMCPServer {
         /// the connection is closed instead of buffering without bound.
         static let maximumPendingBytes = 64 * 1_024 * 1_024
         static let maximumLineBytes = 4 * 1_024 * 1_024
+        static let maximumBatchLines = 16
         /// A peer that takes no bytes at all for this long while a reply
         /// waits has stopped reading (its AI tool hung): only this connection
         /// is closed. Any progress, however slow, restarts the clock.
@@ -272,9 +338,13 @@ final class ClipboardMCPServer {
         private var lastProgress = DispatchTime.now()
         private var stallCheckPending = false
 
-        init(fd: Int32, queue: DispatchQueue, stallTimeout: TimeInterval = Connection.defaultStallTimeout) {
+        init(fd: Int32, queue: DispatchQueue, permit: MCPIngressBudget.Lease? = nil,
+             globalRequests: MCPIngressBudget = MCPIngressBudget(count: 64, bytes: 16 * 1_024 * 1_024),
+             stallTimeout: TimeInterval = Connection.defaultStallTimeout) {
             self.fd = fd
             self.queue = queue
+            self.permit = permit
+            self.globalRequests = globalRequests
             self.stallTimeout = stallTimeout
             _ = ClipboardMCPServer.keepsQuiet(fd)
             // Non-blocking by design rather than by inheritance from the listener.
@@ -287,8 +357,10 @@ final class ClipboardMCPServer {
             guard !started else { return }
             started = true
             // The descriptor is closed once, after both sources are cancelled.
-            let fd = fd
-            let remaining = CancelCountdown(2) { Darwin.close(fd) }
+            let fd = fd, permit = permit
+            let remaining = CancelCountdown(2) {
+                _ = withExtendedLifetime(permit) { Darwin.close(fd) }
+            }
             readSource.setEventHandler { [weak self] in self?.readAvailable() }
             readSource.setCancelHandler { remaining.tick() }
             writeSource.setEventHandler { [weak self] in self?.flush() }
@@ -308,7 +380,7 @@ final class ClipboardMCPServer {
         }
 
         private func readAvailable() {
-            guard !shutDown, !readSuspended else { return }
+            guard !shutDown, !readSuspended, lifetime.isActive else { return }
             var chunk = [UInt8](repeating: 0, count: 65_536)
             let count = read(fd, &chunk, chunk.count)
             if count < 0 {
@@ -319,17 +391,21 @@ final class ClipboardMCPServer {
             // EOF, an error or an oversized line: stop the (level-triggered)
             // sources now rather than once main has run close().
             guard count > 0 else { fail(); return }
-            guard let lines = input.append(chunk[..<count]) else { fail(); return }
+            guard let lines = input.append(chunk[..<count], maximumLines: Self.maximumBatchLines) else { fail(); return }
             guard !lines.isEmpty else { return }
-            // Apply backpressure at the socket instead of retaining a Task
-            // (and a parsed JSON object) for every pipelined request.
+            let bytes = lines.reduce(0) { $0 + $1.utf8.count }
+            guard let reservation = globalRequests.reserve(count: lines.count, bytes: bytes) else { fail(); return }
+            // Preserve main's socket backpressure: at most one batch per
+            // connection, no new Task chain per line. Reserve globally until
+            // the actual batch exits, even on cancellation/disconnection.
             readSuspended = true
             readSource.suspend()
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.closed else { return }
+                guard let self, self.isOpen else { return }
                 self.batch = Task { @MainActor [weak self] in
+                    defer { withExtendedLifetime(reservation) {} }
                     for line in lines {
-                        guard let self, !self.closed, let handle = self.onLine else { break }
+                        guard !Task.isCancelled, let self, self.isOpen, let handle = self.onLine else { break }
                         await handle(line)
                     }
                     self?.resumeReading()
@@ -339,7 +415,7 @@ final class ClipboardMCPServer {
 
         private func resumeReading() {
             queue.async { [self] in
-                guard readSuspended, !shutDown, !closeWhenDrained else { return }
+                guard readSuspended, !shutDown, !closeWhenDrained, lifetime.isActive else { return }
                 readSuspended = false
                 readSource.resume()
             }
@@ -347,13 +423,14 @@ final class ClipboardMCPServer {
 
         /// Serialises on the caller's thread and queues the whole line.
         func send(_ object: [String: Any]) {
-            guard !closed, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+            guard !closed, lifetime.maySend, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
             data.append(0x0A)
-            queue.async { [self] in enqueue(data) }
+            guard let pending = unsentReplies.reserve(bytes: data.count) else { close(); return }
+            queue.async { [self] in withExtendedLifetime(pending) { enqueue(data) } }
         }
 
         private func enqueue(_ data: Data) {
-            guard !shutDown else { return }
+            guard !shutDown, lifetime.maySend else { return }
             // An idle connection's stall clock starts with its next reply.
             if outboxOffset >= outbox.count { lastProgress = .now() }
             if outboxOffset > 0, outboxOffset >= outbox.count / 2 {
@@ -374,6 +451,7 @@ final class ClipboardMCPServer {
         private func flush() {
             guard !shutDown else { return }
             while outboxOffset < outbox.count {
+                guard lifetime.maySend else { fail(); return }
                 let written = outbox.withUnsafeBytes { raw -> Int in
                     write(fd, raw.baseAddress! + outboxOffset, raw.count - outboxOffset)
                 }
@@ -417,8 +495,10 @@ final class ClipboardMCPServer {
         }
 
         private func shutDownSources() {
+            lifetime.retire()
             guard !shutDown else { return }
             shutDown = true
+            input = ClipboardMCPLines(limit: Self.maximumLineBytes)
             outbox = Data(); outboxOffset = 0
             readSource.cancel()
             writeSource.cancel()
@@ -435,6 +515,7 @@ final class ClipboardMCPServer {
         /// deadline still applies, so a peer that never reads is dropped.
         func closeAfterFlush() {
             guard !closed else { return }
+            lifetime.drainFinalDenial()
             onLine = nil
             queue.async { [self] in
                 guard !shutDown else { return }
@@ -449,6 +530,7 @@ final class ClipboardMCPServer {
         func close() {
             guard !closed else { return }
             closed = true
+            lifetime.retire()
             onLine = nil
             batch?.cancel()
             batch = nil

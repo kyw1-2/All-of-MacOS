@@ -139,7 +139,7 @@ final class AOM92ShellTests: XCTestCase {
             if layout != seen.last { seen.append(layout) }
         }
         XCTAssertLessThan(seen.count, 10, "980 widths")
-        XCTAssertEqual(seen.last?.actionColumns, 4, "9.23: room for whole names and keys")
+        XCTAssertEqual(seen.last?.actionColumns, 6, "The restored Today grid fits six quick actions in a wide window")
         XCTAssertEqual(seen.last?.listsSideBySide, true)
     }
 

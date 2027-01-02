@@ -199,7 +199,7 @@ final class AOM931Read14Tests: XCTestCase {
     // MARK: AI tools
 
     private func call(_ name: String, _ arguments: [String: Any], _ store: ClipboardStore) async throws -> (value: [String: Any], isError: Bool, text: String) {
-        let message: [String: Any] = ["id": 7, "method": "tools/call", "params": ["name": name, "arguments": arguments] as [String: Any]]
+        let message: [String: Any] = ["jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": ["name": name, "arguments": arguments] as [String: Any]]
         let answered = await ClipboardMCPHandler.respond(to: message, store: store)
         let response = try XCTUnwrap(answered)
         XCTAssertEqual(response["id"] as? Int, 7)
@@ -240,7 +240,7 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertFalse(blank.isError)
         XCTAssertTrue(blank.text.contains("fixture row"))
         let params: [String: Any] = ["name": "search", "arguments": ["bad type"]]
-        let answer = await ClipboardMCPHandler.respond(to: ["id": 1, "method": "tools/call", "params": params], store: store)
+        let answer = await ClipboardMCPHandler.respond(to: ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params], store: store)
         XCTAssertEqual((answer?["result"] as? [String: Any])?["isError"] as? Bool, true)
         await store.flush()
     }
