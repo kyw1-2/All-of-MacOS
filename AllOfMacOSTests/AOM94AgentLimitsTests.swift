@@ -96,6 +96,27 @@ final class AOM94AgentLimitsTests: XCTestCase {
         XCTAssertEqual(tail.lines(of: file.path, with: "\"word\"").count, 1, "a record that is shorter is another one")
     }
 
+    func testStatusLineTimeoutWhileInputPipeIsFull() {
+        let start = ProcessInfo.processInfo.systemUptime
+        let code = AgentLimitsCommand.pass(Data(count: 2 << 20), to: "exec /bin/sleep 12", output: .nullDevice, timeout: 0.2)
+        XCTAssertEqual(code, 124)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 8)
+    }
+
+    func testInputWriterCancelsWithAnOpenUnreadPipe() {
+        let pipe = Pipe()
+        let writer = AOMProcessRunner.InputWriter(pipe.fileHandleForWriting)
+        writer.send(Data(count: 2 << 20))
+        let closed = expectation(description: "reader gets EOF")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) {
+            writer.cancel()
+            let received = pipe.fileHandleForReading.readDataToEndOfFile()
+            XCTAssertLessThan(received.count, 2 << 20)
+            closed.fulfill()
+        }
+        wait(for: [closed], timeout: 3)
+    }
+
     func testTheStatusLineThatWasThereGoesOn() throws {
         let folder = try freshFolder()
         let out = folder.appendingPathComponent("out")
