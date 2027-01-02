@@ -326,6 +326,43 @@ enum AnnotationSmartTextMatcher {
     }
 }
 
+/// An OCR/face privacy pass must observe one immutable rendered revision.
+/// A removed cover, moved shape or reordered layer can reveal pixels that the
+/// recognizer never saw. Ordinary blur and pixelation are not secure covers.
+struct AnnotationPrivacyScan {
+    let document: AnnotationDocument
+    let scale: CGFloat
+
+    init(_ document: AnnotationDocument, scale: CGFloat) {
+        self.document = document
+        self.scale = scale
+    }
+
+    var readableLayers: [AnnotationObject] { Self.readable(document) }
+
+    private static func readable(_ document: AnnotationDocument) -> [AnnotationObject] {
+        document.objects.filter { !$0.kind.isRedaction || $0.kind.isSecureRedaction }
+    }
+
+    /// Every layer that was looked at is still there as it was, in its order.
+    /// An arrow or a cover drawn meanwhile shows nothing new and stops nothing;
+    /// a picture or words put on it weren't read.
+    func isCurrent(_ current: AnnotationDocument, scale: CGFloat) -> Bool {
+        guard self.scale == scale, document.croppedImage === current.croppedImage else { return false }
+        let seen = readableLayers, ids = Set(seen.map(\.id)), now = Self.readable(current)
+        return now.filter { ids.contains($0.id) } == seen
+            && !now.contains { !ids.contains($0.id) && ($0.kind == .image || $0.kind == .text) }
+    }
+
+    func render() async -> CGImage? {
+        let layers = readableLayers
+        let snapshot = document, scale = scale
+        return await Task.detached(priority: .userInitiated) {
+            snapshot.renderFlat(objects: layers, scale: scale)
+        }.value
+    }
+}
+
 /// Comparable snapshot of everything the user can change in the editor.
 struct AnnotationSavedState: Equatable {
     let objects: [AnnotationObject]

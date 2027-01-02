@@ -13,6 +13,10 @@ Looked through the parts of AOM that act a moment after you asked: the file, app
 - **Searching file names**: files in a folder that was deleted or moved no longer take places in the results.
 - **Jobs**: Try Again starts one job however often it is pressed, and an answer goes only to the question it was shown for.
 - **Quitting idle apps**: an app you quit yourself isn't reported as quit by AOM, and one you used again meanwhile is left alone.
+- **Apps at rest**: an app you come back to while AOM is still looking at its helpers isn't put to rest, and one that AOM asks something stays up until the last question is answered.
+- **Lid Awake** asks its helper again only when the last answer is there, and says when none comes.
+- **Hide Private Info and Cover Faces** look again when a cover was moved or taken away while the picture was being read.
+- **Text Actions and automations** read a selection one at a time, so one can't put the other's copy on your clipboard.
 - **Sound**: the volume shown follows outputs that have only one main volume.
 - **Waiting less**: recent agent sessions, file reminders, running servers, the window list and the search for app updates read once where they read several times at the same moment.
 

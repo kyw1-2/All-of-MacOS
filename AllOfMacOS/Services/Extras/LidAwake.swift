@@ -15,6 +15,9 @@ final class LidAwake: AOMExtraService, ObservableObject {
     static let floors = [10, 20, 30, 50]
     static let usualFloor = 20
     private static let renewal: TimeInterval = 20
+    /// The first answer may have to wait for the helper to start; a renewal
+    /// still has to be answered within the lease.
+    private static let replyLimit: TimeInterval = 20
 
     static let shared = LidAwake()
 
@@ -41,6 +44,33 @@ final class LidAwake: AOMExtraService, ObservableObject {
         return nil
     }
 
+    /// Never pile up privileged lease renewals behind a slow helper. Events
+    /// may arrive between timer ticks; a minimum spacing leaves ample margin
+    /// within the helper's 45-second lease.
+    struct RenewalGate {
+        private(set) var pending: UUID?
+        private var next: TimeInterval = -.infinity
+
+        mutating func begin(now: TimeInterval) -> UUID? {
+            guard pending == nil, now >= next else { return nil }
+            let ticket = UUID()
+            pending = ticket
+            next = now + 10
+            return ticket
+        }
+
+        mutating func complete(_ ticket: UUID) -> Bool {
+            guard pending == ticket else { return false }
+            pending = nil
+            return true
+        }
+
+        mutating func reset() { pending = nil; next = -.infinity }
+    }
+
+    private var gate = RenewalGate()
+    private var replyTimeout: DispatchWorkItem?
+    private var session = UUID()
     private var connection: NSXPCConnection?
     private var timer: Timer?
     private var until = Date.distantPast
@@ -64,7 +94,8 @@ final class LidAwake: AOMExtraService, ObservableObject {
     }
 
     func start() {
-        guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        guard timer == nil, !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
+        session = UUID()
         if let refusal = Self.refusal(Self.facts(), floor: Self.floor) { end(refusal); return }
         until = Date().addingTimeInterval(TimeInterval(Self.minutes) * 60)
         state = .asking
@@ -81,6 +112,7 @@ final class LidAwake: AOMExtraService, ObservableObject {
     }
 
     func stop() {
+        session = UUID()
         letGo()
         if case .ended = state {} else { state = .off }
     }
@@ -88,6 +120,9 @@ final class LidAwake: AOMExtraService, ObservableObject {
     func settingsChanged() { look() }
 
     private func letGo() {
+        gate.reset()
+        replyTimeout?.cancel()
+        replyTimeout = nil
         timer?.invalidate()
         timer = nil
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -97,14 +132,27 @@ final class LidAwake: AOMExtraService, ObservableObject {
         guard let connection else { return }
         self.connection = nil
         // Ending the connection alone puts it back as well.
-        (connection.remoteObjectProxyWithErrorHandler { _ in connection.invalidate() } as? HardwareHelperProtocol)?.releaseLid { _ in connection.invalidate() }
+        guard let helper = connection.remoteObjectProxyWithErrorHandler({ _ in connection.invalidate() }) as? HardwareHelperProtocol else {
+            connection.invalidate()
+            return
+        }
+        helper.releaseLid { _ in connection.invalidate() }
+        // A missing reply must not keep the retired XPC session alive.
+        // Invalidating this captured old connection cannot touch a new one.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.replyLimit) { connection.invalidate() }
     }
 
     /// Off by itself: the switch goes with it, and why is said.
     private func end(_ reason: String) {
         state = .ended(reason)
+        let endedSession = session
         letGo()
-        DispatchQueue.main.async { MainActor.assumeIsolated { AOMExtras.shared.set(.lidAwake, on: false) } }
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.session == endedSession, case .ended = self.state else { return }
+                AOMExtras.shared.set(.lidAwake, on: false)
+            }
+        }
         AOMExtraNotice.warn("The Lid Lets the Mac Sleep Again", reason, key: "lidAwake")
     }
 
@@ -116,13 +164,24 @@ final class LidAwake: AOMExtraService, ObservableObject {
     }
 
     private func ask() {
+        guard let ticket = gate.begin(now: ProcessInfo.processInfo.systemUptime) else { return }
         do {
             let helper = try proxy()
             let mine = connection
+            let timeout = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.connection === mine, self.timer != nil, self.gate.complete(ticket) else { return }
+                    self.end("The hardware helper didn't answer.")
+                }
+            }
+            replyTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.replyLimit, execute: timeout)
             helper.holdLid { [weak self] refusal in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        guard let self, self.connection === mine, self.timer != nil else { return }
+                        guard let self, self.connection === mine, self.timer != nil, self.gate.complete(ticket) else { return }
+                        self.replyTimeout?.cancel()
+                        self.replyTimeout = nil
                         if let refusal { return self.end(refusal) }
                         guard self.state == .asking else { return }
                         self.state = .on(until: self.until)

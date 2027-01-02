@@ -208,7 +208,11 @@ final class ClipboardStore: ObservableObject {
     /// one that wasn't looked at yet is on the clipboard again at the end.
     /// Both were dropped: copying from a menu and using a Text Action within
     /// half a second left the copy out of the history.
-    func beginInternalSuppression() -> () -> Void {
+    ///
+    /// `originalWasRestored`: false when something newer is on the clipboard at
+    /// the end. Then that isn't the copy from before, and isn't recorded as
+    /// coming from that app.
+    func beginInternalSuppression(originalWasRestored: @escaping () -> Bool = { true }) -> () -> Void {
         if internalSuppressionCount == 0 { missedCopy = copyNotLookedAt() }
         internalSuppressionCount += 1
         lastChangeCount = pasteboard.changeCount
@@ -218,6 +222,7 @@ final class ClipboardStore: ObservableObject {
                 guard !released, let self else { return }
                 released = true
                 self.internalSuppressionCount = max(0, self.internalSuppressionCount - 1)
+                if !originalWasRestored() { self.missedCopy = nil }
                 // What AOM wrote and restored meanwhile is not history.
                 self.lastChangeCount = self.pasteboard.changeCount
                 guard self.internalSuppressionCount == 0, let missed = self.missedCopy else { return }

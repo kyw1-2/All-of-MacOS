@@ -196,9 +196,6 @@ enum SelectedTextReader {
         return AOMAX.string(focused, kAXSelectedTextAttribute)
     }
 
-    // On the main thread only, like everything here.
-    nonisolated(unsafe) private static var isCopying = false
-
     /// Pure: whether what is on the clipboard now can be the answer to the ⌘C.
     nonisolated static func isAnswer(types: [NSPasteboard.PasteboardType], asked: pid_t?, front: pid_t?) -> Bool {
         front == asked && !types.contains(.init("com.apple.is-remote-clipboard"))
@@ -211,24 +208,25 @@ enum SelectedTextReader {
         let pasteboard = NSPasteboard.general
         // One at a time: a second one would take the first one's copy for the
         // user's clipboard.
-        guard !isCopying else { completion(nil); return }
-        isCopying = true
+        guard !TextActionPasteboard.isReading else { completion(nil); return }
+        TextActionPasteboard.isReading = true
         let asked = NSWorkspace.shared.frontmostApplication?.processIdentifier
         PasteboardSnapshot.capture(pasteboard) { snapshot in
             guard let snapshot, !isCancelled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == asked else {
-                isCopying = false
+                TextActionPasteboard.isReading = false
                 completion(nil); return
             }
             let before = pasteboard.changeCount
             // 7.27: a counted hold, so the user's own pause is never touched.
-            let release = ClipboardStore.shared.beginInternalSuppression()
+            var isBack = true
+            let release = ClipboardStore.shared.beginInternalSuppression(originalWasRestored: { isBack })
             // 9.6.2: the clipboard is put back over the answer to this ⌘C and
             // nothing else. A copy that came from another device or after the
             // front app changed is the user's own: it stays, and isn't used.
             func finish(_ text: String?, answer: Int? = nil) {
-                if let answer, pasteboard.changeCount == answer { snapshot.restore(to: pasteboard) }
+                if let answer, pasteboard.changeCount == answer { isBack = snapshot.restore(to: pasteboard) } else { isBack = pasteboard.changeCount == before }
                 release()
-                isCopying = false
+                TextActionPasteboard.isReading = false
                 completion(text)
             }
             guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }

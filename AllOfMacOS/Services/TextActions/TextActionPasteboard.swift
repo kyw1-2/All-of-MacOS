@@ -38,10 +38,15 @@ enum TextActionPasteboard {
 
     /// Holds AOM's clipboard history; call the returned closure to let it go.
     /// A pause the person set stays as it was.
-    static func holdHistory() -> () -> Void {
+    static func holdHistory(originalWasRestored: @escaping () -> Bool = { true }) -> () -> Void {
         // 7.27: a counted hold, separate from the user's pause.
-        ClipboardStore.shared.beginInternalSuppression()
+        ClipboardStore.shared.beginInternalSuppression(originalWasRestored: originalWasRestored)
     }
+
+    /// Whether a selection is being read with ⌘C now, here or for an
+    /// automation: a second one would take the first one's copy for the
+    /// person's clipboard, and put that back.
+    static var isReading = false
 
     /// Calls `done` once the clipboard changes after `before` and has been
     /// still for a moment (some apps write in steps), or with false after
@@ -72,19 +77,22 @@ enum TextActionPasteboard {
     /// asked for it by hand, so it isn't done over a clipboard that takes long
     /// to put aside (9.2).
     static func readSelectionWithCopy(in app: NSRunningApplication, automatic: Bool, completion: @escaping (String?) -> Void) {
-        guard !IsSecureEventInputEnabled() else { completion(nil); return }
+        guard !isReading, !IsSecureEventInputEnabled() else { completion(nil); return }
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
         guard let saved = automatic ? PasteboardSnapshot.bounded(pasteboard) : .capture(pasteboard) else { completion(nil); return }
-        let release = holdHistory()
+        var isBack = true
+        let hold = holdHistory(originalWasRestored: { isBack })
+        isReading = true
+        func release() { isReading = false; hold() }
         guard press(keyC, in: app) else { release(); completion(nil); return }
         waitForChange(from: before) { changed in
-            guard changed else { release(); completion(nil); return }
+            guard changed else { isBack = pasteboard.changeCount == before; release(); completion(nil); return }
             let copied = pasteboard.changeCount
             let types = pasteboard.types?.map(\.rawValue) ?? []
             let string = pasteboard.string(forType: .string)
             // Put it back unless someone else wrote to the clipboard meanwhile.
-            if pasteboard.changeCount == copied { saved.restore(to: pasteboard) }
+            isBack = pasteboard.changeCount == copied && saved.restore(to: pasteboard)
             release()
             completion(TextActionsGate.copiedText(string: string, types: types))
         }
