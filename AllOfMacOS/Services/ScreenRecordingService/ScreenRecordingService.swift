@@ -449,7 +449,12 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
     func stopRecording(onSaved: (@MainActor (CaptureHistoryEntry) -> Void)? = nil) async throws -> URL? {
         guard isRecording, !isStopping else { return nil }
         isStopping = true
-        defer { isStopping = false }
+        CaptureCoordinator.shared.beginMovieSave()
+        var committed = false
+        defer {
+            isStopping = false
+            if !committed { CaptureCoordinator.shared.endMovieSave(nil) }
+        }
         isRecording = false; pipeline?.close(); stopCursorSampling(); stopOverlays()
         RecordingFocus.release()
         let bubblePlacement = RecordingCameraBubble.shared.placement(recording: recordingRect)
@@ -558,6 +563,8 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         CaptureHistory.afterPendingWrites { isListed in
             if isListed(entry.id) || !isKept { Task { @MainActor in RecordingRecovery.remove(url) } }
         }
+        committed = true
+        CaptureCoordinator.shared.endMovieSave(entry)
         CaptureCoordinator.shared.showRecordingOverlay(for: entry)
         let outcome = Self.stopOutcome(interruption: interruption, warnings: warnings, file: presentation.lastPathComponent)
         if wantsGIF {

@@ -14,6 +14,7 @@ enum CaptureActions {
     /// outputs in tests so no real clipboard, save folder or HUD is touched.
     struct Output {
         var clipboardRevision: @MainActor () -> CaptureClipboardRevision = { CaptureClipboardRevision() }
+        var copyMovie: @MainActor (URL) -> Bool = { ScreenCaptureService.shared.copyFileToClipboard($0) }
         var copyImage: (CaptureResult) async throws -> Void = { try await ScreenCaptureService.shared.copyToClipboardAsync($0) }
         var writeImage: (CaptureResult) async throws -> URL = { try await ScreenCaptureService.shared.writeToDiskAsync($0) }
         var recognize: (CGImage, Bool) async throws -> String = { try await TextRecognitionService.recognize($0, keepsLineBreaks: $1) }
@@ -70,7 +71,7 @@ enum CaptureActions {
             do { try revision.check() }
             catch { output.notify("Couldn't Copy", error.localizedDescription); completion?(false); return }
             guard let url = entry.playableVideoURL,
-                  ScreenCaptureService.shared.copyFileToClipboard(url) else {
+                  output.copyMovie(url) else {
                 output.notify("Couldn't Copy", "The MP4 file is unavailable.")
                 completion?(false); return
             }

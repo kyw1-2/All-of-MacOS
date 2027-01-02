@@ -173,4 +173,39 @@ final class ConnectedCaptureTests: XCTestCase {
         XCTAssertTrue(ok)
         XCTAssertEqual(board.string(forType: .string), "width 5")
     }
+
+    func testCopyDuringMovieSaveWaitsForMP4AndNeverFallsBackOnFailure() throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        let history = CaptureHistory(directory: root)
+        let movie = root.appendingPathComponent("take.mp4")
+        let picture = try capture(width: 4, kind: .videoRecording)
+        let coordinator = CaptureCoordinator.shared
+        let previous = CaptureActions.output
+        let board = NSPasteboard.withUniqueName()
+        defer {
+            CaptureActions.output = previous
+            board.releaseGlobally()
+            CaptureHistory.drainPendingWritesForQuit()
+            try? FileManager.default.removeItem(at: root)
+        }
+        CaptureActions.output.clipboardRevision = { CaptureClipboardRevision(board) }
+        CaptureActions.output.notify = { _, _ in }
+        CaptureActions.output.copyMovie = { url in
+            board.clearContents()
+            return board.writeObjects([url as NSURL])
+        }
+        try Data([1]).write(to: movie)
+        let entry = history.add(picture, url: movie)
+        for succeeds in [false, true] {
+            var copied: Bool?
+            coordinator.beginMovieSave()
+            CaptureActions.copyLastCapture { copied = $0 }
+            XCTAssertNil(copied)
+            XCTAssertNil(board.string(forType: .fileURL))
+            coordinator.endMovieSave(succeeds ? entry : nil)
+            XCTAssertEqual(copied, succeeds)
+            XCTAssertEqual(board.string(forType: .fileURL), succeeds ? movie.absoluteString : nil)
+        }
+    }
 }

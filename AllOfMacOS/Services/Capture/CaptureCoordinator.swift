@@ -56,8 +56,21 @@ final class CaptureCoordinator {
         if !occupied { waiting?.append { entry in if let entry { receive(entry) } } }
     }
 
+    // Stopping a recording does not reserve the screenshot selector. Wait
+    // only through the MP4 commit, not the optional GIF made afterwards.
+    private var waitingForMovie: [@MainActor (CaptureHistoryEntry?) -> Void]?
+
+    func beginMovieSave() { waitingForMovie = [] }
+
+    func endMovieSave(_ entry: CaptureHistoryEntry?) {
+        let callbacks = waitingForMovie ?? []
+        waitingForMovie = nil
+        for callback in callbacks { callback(entry) }
+    }
+
     func whenLatestReady(_ use: @escaping @MainActor (CaptureHistoryEntry?) -> Void) {
         if waiting != nil { waiting?.append(use) }
+        else if waitingForMovie != nil { waitingForMovie?.append(use) }
         else { use(CaptureHistory.shared.mostRecent) }
     }
 
