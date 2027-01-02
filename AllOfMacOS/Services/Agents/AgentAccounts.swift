@@ -64,7 +64,7 @@ final class AgentAccounts: ObservableObject {
          codexHome: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true), queue: DispatchQueue = AgentLimitsMonitor.askQueue,
          environment: @escaping @MainActor () -> [String: String] = { PaletteAgentSession.environment },
          commands: @escaping @Sendable (CodingAgent) -> [String] = { AgentLimitsMonitor.commands(of: $0) },
-         readStandalone: @escaping @Sendable ([String], [String: String]) -> CodexWho.Owner? = AgentAccounts.commandOwner) {
+         readStandalone: @escaping @Sendable ([String], [String: String]) -> CodexWho.Owner? = { AgentAccounts.commandOwner($0, $1) }) {
         self.readStandalone = readStandalone
         (self.folders, self.codexHome, self.queue, self.environment, self.commands) = (folders, codexHome, queue, environment, commands)
         all = folders.read()
