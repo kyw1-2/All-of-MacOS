@@ -5,10 +5,12 @@ import XCTest
 @MainActor
 final class MCPEnvelopeTests: XCTestCase {
     func testOnlyWellFormedJSONRPCRequestsAreDispatchable() {
-        for id: Any in ["a", 0, -1, 1.0] {
+        let valid: [Any] = ["a", 0, -1, 1.0]
+        for id in valid {
             if case .request = ClipboardMCPHandler.envelope(["jsonrpc": "2.0", "id": id, "method": "tools/call"]) {} else { XCTFail("valid request refused") }
         }
-        for id: Any in [NSNull(), true, 1.5, ["id"], 9_007_199_254_740_992.0] {
+        let invalid: [Any] = [NSNull(), true, 1.5, ["id"], 9_007_199_254_740_992.0]
+        for id in invalid {
             if case .invalid = ClipboardMCPHandler.envelope(["jsonrpc": "2.0", "id": id, "method": "tools/call"]) {} else { XCTFail("invalid request admitted") }
         }
         if case .invalid = ClipboardMCPHandler.envelope(["jsonrpc": "1.0", "id": 1, "method": "tools/call"]) {} else { XCTFail("wrong protocol version admitted") }
