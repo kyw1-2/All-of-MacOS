@@ -122,6 +122,25 @@ extension AOMMacInstrument {
 
     static let networkID = "network"
 
+    /// How full its ring is; nil for the network, which has no whole.
+    var share: Double? {
+        switch ticks {
+        case .share(let share, _): share
+        case .history(let values): values.last ?? 0
+        case .flow: nil
+        }
+    }
+
+    var symbol: String {
+        switch id {
+        case Self.networkID: figure == "Offline" ? "wifi.slash" : "arrow.up.arrow.down"
+        case "cpu": "cpu"
+        case "memory": "memorychip"
+        case "battery": "battery.75percent"
+        default: "internaldrive"
+        }
+    }
+
     /// What the Mac is connected by; nil when it is offline.
     @MainActor static func networkName(_ monitor: SystemStatusMonitor) -> String? {
         monitor.address.map { SystemStatus.networkLabel(ssid: monitor.wifiSSID, kind: monitor.networkKind, interface: $0.interface) }
