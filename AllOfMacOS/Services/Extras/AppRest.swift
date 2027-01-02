@@ -44,6 +44,47 @@ final class AppRest: ObservableObject, AOMExtraService {
         var isStopped: Bool
         /// Up for a moment, until then.
         var upUntil: Date?
+        var visitToken: UUID?
+    }
+
+    /// Family enumeration is a whole process-table read. A request for a
+    /// single PID remains in flight after cancellation until its callback
+    /// finishes, but can no longer put the app to rest.
+    struct FamilyRequests {
+        private struct Request { let ticket: UUID; var valid = true }
+        private var pending: [pid_t: Request] = [:]
+
+        func contains(_ pid: pid_t) -> Bool { pending[pid] != nil }
+
+        mutating func begin(_ pid: pid_t) -> UUID? {
+            guard pending[pid] == nil else { return nil }
+            let ticket = UUID()
+            pending[pid] = Request(ticket: ticket)
+            return ticket
+        }
+
+        mutating func invalidate(_ pid: pid_t) { pending[pid]?.valid = false }
+
+        mutating func invalidateAll() {
+            for pid in Array(pending.keys) { invalidate(pid) }
+        }
+
+        mutating func finish(_ pid: pid_t, ticket: UUID) -> Bool {
+            guard let request = pending[pid], ticket == request.ticket else { return false }
+            pending[pid] = nil
+            return request.valid
+        }
+    }
+
+    enum VisitExpiry: Equatable { case stale, again(Date), ended }
+
+    /// Called while holding the shared state lock: a newly extended visit
+    /// cannot race a separate check and removal by the old timer.
+    nonisolated static func expireVisit(_ all: inout [pid_t: Rest], pid: pid_t, ticket: UUID, now: Date) -> VisitExpiry {
+        guard let rest = all[pid], rest.visitToken == ticket, let until = rest.upUntil else { return .stale }
+        if until > now { return .again(until) }
+        all[pid] = nil
+        return .ended
     }
 
     /// Read from any thread: whoever asks an app something wakes it first.
@@ -55,6 +96,8 @@ final class AppRest: ObservableObject, AOMExtraService {
     private var observers: [NSObjectProtocol] = []
     private var gate: NSKeyValueObservation?
     private var waits: [pid_t: DispatchWorkItem] = [:]
+    private var familyRequests = FamilyRequests()
+    private var shutdownTicket: UUID?
     /// Chosen apps that make or record sound, and so don't rest.
     private var heard: Set<pid_t> = []
     private var sound: AOMSoundWatch?
@@ -77,11 +120,20 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     private var way: Way { UserDefaults.standard.string(forKey: Self.wayKey).flatMap(Way.init(rawValue:)) ?? .slow }
     private var delay: TimeInterval { TimeInterval(UserDefaults.standard.object(forKey: Self.delayKey) as? Int ?? Self.usualDelay) }
+    private struct Policy: Equatable {
+        var way: Way
+        var delay: TimeInterval
+        var apps: Set<String>
+    }
+    private var policy: Policy?
+    private var configuredPolicy: Policy { Policy(way: way, delay: delay, apps: Set(Self.apps.ids().map { $0.lowercased() })) }
 
     // MARK: On and off
 
     func start() {
+        guard !isRunning else { return }
         isRunning = true
+        policy = configuredPolicy
         AOMAX.willAsk = { AppRest.touch($0) }
         let center = NSWorkspace.shared.notificationCenter
         func hear(_ name: Notification.Name, _ work: @escaping @MainActor (AppRest, pid_t?) -> Void) {
@@ -101,11 +153,14 @@ final class AppRest: ObservableObject, AOMExtraService {
         hear(NSWorkspace.willSleepNotification) { rest, _ in rest.availability.asleep = true; rest.wakeAll() }
         hear(NSWorkspace.willPowerOffNotification) { rest, _ in
             rest.availability.shuttingDown = true
+            let ticket = UUID()
+            rest.shutdownTicket = ticket
             rest.wakeAll()
             // Nobody says that a shutdown was cancelled.
             DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak rest] in
                 MainActor.assumeIsolated {
-                    guard let rest, rest.isRunning, rest.availability.shuttingDown else { return }
+                    guard let rest, rest.isRunning, rest.availability.shuttingDown, rest.shutdownTicket == ticket else { return }
+                    rest.shutdownTicket = nil
                     rest.availability.shuttingDown = false
                     rest.planAll()
                 }
@@ -124,6 +179,8 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     func stop() {
         isRunning = false
+        policy = nil
+        shutdownTicket = nil
         availability = Availability()
         AOMAX.willAsk = { _ in }
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -137,6 +194,13 @@ final class AppRest: ObservableObject, AOMExtraService {
     }
 
     func settingsChanged() {
+        let updated = configuredPolicy
+        if updated != policy {
+            policy = updated
+            waits.values.forEach { $0.cancel() }
+            waits = [:]
+            familyRequests.invalidateAll()
+        }
         let stops = way == .stop
         for (pid, rest) in Self.resting.value where rest.isStopped != stops || !isChosen(pid) { wake(pid) }
         planAll()
@@ -218,7 +282,7 @@ final class AppRest: ObservableObject, AOMExtraService {
         if !Self.apps.ids().isEmpty {
             for app in NSWorkspace.shared.runningApplications where Self.apps.contains(app.bundleIdentifier) {
                 let pid = app.processIdentifier
-                if known[pid] == nil, waits[pid] == nil, isChosen(pid) { plan(pid, after: delay) }
+                if known[pid] == nil, waits[pid] == nil, !familyRequests.contains(pid), isChosen(pid) { plan(pid, after: delay) }
             }
         }
         for (pid, wait) in waits where !isChosen(pid) {
@@ -236,7 +300,7 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     private func lookAtFamily(_ pid: pid_t) {
         waits[pid] = nil
-        guard isChosen(pid), let root = AppRestMember.current(pid) else { return }
+        guard isChosen(pid), let root = AppRestMember.current(pid), let ticket = familyRequests.begin(pid) else { return }
         let others = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
             .union([getpid()]).subtracting([pid])
         let stops = way == .stop
@@ -244,11 +308,18 @@ final class AppRest: ObservableObject, AOMExtraService {
         queue.async {
             // 9.6.2: when nobody can say whether it plays or records, it isn't
             // stopped, only slowed down.
+            let family = Self.members(of: root, others: others)
+            // The full process table may be slow. Read audio last, as close
+            // to admission as possible rather than before that enumeration.
             let sound = AOMInUse.sound(), heard = sound.map { $0.playing.union($0.recording) } ?? []
             let stops = stops && sound != nil
-            let family = heard.contains(pid) ? nil : Self.members(of: root, others: others)
             AOMMain.async { [weak self] in
-                guard let self, self.epoch == epoch, AppRestMember.current(pid) == root else { return }
+                guard let self else { return }
+                let valid = self.familyRequests.finish(pid, ticket: ticket)
+                guard valid, self.epoch == epoch, AppRestMember.current(pid) == root else {
+                    self.planAll()
+                    return
+                }
                 if heard.contains(pid) { self.heard.insert(pid); return }
                 guard let family else { return }
                 self.layDown(pid, Rest(members: family, isStopped: stops && self.way == .stop))
@@ -264,8 +335,12 @@ final class AppRest: ObservableObject, AOMExtraService {
         all[pid] = found
         // An app not protected by a running guard is left as it is.
         guard protect(all) else { return }
-        Self.resting.withValue { $0[pid] = found }
-        Self.apply(found)
+        // The state and the process change are one critical section. An AX
+        // caller lifting this app must not return before a pending stop.
+        Self.resting.withValue { all in
+            all[pid] = found
+            Self.apply(found)
+        }
         changed()
     }
 
@@ -316,14 +391,19 @@ final class AppRest: ObservableObject, AOMExtraService {
 
     private func wake(_ pid: pid_t) {
         waits.removeValue(forKey: pid)?.cancel()
-        guard let rest = Self.resting.withValue({ $0.removeValue(forKey: pid) }) else { return }
-        Self.lift(rest)
+        familyRequests.invalidate(pid)
+        guard let rest = Self.resting.withValue({ all -> Rest? in
+            guard let rest = all.removeValue(forKey: pid) else { return nil }
+            Self.lift(rest)
+            return rest
+        }) else { return }
         if !rest.isStopped { liftNewcomers(of: pid, but: rest) }
         changed()
     }
 
     private func wakeAll() {
         epoch &+= 1
+        familyRequests.invalidateAll()
         heard = []
         waits.values.forEach { $0.cancel() }
         waits = [:]
@@ -348,16 +428,20 @@ final class AppRest: ObservableObject, AOMExtraService {
     /// Wakes a stopped app for a moment, from any thread; one that isn't, isn't touched.
     nonisolated static func touch(_ pid: pid_t) {
         let until = Date().addingTimeInterval(visit)
-        let woken = resting.withValue { all -> (rest: Rest, isFirst: Bool)? in
+        let started = resting.withValue { all -> UUID? in
             guard var rest = all[pid], rest.isStopped else { return nil }
-            let isFirst = rest.upUntil == nil
-            rest.upUntil = until
+            rest.upUntil = max(rest.upUntil ?? until, until)
+            if rest.visitToken != nil { all[pid] = rest; return nil }
+            let token = UUID()
+            rest.visitToken = token
             all[pid] = rest
-            return (rest, isFirst)
+            // Restore before releasing the lock: another AX caller must not
+            // observe a visit in progress while the process is still stopped.
+            lift(rest)
+            return token
         }
-        guard let woken, woken.isFirst else { return }
-        lift(woken.rest)
-        AOMMain.async { shared.layDownAgain(pid, at: until) }
+        guard let started else { return }
+        AOMMain.async { shared.layDownAgain(pid, ticket: started, at: until) }
     }
 
     /// Wakes an app that is asked to quit, and leaves it up: it may have to save first.
@@ -367,15 +451,19 @@ final class AppRest: ObservableObject, AOMExtraService {
         AOMMain.async { shared.wake(pid) }
     }
 
-    private func layDownAgain(_ pid: pid_t, at date: Date) {
+    private func layDownAgain(_ pid: pid_t, ticket: UUID, at date: Date) {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, date.timeIntervalSinceNow)) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let until = Self.resting.value[pid]?.upUntil else { return }
-                if until.timeIntervalSinceNow > 0.1 { return self.layDownAgain(pid, at: until) }
-                // Looked at anew: it may have started something, or play now.
-                Self.resting.withValue { $0[pid] = nil }
-                self.changed()
-                self.lookAtFamily(pid)
+                guard let self else { return }
+                let expiry = Self.resting.withValue { all in Self.expireVisit(&all, pid: pid, ticket: ticket, now: Date()) }
+                switch expiry {
+                case .stale: return
+                case .again(let until): self.layDownAgain(pid, ticket: ticket, at: until)
+                case .ended:
+                    // Looked at anew: it may have started something, or play now.
+                    self.changed()
+                    self.lookAtFamily(pid)
+                }
             }
         }
     }
