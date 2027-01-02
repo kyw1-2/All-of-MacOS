@@ -189,6 +189,7 @@ enum WaitFor {
         private var baseline = Baseline()
         private var news: AnyCancellable?
         private var timer: Timer?
+        private var timeout: Timer?
         private var isLooking = false, looksAgain = false
         private var isOver = false
 
@@ -205,6 +206,15 @@ enum WaitFor {
         }
 
         func begin() {
+            // A file probe on an unavailable volume can outlive the entire wait.
+            // Keep the deadline on main, independent of the outstanding probe.
+            // Zero means try once. Allow that first background check to return.
+            let left = deadline - probe.now()
+            let alarm = Timer(timeInterval: left > 0 ? left : 1, repeats: false) { _ in
+                MainActor.assumeIsolated { self.end(!self.isCancelled() && self.goesOnAfterTimeout) }
+            }
+            timeout = alarm
+            RunLoop.main.add(alarm, forMode: .common)
             switch condition {
             case "clipboardChange": baseline.clipboard = probe.clipboardChangeCount()
             case "appRunning", "appQuit": news = follow(NSWorkspace.shared.publisher(for: \.runningApplications).map { _ in }.eraseToAnyPublisher())
@@ -225,10 +235,11 @@ enum WaitFor {
             isLooking = true
             timer?.invalidate()
             timer = nil
+            let report: @MainActor @Sendable (Bool, String?) -> Void = { [weak self] in self?.saw($0, window: $1) }
             WaitFor.queue.async { [condition, target, probe, baseline] in
                 let window = condition.hasPrefix("window") ? probe.focusedWindow() : nil
                 let holds = WaitFor.isSatisfied(condition: condition, target: target, since: baseline, window: window, probe: probe)
-                AOMMain.async { self.saw(holds, window: window) }
+                AOMMain.async { report(holds, window) }
             }
         }
 
@@ -248,7 +259,10 @@ enum WaitFor {
         }
 
         private func end(_ held: Bool) {
+            guard !isOver else { return }
             isOver = true
+            timeout?.invalidate()
+            timeout = nil
             news = nil
             timer?.invalidate()
             timer = nil
