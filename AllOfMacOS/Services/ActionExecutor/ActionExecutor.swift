@@ -72,6 +72,11 @@ class ActionExecutor {
         let before = triggersByID
         let after = Dictionary(next.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for id in Set(before.keys).union(after.keys) where groupsChanged || before[id] != after[id] {
+            let recorder = ShortcutDiagnosticSession.shared
+            if let diagnostic = recorder.forAutomation(id) {
+                recorder.note(diagnostic, .changed)
+                AOMMain.now { recorder.finish(diagnostic) }
+            }
             cancelSequence(id)
         }
         activationGroups = groups
@@ -153,7 +158,20 @@ class ActionExecutor {
     /// Physical inputs enter here; editor tests and Named Trigger calls never start a hold loop.
     static func fire(triggerID: UUID, fallbackActions: [TriggerAction], fromTrackpad: Bool = false,
                      isHeld: (() -> Bool)? = nil, pointerOrigin: Bool = false) {
-        guard TriggerGate.admit(triggerID: triggerID, trigger: nil, redispatch: { fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad, isHeld: isHeld, pointerOrigin: pointerOrigin) }) else { return }
+        let recorder = ShortcutDiagnosticSession.shared
+        let diagnostic = recorder.forAutomation(triggerID)
+        recorder.note(diagnostic, .matched)
+        fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad,
+             isHeld: isHeld, pointerOrigin: pointerOrigin, diagnostic: diagnostic)
+    }
+
+    private static func fire(triggerID: UUID, fallbackActions: [TriggerAction], fromTrackpad: Bool,
+                             isHeld: (() -> Bool)?, pointerOrigin: Bool, diagnostic: ShortcutDiagnosticSession.Ticket?) {
+        let recorder = ShortcutDiagnosticSession.shared
+        guard TriggerGate.admit(triggerID: triggerID, trigger: nil, diagnostic: diagnostic, redispatch: {
+            fire(triggerID: triggerID, fallbackActions: fallbackActions, fromTrackpad: fromTrackpad,
+                 isHeld: isHeld, pointerOrigin: pointerOrigin, diagnostic: diagnostic)
+        }) else { return }
         let trigger = triggersByID[triggerID]
         // Keyboard, mouse-button, drawing and system inputs all funnel through
         // here, so their runs are counted once at dispatch. The trackpad
@@ -167,7 +185,7 @@ class ActionExecutor {
         let startModifiers = NSEvent.modifierFlags.rawValue & TriggerResolver.modifierMask
         let run: (@escaping (Bool) -> Void) -> Void = { done in
             executeActions(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID,
-                           pointerOrigin: pointerOrigin, completion: done)
+                           pointerOrigin: pointerOrigin, diagnostic: diagnostic, completion: done)
         }
         // 9.3.1: a short press can be over before the main thread gets here. The
         // key was kept from the app in front, so it runs once; it did nothing.
@@ -175,7 +193,7 @@ class ActionExecutor {
               isHeld() || trigger.delayBeforeTriggeringMs > 0 else {
             run { _ in }; return
         }
-        guard holds[triggerID] == nil, holds.count < 16 else { return }
+        guard holds[triggerID] == nil, holds.count < 16 else { recorder.note(diagnostic, .busy); return }
         let repeater = HoldRepeater(delayMs: trigger.holdDelayMs, intervalMs: trigger.holdIntervalMs,
             isHeld: {
                 isHeld() && TriggerSuppression.shared.allows(trigger) && externalBundleID == startApp &&
@@ -186,12 +204,13 @@ class ActionExecutor {
         repeater.start { holds.removeValue(forKey: triggerID); cancelSequence(triggerID) }
     }
     static func executeActions(_ actions: [TriggerAction], fromTrackpad: Bool = false,
-                               triggerID: UUID? = nil, pointerOrigin: Bool = false, kept: [UUID] = [], completion: ((Bool) -> Void)? = nil) {
+                               triggerID: UUID? = nil, pointerOrigin: Bool = false, kept: [UUID] = [],
+                               diagnostic: ShortcutDiagnosticSession.Ticket? = nil, completion: ((Bool) -> Void)? = nil) {
         let id = triggerID ?? UUID()
         let context = ExecutionContext()
         context.pointerOrigin = pointerOrigin
         context.kept = kept
-        execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: context, path: [id], completion: completion)
+        execute(actions, fromTrackpad: fromTrackpad, triggerID: id, context: context, path: [id], diagnostic: diagnostic, completion: completion)
     }
 
     /// The Named Triggers called `name` that apply in the frontmost app now;
@@ -212,23 +231,26 @@ class ActionExecutor {
 
     @discardableResult
     private static func execute(_ actions: [TriggerAction], fromTrackpad: Bool, triggerID: UUID,
-                                context: ExecutionContext, path: [UUID], completion: ((Bool) -> Void)?) -> Bool {
-        guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { completion?(false); return false }
+                                context: ExecutionContext, path: [UUID], diagnostic: ShortcutDiagnosticSession.Ticket? = nil, completion: ((Bool) -> Void)?) -> Bool {
+        let diagnosticLog = ShortcutDiagnosticSession.shared
+        guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { diagnosticLog.note(diagnostic, .invalid); completion?(false); return false }
         context.remainingCalls -= 1
         let policy = triggersByID[triggerID]?.executionPolicy ?? .ignoreWhileRunning
         let active = sequences.values.filter { $0.triggerID == triggerID }
         if !active.isEmpty {
             switch policy {
             case .ignoreWhileRunning:
+                diagnosticLog.note(diagnostic, .busy)
                 if path.count == 1 { AutomationRuns.missed([triggerID], .busy) }
                 completion?(false)
                 return false
             case .restart: cancelInvocations(triggerID)
-            case .parallel: guard active.count < 4 else { completion?(false); return false }
+            case .parallel: guard active.count < 4 else { diagnosticLog.note(diagnostic, .busy); completion?(false); return false }
             }
         }
-        guard sequences.count < 32 else { completion?(false); return false }
+        guard sequences.count < 32 else { diagnosticLog.note(diagnostic, .busy); completion?(false); return false }
         if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) {
+            diagnosticLog.note(diagnostic, .invalid)
             GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return false
         }
         // The runs of an automation the person made; a menu's or a button's own
@@ -308,6 +330,7 @@ class ActionExecutor {
                 }
             }
         }
+        diagnosticLog.note(diagnostic, .dispatched)
         runner.run(actions, isChecked: true) { [weak runner] ok in
             sequences.removeValue(forKey: key)
             if visibleRuns.removeValue(forKey: key) != nil {
@@ -315,6 +338,13 @@ class ActionExecutor {
             }
             let wasCancelled = context.cancelled || runner?.wasCancelled == true
             if let run = record?.finished(ok: ok, cancelled: wasCancelled, power: SystemConditions.current().powerSource) {
+                switch run.outcome {
+                case .noMatch: diagnosticLog.note(diagnostic, .noCondition)
+                case .noPermission: diagnosticLog.note(diagnostic, .permissionMissing)
+                case .failed: diagnosticLog.note(diagnostic, .failed)
+                case .stopped: diagnosticLog.note(diagnostic, .stopped)
+                default: diagnosticLog.note(diagnostic, ok ? .completed : .failed)
+                }
                 AOMMain.now { AutomationRuns.shared.add(run, steps: actions) }
             }
             // The run itself; a Named Trigger it called is one of its steps.

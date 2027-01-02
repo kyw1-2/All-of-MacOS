@@ -805,6 +805,8 @@ extension QuickCommandPalette {
                 PaletteShortcutSheet.shared.showForPreviousApp()
             }
         }
+        command("diagnostics.shortcut.explain", "Explain this Shortcut", "Observe one AOM binding for 20 seconds · 단축키 실행 진단", "questionmark.diamond",
+                keywords: "shortcut gesture automation collision conflict diagnostics 단축키 충돌 진단 제스처 자동화") { ShortcutExplanationView.show() }
         let holdOn = PaletteShortcutSheet.shared.isEnabled
         command("menus.holdCommand", holdOn ? "Turn Off Hold ⌘ for Shortcuts" : "Turn On Hold ⌘ for Shortcuts",
                 "Hold ⌘ in any app to see its menu shortcuts · ⌘ 길게 눌러 단축키 보기", "command",
