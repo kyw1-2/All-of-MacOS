@@ -680,6 +680,7 @@ class PresetManager {
 
     static func prepareRestore(of url: URL, readSidecar: Bool = true) throws -> PreparedRestore {
         let preset = try decodePresetFile(url, isOwn: true)
+        _ = try verifiedMasterData(preset)
         let sidecar = settingsURL(forBackup: url)
         var settings: SettingsSnapshot?
         if readSidecar,
@@ -887,15 +888,20 @@ class PresetManager {
         return persistError
     }
 
+    // A compact import can fit the reader's limit but exceed it once the
+    // master includes indentation and defaults omitted by an older version.
+    // Check the actual master representation before replacing either copy.
+    private static func verifiedMasterData(_ preset: Preset) throws -> Data {
+        let data = try PresetCodec.encode(preset)
+        // A half-typed pattern can be saved even though it cannot run yet.
+        _ = try PresetCodec.decode(data, isOwn: true)
+        return data
+    }
+
     private func persist(_ preset: Preset, createBackup: Bool) {
         do {
             guard !masterWritesBlocked else { throw PresetWriteBlocked() }
-            let data = try PresetCodec.encode(preset)
-            // 9.4: its own file. One step that can't run as it is (a variable
-            // called "점수", half a pattern) had the whole save refused, and
-            // every change after it was gone at the next launch. Reading,
-            // backups and a restore take the same: they change together.
-            _ = try PresetCodec.decode(data, isOwn: true)
+            let data = try Self.verifiedMasterData(preset)
             try data.write(to: masterPresetURL, options: .atomic)
             trackpadStore?.saveAsync(preset, verified: data)
             if createBackup {
@@ -968,7 +974,9 @@ class PresetManager {
     }
 
     func importPreset(from url: URL) throws -> Preset {
-        try Self.decodePresetFile(url)
+        let preset = try Self.decodePresetFile(url)
+        _ = try Self.verifiedMasterData(preset)
+        return preset
     }
 
     /// The confirmation must not accept a larger file than Restore can open.
@@ -986,7 +994,7 @@ class PresetManager {
     @discardableResult
     func snapshotBeforeReplacing(_ preset: Preset, reason: String, directory: URL = PresetManager.backupDirectory,
                                  settings defaults: UserDefaults = .standard, protecting: URL? = nil) -> URL? {
-        guard let data = try? PresetCodec.encode(preset) else { return nil }
+        guard let data = try? Self.verifiedMasterData(preset) else { return nil }
         return Self.saveBackup(data: data, reason: reason, directory: directory, settings: defaults, protecting: protecting)
     }
 }
