@@ -89,9 +89,10 @@ final class LocalServersModel: ObservableObject {
             let isSystem = LocalServer.isSystem(path: path)
             let name = app?.name ?? (isSystem ? PaletteProcesses.outerApp(of: path) : nil)
                 ?? LocalServer.name(program: program, arguments: LocalServer.arguments(of: pid))
+            let folder = isSystem ? nil : AgentProcessPeek.workingFolder(pid).map { LocalServer.project(of: $0) }
+            guard PaletteProcesses.bsd(pid)?.started == process.started else { return nil }
             return LocalServer(pid: pid, started: process.started, name: name, ports: ports,
-                               folder: isSystem ? nil : AgentProcessPeek.workingFolder(pid).map { LocalServer.project(of: $0) },
-                               isSystem: isSystem,
+                               folder: folder, isSystem: isSystem,
                                isProtected: PaletteProcesses.isProtected(pid: pid, name: process.name, path: path, bundleID: app?.bundleID), endpoints: endpoints)
         }.sorted { ($0.isSystem ? 1 : 0, $0.ports[0].port, $0.pid) < ($1.isSystem ? 1 : 0, $1.ports[0].port, $1.pid) }
     }

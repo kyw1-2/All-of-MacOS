@@ -137,8 +137,10 @@ final class NetworkThroughput: ObservableObject {
 
     /// "1.2 MB/s", "340 KB/s", "0 KB/s" (the formatter writes "Zero KB").
     nonisolated static func format(_ bytesPerSecond: Double) -> String {
+        guard bytesPerSecond.isFinite else { return "—" }
         guard bytesPerSecond >= 1 else { return "0 KB/s" }
-        return ByteCountFormatter.string(fromByteCount: Int64(max(0, bytesPerSecond)), countStyle: .binary) + "/s"
+        let bytes = bytesPerSecond >= Double(Int64.max) ? Int64.max : Int64(bytesPerSecond)
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary) + "/s"
     }
 }
 
@@ -303,13 +305,18 @@ final class AppTraffic: ObservableObject {
     nonisolated static func counters(_ text: String) -> Counters? {
         var counters: Counters?
         for line in text.split(whereSeparator: \.isNewline) {
-            if line.hasPrefix(",") { counters = line == ",bytes_in,bytes_out" || line.hasPrefix(",bytes_in,bytes_out,") ? [:] : nil; continue }
-            let fields = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard fields.count >= 3, let dot = fields[0].lastIndex(of: "."),
-                  let pid = Int(fields[0][fields[0].index(after: dot)...]),
-                  let received = Double(fields[1]), let sent = Double(fields[2]),
-                  received.isFinite, sent.isFinite, received >= 0, sent >= 0 else { continue }
-            counters?[pid] = (String(fields[0][..<dot]), received, sent)
+            guard let fields = NettopCSV.fields(line), let first = fields.first else { counters = nil; continue }
+            if first.isEmpty {
+                counters = fields.count >= 3 && fields[1] == "bytes_in" && fields[2] == "bytes_out"
+                    && fields.dropFirst(3).allSatisfy(\.isEmpty) ? [:] : nil
+                continue
+            }
+            guard counters != nil, fields.count >= 3, fields.dropFirst(3).allSatisfy(\.isEmpty),
+                  let process = NettopCSV.process(first), counters?[process.pid] == nil,
+                  let received = UInt64(fields[1]), let sent = UInt64(fields[2]) else {
+                counters = nil; continue
+            }
+            counters?[process.pid] = (process.name, Double(received), Double(sent))
         }
         return counters
     }

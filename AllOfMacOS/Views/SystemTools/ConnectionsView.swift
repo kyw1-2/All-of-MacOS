@@ -93,7 +93,7 @@ struct ConnectionsView: View {
                 AOMFootnote("Connections are observed by nettop; direction and public exposure are unverified.",
                             detail: "Peer and local endpoint are shown, including loopback. AOM cannot infer who initiated a connection or whether a port is reachable from the internet. The existing opt-in alert excludes loopback.")
             case .listening:
-                snapshotStatus(at: servers.lastRead, problem: nil)
+                snapshotStatus(at: servers.lastRead, problem: nil, attemptedOnly: true)
                 listeningList
                 AOMFootnote("TCP listeners visible to this user. A bind is not a reachability test.",
                             detail: "The kernel may not report processes of other users, protected processes or every open descriptor. No listener observed does not prove the port is closed. Loopback, wildcard and specific addresses describe the observed bind only; firewall and routing are unverified.")
@@ -131,9 +131,9 @@ struct ConnectionsView: View {
         if visible && screenActive && mode == .traffic { traffic.start(view: trafficOwner) } else { traffic.stop(view: trafficOwner) }
     }
 
-    private func snapshotStatus(at: Date?, problem: String?) -> some View {
+    private func snapshotStatus(at: Date?, problem: String?, attemptedOnly: Bool = false) -> some View {
         HStack {
-            Text(at.map { "Last observation: \($0.formatted(date: .omitted, time: .standard))" } ?? "Waiting for an observation…")
+            Text(at.map { (attemptedOnly ? "Last scan attempt: " : "Last observation: ") + $0.formatted(date: .omitted, time: .standard) } ?? "Waiting for an observation…")
                 .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             if let problem { Text(problem + (at == nil ? "" : " · previous snapshot shown")).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
             Spacer()
@@ -168,7 +168,7 @@ struct ConnectionsView: View {
                             HStack {
                                 Text(event.date.aomTime).font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                 Text(event.process).font(AOMFont.callout.weight(.medium))
-                                Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
+                                Image(systemName: "arrow.left.and.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("Observed peer")
                                 Text(event.remote).font(AOMFont.mono)
                                 Spacer()
                                 Button("Quit") { confirmQuit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
