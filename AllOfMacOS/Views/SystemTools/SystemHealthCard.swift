@@ -105,7 +105,7 @@ struct SystemHealthCard: View {
         let lead = Self.leading(parts) { plan.meters[$0]?.level != .normal }
         let rest = parts.filter { !lead.contains($0) }
         return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.readingMinimum), spacing: AOMSpace.x4, alignment: .topLeading)],
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x4, alignment: .topLeading), count: max(1, min(4, lead.count))),
                       alignment: .leading, spacing: AOMSpace.x2) {
                 ForEach(lead) { part in
                     if let meter = plan.meters[part] { reading(part, meter) { leadingFigure(part, meter) } }

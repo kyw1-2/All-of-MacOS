@@ -211,7 +211,7 @@ struct SystemToggleRow: View {
                     .foregroundStyle(toggles && isOn ? AOMColor.accent : AOMColor.textSecondary)
                     .frame(width: AOMIcon.row)
                     .accessibilityHidden(true)
-                Text(info.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
+                Text(info.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1).layoutPriority(1)
                 Spacer(minLength: 0)
                 if isRunning {
                     ProgressView().controlSize(.small)
@@ -254,7 +254,8 @@ struct SystemToggleRow: View {
         case .on(let text)?: text == "On" ? nil : text
         case .off(let text)?: text == "Off" ? nil : text
         case .value(let text)?: text
-        case nil: info.id == .bluetooth ? "Choose a device" : "Status unavailable"
+        // The arrow already says that a list opens.
+        case nil: info.id == .bluetooth ? nil : "Status unavailable"
         }
     }
 }

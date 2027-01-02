@@ -135,7 +135,7 @@ struct MenuBarControlPage: View {
 
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
-            AOMPageHeader(tab.navigationTitle, subtitle: summary ?? tab.instructions,
+            AOMPageHeader(tab.navigationTitle, subtitle: summary ?? (tab == .layout ? nil : tab.instructions),
                           status: headline.map { AOMStatus($0, tone: headerTone) }) {
                 if showsReadAgain { readAgainButton }
                 if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), trusted {

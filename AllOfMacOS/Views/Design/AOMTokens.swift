@@ -214,8 +214,6 @@ enum AOMSize {
     static let moduleWords: CGFloat = 132
     /// The switch of a whole page, at the end of its header.
     static let moduleHeader: CGFloat = 220
-    /// A large reading with its name and its note (System Tools).
-    static let readingMinimum: CGFloat = 150
     /// A switch with its name, two or three to a line (System Tools).
     static let switchRow: CGFloat = 290
     static let ruleSwitch: CGFloat = 160

@@ -114,7 +114,8 @@ struct TextActionsBarDetail: View {
                 Text("Advanced Behavior")
             }
             .disclosureGroupStyle(AOMDisclosureCardStyle(detail: settings.isOn ? "Timing and apps that hide their selection"
-                                                                               : "Triggers, timing and copying fallback"))
+                                                                               : "Triggers, timing and copying fallback",
+                                                           isQuiet: true))
         }
     }
 
@@ -122,7 +123,7 @@ struct TextActionsBarDetail: View {
         // 7.38 (review): the rows dim while Text Actions is off (inside the
         // section, as `aomDependentRows` asks); the title and the line
         // that tells them from the preview keep their contrast.
-        AOMModuleSection("Show the Bar When",
+        AOMSection("Show the Bar When",
                    footer: settings.isOn ? nil : "Turn on the selection bar to use these triggers.") {
             Group {
                 AOMToggleRow("Dragging across text", symbol: "cursorarrow.motionlines", isOn: $settings.showsOnDrag)
@@ -135,7 +136,7 @@ struct TextActionsBarDetail: View {
     }
 
     private var timing: some View {
-        AOMModuleSection("Timing") {
+        AOMSection("Timing") {
             AOMSettingRow("Show after", symbol: "timer") {
                 AOMRowSlider("Show after", value: $settings.showDelay, in: TextActionsSettings.showDelayRange, step: 0.05,
                              format: AOMRowSlider.seconds)
@@ -149,7 +150,7 @@ struct TextActionsBarDetail: View {
     }
 
     private var copyFallback: some View {
-        AOMModuleSection("Apps That Hide Their Selection",
+        AOMSection("Apps That Hide Their Selection",
                    footer: "Some web views and Electron apps don't share the selection with Accessibility. This is off until you turn it on.") {
             AOMToggleRow("Use Copy to read the selection",
                          detail: "Presses ⌘C, then puts the clipboard back; clipboard history skips it", symbol: "doc.on.doc",
@@ -160,7 +161,7 @@ struct TextActionsBarDetail: View {
     }
 
     private var shortcut: some View {
-        AOMModuleSection("Shortcut") {
+        AOMSection("Shortcut") {
             AOMSettingRow("Show Text Actions", detail: shortcutDetail, symbol: "command") {
                 Button("Change…") { showShortcutSettings() }
                     .help("Set the shortcut in Settings › Shortcuts")

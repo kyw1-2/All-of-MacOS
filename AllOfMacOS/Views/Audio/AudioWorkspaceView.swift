@@ -522,9 +522,12 @@ struct AudioWorkspaceView: View {
         }
     }
 
+    /// Words on a line, as the other pages name their parts.
     private var workTabs: some View {
-        AOMWorkTabs("Audio controls", selection: $devicesShown,
-                    [(false, "App Mixer", "slider.horizontal.3"), (true, "Devices & Settings", "hifispeaker")])
+        AOMScopeBar(items: [AOMScopeItem(id: false, title: "App Mixer", symbol: "slider.horizontal.3"),
+                            AOMScopeItem(id: true, title: "Devices & Settings", symbol: "hifispeaker")],
+                    selection: $devicesShown, accessibilityLabel: "Audio controls")
+            .fixedSize()
             .help("App Mixer changes individual apps. Devices & Settings controls input, output effects and listening safety.")
     }
 
@@ -540,9 +543,7 @@ struct AudioWorkspaceView: View {
     private var appScopeAndAdd: some View {
         HStack(spacing: AOMSpace.x2) {
             AudioMixerScopePicker(scope: updates.binding(\.appScope))
-            Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
-                .help("Add an application to Favorites")
-                .accessibilityLabel("Add application to Favorites")
+            AOMIconButton("plus", label: "Add App…", help: "Add an application to Favorites") { pickAndAddApplication() }
         }
     }
 

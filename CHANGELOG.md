@@ -12,7 +12,7 @@
 - **System Tools:** four large readings lead, whatever is out of its usual range first; fans, network and display are one quiet line. All quick toggles are one list with their switches, and the categories are a plain list with how many tools each holds.
 - **All Tools and Files:** All Tools uses small monochrome icons and one-line descriptions in two columns, and **Setup Guide** is beside the search field. Files favorite rows reveal Open/Remove under the pointer or the keyboard and keep them in the right-click menu and VoiceOver actions.
 - **Menu Bar:** the map starts higher. Arrange Icons, Apps and Icons, Panel and Menu and System Stats are on one row; the other six settings are in **All Settings** beside them.
-- **Audio:** the two work areas, the layout and the apps to show share one line.
+- **Audio:** the two work areas, the layout and the apps to show share one line; Add App is the + at its end.
 - **Recap, Focus and Text Actions:** Runs by Hour and Save as Image are in Recap's ··· menu, and its two closing sections are plain rows. Focus says its options once. The bar's position and names are setting rows.
 
 ## [9.27.0] - 2027-01-02 — Automations in folders
