@@ -1,6 +1,5 @@
 import AOMCore
 import AppKit
-import IOKit.ps
 
 /// What the scheduled automations did last. 9.2: it outlives a registration.
 /// All of them are registered again when one is edited, letter by letter, and
@@ -128,12 +127,12 @@ extension SystemTriggerKind {
 /// time left, and "Switched to battery" and "Power connected" ran again for
 /// all of them, for as long as the Mac was charging or on its battery.
 struct PowerSourceTurns {
-    private var onAC: Bool
-    init(onAC: Bool) { self.onAC = onAC }
+    private var onAC: Bool?
+    init(onAC: Bool? = nil) { self.onAC = onAC }
 
     mutating func turned(onAC now: Bool) -> Bool {
         defer { onAC = now }
-        return now != onAC
+        return onAC != nil && now != onAC
     }
 }
 
@@ -261,6 +260,9 @@ final class SystemTriggerMonitor {
 
     private func installSignalSources() {
         let kinds = entries.map(\.kind)
+        watchesCharge = kinds.contains { kind in
+            switch kind { case .batteryAbove, .batteryBelow: return true; default: return false }
+        }
         let needs = SignalSource.needs(for: kinds)
         tracker.reset()
         pressureStages = PressureStageTracker()
@@ -284,7 +286,14 @@ final class SystemTriggerMonitor {
     /// transitions here, then matched against the registered triggers.
     func handle(_ signal: SystemSignal) {
         switch signal {
-        case .battery(let percent):
+        case .battery(let percent, let onAC):
+            if let onAC, powerTurns.turned(onAC: onAC) {
+                fireMatching {
+                    if case .powerSourceChanged(let wantsAC) = $0 { return wantsAC == onAC }
+                    return false
+                }
+            }
+            guard watchesCharge, let percent else { return }
             let ids = tracker.batteryTransitions(percent: percent, entries: entries.map { ($0.id, $0.kind) })
             for entry in entries where ids.contains(entry.id) { fire(entry, reason: entry.kind.displayName) }
         case .wifi(let ssid):
@@ -354,7 +363,7 @@ final class SystemTriggerMonitor {
     private func stopSources() {
         provider.stop()
         hoverWake = nil; hover.reset(); tracker.reset()
-        AOMPowerSourceMonitor.shared.remove(powerSource); powerSource = nil
+        powerTurns = PowerSourceTurns()
         observers.forEach { NotificationCenter.default.removeObserver($0); DistributedNotificationCenter.default().removeObserver($0) }
         observers.removeAll()
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
@@ -507,13 +516,6 @@ final class SystemTriggerMonitor {
             })
         }
 
-        let needsPower = entries.contains { if case .powerSourceChanged = $0.kind { return true }; return false }
-        if needsPower {
-            powerTurns = PowerSourceTurns(onAC: Self.isOnACPower())
-            // 7.27: the shared monitor (common modes; this one used the default mode).
-            powerSource = AOMPowerSourceMonitor.shared.add { [weak self] in self?.powerSourceChanged() }
-        }
-
         let needsWorkspace = entries.contains {
             switch $0.kind { case .appLaunched, .appQuit: return true; default: return false }
         }
@@ -532,34 +534,8 @@ final class SystemTriggerMonitor {
         }
     }
 
-    private var powerSource: UUID?
-    private var powerTurns = PowerSourceTurns(onAC: true)
-
-    private func powerSourceChanged() {
-        let onAC = SystemTriggerMonitor.isOnACPower()
-        guard powerTurns.turned(onAC: onAC) else { return }
-        fireMatching {
-            if case .powerSourceChanged(let wantsAC) = $0 { return wantsAC == onAC }
-            return false
-        }
-    }
-
-    /// Reads the current power source through IOKit rather than shelling out to
-    /// `pmset`, so this stays a cheap synchronous check on the main queue.
-    static func isOnACPower() -> Bool {
-        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else {
-            return true
-        }
-        for source in sources {
-            guard let description = IOPSGetPowerSourceDescription(snapshot, source)?
-                .takeUnretainedValue() as? [String: Any] else { continue }
-            if let state = description[kIOPSPowerSourceStateKey] as? String {
-                return state == kIOPSACPowerValue
-            }
-        }
-        return true
-    }
+    private var powerTurns = PowerSourceTurns()
+    private var watchesCharge = false
 
     private func applicationChanged(_ notification: Notification, launched: Bool) {
         guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,

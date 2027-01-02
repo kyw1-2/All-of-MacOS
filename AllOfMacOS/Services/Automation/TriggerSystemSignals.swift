@@ -4,7 +4,6 @@ import AppKit
 import CoreAudio
 import CoreWLAN
 import IOKit
-import IOKit.ps
 import IOKit.usb
 import IOBluetooth
 import Combine
@@ -26,8 +25,8 @@ enum SystemSignal: Equatable {
     case appDeactivated(bundleID: String)
     case screensaver(started: Bool)
     case spaceChanged
-    /// Current charge 0...100 (a reading, not a transition).
-    case battery(percent: Int)
+    /// One power snapshot. Either field may be unavailable during a transition.
+    case battery(percent: Int?, onAC: Bool? = nil)
     /// Current SSID; "" = connected but the name is unreadable (no Location
     /// permission); nil = not connected. A reading, not a transition.
     case wifi(ssid: String?)
@@ -81,7 +80,7 @@ enum SignalSource: Hashable {
             case .appActivated, .appDeactivated: out.insert(.appFocus)
             case .screensaverStarted, .screensaverStopped: out.insert(.screensaver)
             case .activeSpaceChanged: out.insert(.space)
-            case .batteryBelow, .batteryAbove: out.insert(.battery)
+            case .batteryBelow, .batteryAbove, .powerSourceChanged: out.insert(.battery)
             case .wifiConnected, .wifiDisconnected: out.insert(.wifi)
             case .usbConnected, .usbDisconnected: out.insert(.usb)
             case .bluetoothConnected, .bluetoothDisconnected: out.insert(.bluetooth)
@@ -499,25 +498,14 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
 
     // MARK: Battery
 
-    static func batteryPercent() -> Int? {
-        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else { return nil }
-        for source in sources {
-            guard let info = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any],
-                  (info[kIOPSTypeKey] as? String) == kIOPSInternalBatteryType,
-                  let current = info[kIOPSCurrentCapacityKey] as? Int, let max = info[kIOPSMaxCapacityKey] as? Int, max > 0 else { continue }
-            return Swift.min(100, Swift.max(0, current * 100 / max))
-        }
-        return nil
-    }
-
     private func observeBattery() {
-        // 7.27: the shared power monitor, with a weak reference (the old C
-        // callback held an unretained pointer to this provider).
-        batterySource = AOMPowerSourceMonitor.shared.add { [weak self] in
-            if let percent = LiveSystemSignalProvider.batteryPercent() { self?.send(.battery(percent: percent)) }
+        let report = { [weak self] in
+            guard let self else { return }
+            let power = SystemConditions.currentPower()
+            self.send(.battery(percent: power.batteryPercent, onAC: power.onAC))
         }
-        if let percent = Self.batteryPercent() { send(.battery(percent: percent)) } // baseline
+        batterySource = AOMPowerSourceMonitor.shared.add(report)
+        report() // baseline
     }
 
     // MARK: Wi-Fi

@@ -287,13 +287,13 @@ final class MenuBarSceneMonitor: ObservableObject {
 
     /// Only what `needs` asks for is read; the rest stays unknown.
     static func currentContext(now: Date = Date(), needs: Set<Need>) -> MenuBarSceneContext {
-        let power = needs.contains(.power) ? SystemConditions.current() : nil
+        let power = needs.contains(.power) ? SystemConditions.currentPower() : nil
         let parts = Calendar.current.dateComponents([.weekday, .hour, .minute], from: now)
         let external = !needs.contains(.displays) ? 0 : NSScreen.screens.filter { screen in
             guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return true }
             return CGDisplayIsBuiltin(id) == 0
         }.count
-        return MenuBarSceneContext(onBattery: power?.powerSource.map { $0 == "battery" },
+        return MenuBarSceneContext(onBattery: power?.onAC.map { !$0 },
                                    batteryPercent: power?.batteryPercent,
                                    externalDisplays: external,
                                    frontBundleID: needs.contains(.app) ? NSWorkspace.shared.frontmostApplication?.bundleIdentifier : nil,
