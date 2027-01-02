@@ -680,8 +680,8 @@ extension QuickCommandPalette {
                 keywords: "port localhost lsof listen dev server node vite kill 포트 서버 개발 로컬호스트 종료") { AOMFileToolsLauncher.localServers() }
         command("tools.repositories", "Repositories", "What isn’t committed or pushed yet · 저장소", "arrow.triangle.branch",
                 keywords: "git repository commit push branch stash uncommitted 깃 저장소 커밋 푸시 브랜치") { AOMFileToolsLauncher.repositories() }
-        command("tools.connections", "Network Connections", "Which app talks to which address, with Quit · 네트워크 연결", "point.3.connected.trianglepath.dotted",
-                keywords: "little snitch firewall connections network outbound nettop lulu 방화벽 연결 네트워크") { AOMFileToolsLauncher.connections() }
+        command("tools.connections", "Network Connections", "Observed listeners, connections and app traffic · 포트와 네트워크 연결", "point.3.connected.trianglepath.dotted",
+                keywords: "connections network port listen socket localhost traffic nettop little snitch 방화벽 연결 네트워크 포트 트래픽") { AOMFileToolsLauncher.connections() }
         // 7.29 (DeepSeek R1, R3, R4)
         command("files.archives", "Archives", "Open 7z, RAR or protected ZIP; make ZIP, 7z, tar.xz · 압축 파일", "archivebox",
                 keywords: "archive 7z 7zip rar zip tar xz password unzip extract compress betterzip keka 압축 풀기 비밀번호") { AOMFileToolsLauncher.archives() }
@@ -699,6 +699,12 @@ extension QuickCommandPalette {
                 keywords: "pdf ocr scan searchable text layer recognize 스캔 글자 인식 검색 되는 문서") { SearchablePDF.pick() }
         command("files.withoutLocation", "Copy Photos Without Location", "Copies to paste into a message; the photos stay as they are · 사진 위치 지우기", "location.slash",
                 keywords: "photo picture location gps exif privacy send share metadata 사진 위치 정보 지우기 개인정보 보내기") { PhotoLocation.pick() }
+        command("files.downloadSource", "Download Source", "See recorded source URLs, without checking websites · 다운로드 출처", "arrow.down.circle",
+                keywords: "download source origin url metadata wherefroms 다운로드 출처 원본 주소") { DownloadSourceWindow.pick() }
+        command("files.sharePreparation", "Prepare Sharing Copies", "Inspect images and make new PNG copies; known metadata checks · 공유용 사본 준비", "photo.badge.checkmark",
+                keywords: "share submission images metadata privacy png photo copy gps 개인정보 사진 제출 공유 사본 메타데이터") { SharePreparationWindow.pick() }
+        command("tools.ejectDiagnostics", "Eject Diagnostics", "Identify a volume and explain normal eject errors · 디스크 추출 실패 확인", "eject",
+                keywords: "eject disk usb volume unmount error 외장 디스크 추출 실패") { AOMEjectDiagnosticsWindow.show() }
         command("tools.appUpdates", "App Updates", "Which apps have a newer version, App Store and Homebrew too · 앱 업데이트", "arrow.triangle.2.circlepath",
                 keywords: "update upgrade version sparkle latest macupdater app store homebrew 업데이트 최신 버전 앱") { AOMFileToolsLauncher.appUpdates() }
         command("files.compare", "Compare Files", "Two texts line by line, or two images overlaid · 파일 비교", "rectangle.split.2x1",
