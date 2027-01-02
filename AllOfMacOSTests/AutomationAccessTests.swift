@@ -30,16 +30,16 @@ final class AutomationAccessTests: XCTestCase {
     func testAutomationToolsAreHiddenAndRejectedWithoutScope() async throws {
         let store = ClipboardStore()
         await store.ready()
-        let list: [String: Any] = ["id": 1, "method": "tools/list"]
+        let list: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "tools/list"]
         func names(_ access: Bool) -> [String] {
             let response = ClipboardMCPHandler.handle(list, store: store, automationAccess: access)
             return ((response?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
         }
         XCTAssertFalse(names(false).contains { $0.hasPrefix("automation_") })
         XCTAssertTrue(names(true).contains("automation_catalog"))
-        let denied = ClipboardMCPHandler.handle(["id": 2, "method": "tools/call", "params": ["name": "automation_catalog"]], store: store)
+        let denied = ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "automation_catalog"]], store: store)
         XCTAssertEqual((denied?["result"] as? [String: Any])?["isError"] as? Bool, true)
-        let granted = ClipboardMCPHandler.handle(["id": 3, "method": "tools/call", "params": ["name": "automation_catalog"]], store: store, automationAccess: true)
+        let granted = ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "automation_catalog"]], store: store, automationAccess: true)
         XCTAssertEqual((granted?["result"] as? [String: Any])?["isError"] as? Bool, false)
     }
 
