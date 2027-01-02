@@ -424,7 +424,9 @@ struct AOMSidebar: View, Equatable {
     /// switch as a checked item, and whether Workspace shows its tile.
     @ViewBuilder
     private func rowMenu(_ tab: AOMMainTab, pinned: [AOMMainTab]) -> some View {
-        Button("Open \(tab.title)") { appState.selectedMainTab = tab }
+        Button("Open \(tab.title)") {
+            pending.openRow(tab, in: appState.navigation, workspace: AOMWorkspaceDestination.open)
+        }
         switch tab {
         case .gestures:
             Toggle("Automation", isOn: Binding(get: { engineOn },
