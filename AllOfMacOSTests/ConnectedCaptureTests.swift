@@ -49,4 +49,48 @@ final class ConnectedCaptureTests: XCTestCase {
             XCTAssertEqual(shelf.items.map(\.path), succeeds ? [movie.path] : [])
         }
     }
+
+    func testPendingCaptureFeedsOCRAndProtectsNewerCopy() async throws {
+        let coordinator = CaptureCoordinator.shared
+        let board = NSPasteboard.withUniqueName()
+        let previous = CaptureActions.output
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let history = CaptureHistory(directory: root)
+        defer {
+            CaptureActions.output = previous
+            board.releaseGlobally()
+            CaptureHistory.drainPendingWritesForQuit()
+            try? FileManager.default.removeItem(at: root)
+        }
+        CaptureActions.output.clipboardRevision = { CaptureClipboardRevision(board) }
+        CaptureActions.output.notify = { _, _ in }
+        CaptureActions.output.recognize = { image, _ in "width \(image.width)" }
+        CaptureActions.output.copyText = { text in
+            board.clearContents()
+            return board.setString(text, forType: .string)
+        }
+        let picture = try capture(width: 7)
+        for interrupted in [false, true] {
+            coordinator.beginResult()
+            let ok: Bool = await withCheckedContinuation { reply in
+                CaptureActions.copyTextFromLastCapture { reply.resume(returning: $0) }
+                let entry = history.add(picture, url: nil)
+                if interrupted {
+                    board.clearContents()
+                    board.setString("newer", forType: .string)
+                }
+                coordinator.endResult(entry)
+            }
+            XCTAssertEqual(ok, !interrupted)
+            XCTAssertEqual(board.string(forType: .string), interrupted ? "newer" : "width 7")
+            XCTAssertEqual(history.mostRecent?.image.width, 7)
+        }
+        coordinator.beginResult()
+        var saved: Bool?
+        CaptureActions.output.writeImage = { _ in XCTFail(); throw CaptureError.cancelled }
+        CaptureActions.saveLastCapture { saved = $0 }
+        XCTAssertNil(saved)
+        coordinator.endResult(nil)
+        XCTAssertEqual(saved, false)
+    }
 }

@@ -588,11 +588,11 @@ class ActionExecutor {
             let breaks: Bool? = action.actionType == .captureText ? nil : action.actionType == .captureTextWithLineBreaks
             onMain { CaptureCoordinator.shared.captureText(keepsLineBreaks: breaks, completion: completion) }; return
         case .captureTextPreviousArea: onMain { CaptureCoordinator.shared.captureTextFromPreviousArea(completion: completion) }; return
-        case .copyLastCapture: onMain { CaptureActions.copyLastCapture(completion: completion) }; return
-        case .saveLastCapture: onMain { CaptureActions.saveLastCapture(completion: completion) }; return
-        case .pinLastCapture: onMain { CaptureActions.pinLastCapture(completion: completion) }; return
+        case .copyLastCapture: onMain { CaptureActions.copyLastCapture(isCancelled: isCancelled, completion: completion) }; return
+        case .saveLastCapture: onMain { CaptureActions.saveLastCapture(isCancelled: isCancelled, completion: completion) }; return
+        case .pinLastCapture: onMain { CaptureActions.pinLastCapture(isCancelled: isCancelled, completion: completion) }; return
         case .ocrLastCapture:
-            onMain { CaptureActions.copyTextFromLastCapture(keepsLineBreaks: action.parameters.ocrKeepsLineBreaks, completion: completion) }; return
+            onMain { CaptureActions.copyTextFromLastCapture(keepsLineBreaks: action.parameters.ocrKeepsLineBreaks, isCancelled: isCancelled, completion: completion) }; return
         default: break
         }
 

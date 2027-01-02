@@ -41,6 +41,25 @@ final class CaptureCoordinator {
     /// Guards against a second capture starting while the first is still up —
     /// two selection overlays fighting over the same click is unrecoverable.
     private var gate = CaptureRequestGate()
+    // Pin a follow-up to this request. History may be disabled, or another
+    // import may become most recent while we wait for the file to be saved.
+    private var waiting: [@MainActor (CaptureHistoryEntry?) -> Void]?
+    private var produced: CaptureHistoryEntry?
+
+    func beginResult() { waiting = [] }
+
+    func whenLatestReady(_ use: @escaping @MainActor (CaptureHistoryEntry?) -> Void) {
+        if waiting != nil { waiting?.append(use) }
+        else { use(CaptureHistory.shared.mostRecent) }
+    }
+
+    func endResult(_ entry: CaptureHistoryEntry?) {
+        let callbacks = waiting ?? []
+        waiting = nil
+        produced = nil
+        for callback in callbacks { callback(entry) }
+    }
+
     private var selectionOverlay: SelectionOverlayController?
     private var overlayControllers: [QuickAccessOverlayController] = []
     private var recentlyClosed: [CaptureHistoryEntry] = []
@@ -507,7 +526,7 @@ final class CaptureCoordinator {
         guard try await TextCaptureController.shared.deliver(image: result.image, keepsLineBreaks: keepsLineBreaks,
                                                              anchor: result.globalRect) != nil else { return false }
         let added = Date()
-        CaptureHistory.shared.add(result, url: nil)
+        produced = CaptureHistory.shared.add(result, url: nil)
         Self.textLog.info("history add=\(Int(Date().timeIntervalSince(added) * 1000), privacy: .public)ms")
         return true
     }
@@ -582,11 +601,13 @@ final class CaptureCoordinator {
             return
         }
 
+        beginResult()
         AOMOverlayActivation.beginCapture()
         Task { @MainActor in
             var succeeded = false
             defer {
                 gate.end()
+                endResult(succeeded ? produced : nil)
                 completion?(succeeded)
             }
             do {
@@ -687,6 +708,7 @@ final class CaptureCoordinator {
             result = await Self.applyingAutomaticBackground(captured, action: action)
         }
         let stored = CaptureHistory.shared.add(result, url: nil)
+        produced = stored
         // 9.3.1: its file is noted with the history off as well. The card said
         // that a saved capture wasn't, and saving it there wrote it twice.
         let target = CaptureHistory.shared.exportTarget(for: stored)
@@ -728,12 +750,11 @@ final class CaptureCoordinator {
             // the editor has the pixels and doesn't wait for the file.
             AnnotationEditorController.shared.open(capture: stored, url: nil, marks: marks.map { $0.object(on: clean.globalRect) },
                                                    base: drawn.isEmpty ? nil : clean.image)
-            Task { @MainActor in
-                do {
-                    CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)
-                } catch {
-                    GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
-                }
+            do {
+                CaptureHistory.shared.attachFile(try await ScreenCaptureService.shared.writeToDiskAsync(result), ifCurrent: target)
+            } catch {
+                GestureHUD.shared.show(title: "Original Save Failed", detail: error.localizedDescription)
+                return false
             }
         case .showOverlay:
             showOverlay(for: stored)
