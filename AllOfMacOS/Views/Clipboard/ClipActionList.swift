@@ -14,6 +14,7 @@ struct ClipSelectionSnapshot: Equatable {
     /// Each is text or a link.
     let areWords: Bool
     let haveFiles: Bool
+    let canAttach: Bool
     /// Text without a picture or a file: can float on the screen as a card.
     let canBeCard: Bool
     /// The words of its picture have been read.
@@ -39,6 +40,7 @@ struct ClipSelectionSnapshot: Equatable {
         kind = isSingle ? first.kind : nil
         areWords = entries.allSatisfy { $0.kind == .text || $0.kind == .link }
         haveFiles = entries.allSatisfy { !$0.fileURLs.isEmpty }
+        canAttach = entries.count <= ClipAttachmentExport.maximumItems && entries.allSatisfy { !ClipAttachmentExport.formats($0).isEmpty }
         canBeCard = isSingle && first.text != nil && !first.hasImageRepresentation && first.fileURLs.isEmpty
         hasImageText = isSingle && first.recognizedText?.isEmpty == false
         boards = entries.dropFirst().reduce(first.pinboardIDs) { $0.intersection($1.pinboardIDs) }
@@ -194,6 +196,13 @@ struct ClipActionList {
             return clips.kind != .image && clips.kind != .file ? one(verb) { page.edit($0) } : nil
         case .annotate:
             return clips.kind == .image ? one(verb) { page.edit($0) } : nil
+        case .saveAs, .dragAsFile:
+            guard clips.canAttach else { return nil }
+            return all(verb, verb == .saveAs ? "Save as File…" : nil) { entries in
+                if !ClipAttachmentSession.show(entries, in: store) {
+                    page.say(ClipAttachmentExport.Failure.privateClip.localizedDescription, .danger, nil)
+                }
+            }
         case .share:
             return all(verb) { page.share($0.flatMap(Self.shared)) }
         case .quickLook:
