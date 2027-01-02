@@ -13,6 +13,8 @@ enum CaptureActions {
     /// Output boundary shared by menus and automation; replaceable with private
     /// outputs in tests so no real clipboard, save folder or HUD is touched.
     struct Output {
+        var clipboardRevision: @MainActor () -> CaptureClipboardRevision = { CaptureClipboardRevision() }
+        var copyMovie: @MainActor (URL) -> Bool = { ScreenCaptureService.shared.copyFileToClipboard($0) }
         var copyImage: (CaptureResult) async throws -> Void = { try await ScreenCaptureService.shared.copyToClipboardAsync($0) }
         var writeImage: (CaptureResult) async throws -> URL = { try await ScreenCaptureService.shared.writeToDiskAsync($0) }
         var recognize: (CGImage, Bool) async throws -> String = { try await TextRecognitionService.recognize($0, keepsLineBreaks: $1) }
@@ -23,12 +25,18 @@ enum CaptureActions {
     }
     static var output = Output()
 
-    private static func latest() -> CaptureHistoryEntry? {
-        guard let entry = CaptureHistory.shared.mostRecent else {
-            output.notify("No Capture", "Take a screenshot first.")
-            return nil
+    private static func withLatest(_ source: CaptureHistoryEntry?, _ isCancelled: @escaping () -> Bool, _ completion: ((Bool) -> Void)?,
+                                   use: @escaping @MainActor (CaptureHistoryEntry) -> Void) {
+        let accept: @MainActor (CaptureHistoryEntry?) -> Void = { entry in
+            guard !isCancelled() else { completion?(false); return }
+            guard let entry, !entry.isRetired else {
+                output.notify("No Capture", "Take a screenshot first.")
+                completion?(false); return
+            }
+            use(entry)
         }
-        return entry
+        if let source { accept(source) }
+        else { CaptureCoordinator.shared.whenLatestReady(accept) }
     }
 
     /// 9.3.1: a picture that can't be read is a failure; it was copied and
@@ -48,10 +56,22 @@ enum CaptureActions {
     }
 
     static func copyLastCapture(completion: ((Bool) -> Void)? = nil) {
-        guard let entry = latest() else { completion?(false); return }
+        copyLastCapture(isCancelled: { false }, completion: completion)
+    }
+
+    static func copyLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        let revision = output.clipboardRevision()
+        withLatest(source, isCancelled, completion) { entry in
+            copy(entry, revision: revision, completion: completion)
+        }
+    }
+
+    private static func copy(_ entry: CaptureHistoryEntry, revision: CaptureClipboardRevision, completion: ((Bool) -> Void)?) {
         if entry.kind == .videoRecording {
+            do { try revision.check() }
+            catch { output.notify("Couldn't Copy", error.localizedDescription); completion?(false); return }
             guard let url = entry.playableVideoURL,
-                  ScreenCaptureService.shared.copyFileToClipboard(url) else {
+                  output.copyMovie(url) else {
                 output.notify("Couldn't Copy", "The MP4 file is unavailable.")
                 completion?(false); return
             }
@@ -61,7 +81,6 @@ enum CaptureActions {
         // F-04A: encode off the main thread so copying a full-resolution
         // capture cannot block the UI; show the HUD only once the pasteboard
         // actually holds the pixels.
-        let revision = CaptureClipboardRevision()
         Task { @MainActor in
             do {
                 let image = try await result(for: entry)
@@ -77,7 +96,16 @@ enum CaptureActions {
     }
 
     static func saveLastCapture(completion: ((Bool) -> Void)? = nil) {
-        guard let entry = latest() else { completion?(false); return }
+        saveLastCapture(isCancelled: { false }, completion: completion)
+    }
+
+    static func saveLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        withLatest(source, isCancelled, completion) { entry in
+            save(entry, completion: completion)
+        }
+    }
+
+    private static func save(_ entry: CaptureHistoryEntry, completion: ((Bool) -> Void)?) {
         if entry.kind == .videoRecording {
             guard let url = entry.playableVideoURL else {
                 output.notify("Recording Unavailable", "The saved MP4 is missing or could not be verified.")
@@ -105,7 +133,16 @@ enum CaptureActions {
     }
 
     static func pinLastCapture(completion: ((Bool) -> Void)? = nil) {
-        guard let entry = latest() else { completion?(false); return }
+        pinLastCapture(isCancelled: { false }, completion: completion)
+    }
+
+    static func pinLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        withLatest(source, isCancelled, completion) { entry in
+            pin(entry, completion: completion)
+        }
+    }
+
+    private static func pin(_ entry: CaptureHistoryEntry, completion: ((Bool) -> Void)?) {
         guard entry.kind != .videoRecording else {
             output.notify("Video Recording", "Only screenshots can be pinned.")
             completion?(false); return
@@ -141,25 +178,35 @@ enum CaptureActions {
     }
 
     static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, completion: ((Bool) -> Void)? = nil) {
-        guard let entry = latest() else { completion?(false); return }
+        copyTextFromLastCapture(keepsLineBreaks: override, isCancelled: { false }, completion: completion)
+    }
+
+    static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        let revision = output.clipboardRevision()
+        withLatest(source, isCancelled, completion) { entry in
+            copyText(entry, revision: revision, keepsLineBreaks: override, isCancelled: isCancelled, completion: completion)
+        }
+    }
+
+    private static func copyText(_ entry: CaptureHistoryEntry, revision: CaptureClipboardRevision, keepsLineBreaks override: Bool?,
+                                 isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)?) {
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks
-        let revision = CaptureClipboardRevision()
         Task { @MainActor in
             do {
                 let read = try await output.recognize(entry.readImage(), keepsLineBreaks)
-                guard let text = TextCaptureController.worthCopying(read) else {
-                    output.notify("No Text Found", TextCaptureController.nothingFound)
-                    completion?(false)
-                    return
+                guard !isCancelled(), !entry.isRetired else { completion?(false); return }
+                let text = try ActionExecutor.copyRecognizedText(read) { text in
+                    try revision.check()
+                    return output.copyText(text)
                 }
-                try revision.check()
-                guard output.copyText(text) else {
-                    completion?(false)
-                    output.notify("Couldn't Copy", "The clipboard could not be updated.")
-                    return
-                }
-                completion?(true)
                 output.notify("Text Copied", "\(text.count) characters")
+                completion?(true)
+            } catch ClipboardStore.StoreError.noText {
+                output.notify("No Text Found", TextCaptureController.nothingFound)
+                completion?(false)
+            } catch let error as ClipboardStore.StoreError {
+                output.notify("Couldn't Copy", error.localizedDescription)
+                completion?(false)
             } catch {
                 output.notify("Text Recognition Failed", error.localizedDescription)
                 completion?(false)

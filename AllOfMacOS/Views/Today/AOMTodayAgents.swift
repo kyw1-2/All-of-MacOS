@@ -2,7 +2,7 @@ import AOMCore
 import SwiftUI
 
 /// How much each coding agent's account has used and when that begins anew, in
-/// words and one bar for each period (9.26). What can be done with them, adding
+/// words and one bar for each period (9.24). What can be done with them, adding
 /// an account or asking again, is in one menu; a press on a line opens its
 /// details, as in the menu bar.
 struct AOMTodayAgentCard: View {

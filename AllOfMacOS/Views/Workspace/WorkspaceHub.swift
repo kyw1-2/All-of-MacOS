@@ -45,7 +45,7 @@ enum AOMWorkspaceDestination: String, CaseIterable, Hashable {
         return Self(showingToday: showingToday)
     }
 
-    /// 9.26: once as AOM starts. All Tools was remembered for good, so a person
+    /// 9.24: once as AOM starts. All Tools was remembered for good, so a person
     /// who had looked something up there met a page of thirty tools under the
     /// name Today every day after.
     static func startOnToday(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }

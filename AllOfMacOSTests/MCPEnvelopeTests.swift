@@ -40,6 +40,10 @@ final class MCPEnvelopeTests: XCTestCase {
         let initialized = ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": ["protocolVersion": "2099-01-01"]], store: store)
         XCTAssertEqual((initialized?["result"] as? [String: Any])?["protocolVersion"] as? String, ClipboardMCPHandler.protocolVersion)
+        let older = ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 2, "method": "initialize",
+            "params": ["protocolVersion": "2024-11-05"]], store: store)
+        XCTAssertEqual((older?["result"] as? [String: Any])?["protocolVersion"] as? String, "2024-11-05")
+        XCTAssertNotNil(ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 3, "method": "ping", "params": NSNull()], store: store)?["result"])
         let call: [String: Any] = ["jsonrpc": "2.0", "method": "tools/call",
             "params": ["name": "create_item", "arguments": ["content": "synthetic MCP envelope test"]] as [String: Any]]
         XCTAssertNil(ClipboardMCPHandler.handle(call, store: store))

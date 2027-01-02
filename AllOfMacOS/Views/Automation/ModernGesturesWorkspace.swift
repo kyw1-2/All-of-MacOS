@@ -972,6 +972,8 @@ struct ModernGesturesWorkspace: View {
         let name = trigger.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let folder = trigger.folder?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         if name.hasPrefix("ulanzi ") || name == "ulanzi" || ["ulanzi", "ulanzi deck"].contains(folder) { return "Ulanzi Deck" }
+        // 9.26: the D200 is Ulanzi's as well; its dials' automations are named after the model.
+        if name.hasPrefix("d200 ") || name == "d200" || folder == "d200" { return "Ulanzi Deck" }
         if name.hasPrefix("ugreen ") || name == "ugreen" || ["ugreen", "ugreen mouse"].contains(folder) { return "UGREEN Mouse" }
         return nil
     }

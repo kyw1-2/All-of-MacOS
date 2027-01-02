@@ -2,7 +2,7 @@ import AOMCore
 import AppKit
 import SwiftUI
 
-/// Today says things before it offers any (9.26). The date with the weather,
+/// Today says things before it offers any (9.24). The date with the weather,
 /// what waits for an answer, what is next beside the agents' usage, the Mac in
 /// figures, what was made: each can be read without a press. What can be
 /// started is in one menu in the toolbar (`AOMHomeView.startMenu`), and what is
@@ -171,7 +171,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     private func waitingRows(_ notes: [AOMTodayNote], criticalCount: Int) -> some View {
         let foldedCount = AOMTodayAttentionPolicy.visibleCount(total: notes.count, critical: criticalCount, expanded: false)
         let shownCount = AOMTodayAttentionPolicy.visibleCount(total: notes.count, critical: criticalCount, expanded: showsAllWaiting)
-        // 9.26: no title over it: each line says what it wants, and a page
+        // 9.24: no title over it: each line says what it wants, and a page
         // with nothing to answer has no such card.
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(notes.prefix(shownCount))) { AOMTodayNoteRow(note: $0) }

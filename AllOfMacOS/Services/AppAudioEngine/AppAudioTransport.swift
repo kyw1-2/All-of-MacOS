@@ -42,10 +42,7 @@ final class AppAudioTransport {
     private let rateBits: AudioAtomicCounter
     private let expectsStereo: AudioAtomicCounter
     private let remote: AudioAtomicCounter
-    // A packet count is expressed in frames of the capture clock/configuration
-    // that produced it. The sole capture producer publishes the matching epoch.
     private let largestPacket = AudioAtomicCounter()
-    private let packetGeneration = AudioAtomicCounter()
     private let peakBits = AudioAtomicCounter()
     private let captureTick = AudioAtomicCounter()
     private let renderTick = AudioAtomicCounter()
@@ -187,20 +184,9 @@ final class AppAudioTransport {
         airPlay ? Int(rate * 0.5) : 0
     }
 
-    private var currentLargestPacket: Int {
-        let generation = captureGeneration.load()
-        guard packetGeneration.load() == generation else { return 0 }
-        let frames = largestPacket.load()
-        // A concurrent control change or publisher reset must not carry an
-        // old packet count into a new clock's buffering calculation.
-        guard packetGeneration.load() == generation, captureGeneration.load() == generation else { return 0 }
-        return Int(frames)
-    }
-
-    /// Also used by diagnostics and synthetic tests of a format/route change.
-    var targetFrames: Int {
+    private var targetFrames: Int {
         Self.targetFrames(rate: Double(bitPattern: rateBits.load()), airPlay: remote.load() == 1,
-                          largestPacket: currentLargestPacket, capacity: capacity)
+                          largestPacket: Int(largestPacket.load()), capacity: capacity)
     }
     var activity: (captured: UInt64, rendered: UInt64, peak: Float, recent: Bool, rendering: Bool) {
         let stats = queue.statistics
@@ -242,8 +228,6 @@ final class AppAudioTransport {
             softener.reset()
             captureTimeline.reset()
             softenerGeneration = generation
-            largestPacket.store(0)
-            packetGeneration.store(generation)
         }
         let gapLimit = airPlay ? max(1, Double(frames) / rate * 4) : 0.25
         let now = mach_absolute_time(), previous = captureTick.load()
@@ -378,15 +362,15 @@ final class AppAudioTransport {
         guard frames > 0 else { return }
         let rate = Double(bitPattern: rateBits.load())
         let airPlay = remote.load() == 1
-        let packet = currentLargestPacket
-        let target = Self.targetFrames(rate: rate, airPlay: airPlay, largestPacket: packet, capacity: capacity)
         var trimFloor = Self.trimFloorFrames(rate: rate, airPlay: airPlay)
         if keepsBacklog.load() == 1 {
-            if queue.queuedFrames <= target * 2 { keepsBacklog.store(0) } else { trimFloor = max(trimFloor, Int(rate * Self.backlogSeconds)) }
+            if queue.queuedFrames <= targetFrames * 2 { keepsBacklog.store(0) } else { trimFloor = max(trimFloor, Int(rate * Self.backlogSeconds)) }
         }
         let filled = queue.render(into: scratch, frames: frames,
-                                  ratio: rate / SharedOutputRenderer.sampleRate, targetFrames: target,
-                                  trimFloorFrames: trimFloor, startFrames: airPlay ? target : nil)
+                                  ratio: rate / SharedOutputRenderer.sampleRate, targetFrames: targetFrames,
+                                  trimFloorFrames: trimFloor,
+                                  startFrames: Self.startFrames(rate: rate, airPlay: airPlay,
+                                                                largestPacket: Int(largestPacket.load()), capacity: capacity))
         if filled > 0 {
             renderTick.store(mach_absolute_time())
             flushRemaining = Self.flushFrames

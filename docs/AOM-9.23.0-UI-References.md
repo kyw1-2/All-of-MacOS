@@ -9,8 +9,6 @@ Read for it: [Sidebars](https://developer.apple.com/design/human-interface-guide
 - **Every page in the sidebar by default, tiles without their content, a footer of two rows.** Seven pages with More under them is a choice people made in 9.18, and the guidelines let people decide what a sidebar holds.
 - **A Diagnostics button in every toolbar, and Search Mac in place of Search Everything.** A toolbar holds what the page needs; Diagnostics stays in Settings and in the menu bar.
 - **Today / All Tools inside the page.** The switch stays in the toolbar, where the guidelines put a change of view. All Tools also has a row of its own in the sidebar now.
-- **Window Tiling as it was**: the new page put the desktop map under two lists. A page leads with the thing it works on.
-- **Today as it was**: in one column, quick actions, agent usage and the Mac's readings fell below the fold, also in a wide window. Kept from the new page: every missing permission, and failures that never fold.
-- **The lanes in Menu Bar behind a list.** The list is one press away.
+- **The desktop map in Window Tiling and the lanes in Menu Bar behind a list.** A page leads with the thing it works on. Both lists are there, one press away.
 - **The audio desk as a list even while mixing is on.**
 - **Sentences that explain a page on the page.** They are behind the (i), or gone where the control says it.

@@ -94,9 +94,8 @@ final class TextCaptureController {
         let clip = Self.clipboardText(for: output, existing: existing,
                                       additive: clipboardRevision == nil && settings.additiveClipboard)
         guard clipboardUnchanged(since: clipboardBefore) else { return nil }
-        pasteboard.clearContents()
-        guard pasteboard.setString(clip.text, forType: .string) else {
-            throw CaptureError.captureFailed("The recognized text could not be copied to the clipboard.")
+        try ActionExecutor.copyRecognizedText(output) { text in
+            AOMPlainText.write(clip.appended ? clip.text : text, to: pasteboard)
         }
 
         let copied = Date()

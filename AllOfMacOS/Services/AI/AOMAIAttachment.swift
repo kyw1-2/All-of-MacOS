@@ -91,9 +91,10 @@ struct AOMAIAttachment: Equatable {
                 let name = app.localizedName ?? "App"
                 let text = await ClipboardImageText.recognize(result.image, maximumLength: limit)?.text ?? ""
                 guard session.allowsRead, stillSameApp() else { return .failure(changed) }
-                // Do not send raw window titles, which can contain sensitive
-                // document names or URLs outside the intended OCR content.
-                return screenText(text, label: "\(name) window", heading: "Text read from the user's \(name) window (OCR)")
+                // The title says what the text is from; one that looks like a key stays here.
+                let title = window.title ?? ""
+                let named = title.isEmpty || ClipboardSecretScanner.containsSecret(inText: title) ? name : "\(name) — \(title)"
+                return screenText(text, label: "\(name) window", heading: "Text read from the user's \(named) window (OCR)")
             case .screen:
                 let result = try await service.captureScreenAttachmentWithoutAOM()
                 guard session.allowsRead else { return .failure(changed) }

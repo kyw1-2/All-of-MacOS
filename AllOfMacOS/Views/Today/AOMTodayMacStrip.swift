@@ -4,7 +4,7 @@ import SwiftUI
 // Charts share the live readings and expand in place on demand.
 
 /// This Mac on one pane: processor, memory, free storage, battery and network
-/// in figures. 9.26: they were five buttons to one page with two more over
+/// in figures. 9.24: they were five buttons to one page with two more over
 /// them. All of it is one press to System Tools, and the charts are a choice in
 /// its menu and in Customize Today.
 /// Read only while the page is on screen.

@@ -53,28 +53,23 @@ enum TextActionPerformer {
 
     static func perform(_ item: TextActionBarItem, variant: TextTransformVariant?, alternate: Bool,
                         selection: TextSelection, context: TextActionContext, settings: TextActionsSettings,
-                        cancelled: AOMCancelFlag = AOMCancelFlag(), completion: @escaping (Outcome) -> Void) {
-        guard !cancelled.isSet else { completion(selectionChanged); return }
+                        completion: @escaping (Outcome) -> Void) {
         let app = NSRunningApplication(processIdentifier: selection.pid)
         let text = selection.text
         let traits = selection.traits
         switch item.id {
         case .copy:
-            TextActionPasteboard.copySelection(selection, in: app, isCancelled: { cancelled.isSet }) { ok in
+            TextActionPasteboard.copySelection(selection, in: app) { ok in
                 completion(ok ? .confirmed("Copied") : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the text."))
             }
         case .cut:
-            cut(selection, app: app, cancelled: cancelled, completion: completion)
+            cut(selection, app: app, completion: completion)
         case .paste:
-            let revision = NSPasteboard.general.changeCount
-            withMutationTarget(selection, app: app, cancelled: cancelled) { target in
-                guard target != nil, let app, !cancelled.isSet, !TextActionPasteboard.isReading,
-                      TextActionPasteboard.canAct(from: app), NSPasteboard.general.changeCount == revision,
-                      TextActionPasteboard.press(TextActionPasteboard.keyV, in: app) else {
-                    completion(selectionChanged); return
-                }
-                completion(.done)
+            guard let app, TextActionPasteboard.press(TextActionPasteboard.keyV, in: app) else {
+                completion(.failed(title: "Couldn't Paste", detail: "The app is no longer in front."))
+                return
             }
+            completion(.done)
         case .search:
             open(TextActionURLs.search(text, engine: settings.searchEngine, customTemplate: settings.customSearchURL),
                  failure: settings.searchEngine == .custom ? "The custom search address needs {query}." : "The search could not be opened.",
@@ -112,7 +107,7 @@ enum TextActionPerformer {
                 return
             }
             if alternate && selection.editability != .readOnly {
-                replace(result.display, in: selection, app: app, cancelled: cancelled, completion: completion)
+                replace(result.display, in: selection, app: app, completion: completion)
             } else {
                 completion(TextActionPasteboard.copy(result.display) ? .confirmed("Copied")
                            : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the result."))
@@ -123,7 +118,7 @@ enum TextActionPerformer {
             TextCaptureSpeech.shared.toggle(String(text.prefix(TextActionApplicability.speakLimit)))
             completion(.done)
         case .pinToClipboard:
-            pin(selection, settings: settings, cancelled: cancelled, completion: completion)
+            pin(selection, settings: settings, completion: completion)
         case .askChatGPT:
             guard let url = chatGPTApplicationURL() else {
                 completion(.failed(title: "ChatGPT Is Not Installed", detail: "Install the ChatGPT app to use Ask ChatGPT."))
@@ -153,7 +148,6 @@ enum TextActionPerformer {
                 return
             }
             let clipboardURL = variant == .markdown(.link) ? TextActionPasteboard.clipboardURL() : nil
-            let clipboardRevision = NSPasteboard.general.changeCount
             Task {
                 // Up to a megabyte of JSON is indented.
                 guard let changed = await Task.detached(priority: .userInitiated, operation: {
@@ -163,17 +157,11 @@ enum TextActionPerformer {
                                        ? "The selection is not valid JSON." : "The selection cannot be changed this way."))
                     return
                 }
-                guard !cancelled.isSet, let app, TextActionPasteboard.canAct(from: app) else {
-                    completion(selectionChanged); return
-                }
                 if alternate || selection.editability == .readOnly {
-                    guard NSPasteboard.general.changeCount == clipboardRevision else {
-                        completion(.failed(title: "Not Copied", detail: "The clipboard changed while preparing the result.")); return
-                    }
                     completion(TextActionPasteboard.copy(changed) ? .confirmed("Copied")
                                : .failed(title: "Couldn't Copy", detail: "The clipboard didn't take the result."))
                 } else {
-                    replace(changed, in: selection, app: app, cancelled: cancelled, completion: completion)
+                    replace(changed, in: selection, app: app, completion: completion)
                 }
             }
         }
@@ -184,106 +172,66 @@ enum TextActionPerformer {
         completion(NSWorkspace.shared.open(url) ? .done : .failed(title: "Couldn't Open", detail: failure))
     }
 
-    private static let selectionChanged = Outcome.failed(title: "Selection Could Not Be Verified",
-        detail: "Select the text again. If the app doesn't expose its selection, copy the transformed result instead.")
-
-    /// Recheck the current focused selection on the reader's queue. The
-    /// pointer may have changed fields while a transform was running.
-    private static func withMutationTarget(_ selection: TextSelection, app: NSRunningApplication?,
-                                           cancelled: AOMCancelFlag,
-                                           completion: @escaping @MainActor (TextSelectionReader.MutationTarget?) -> Void) {
-        guard !cancelled.isSet, let app, TextActionPasteboard.canAct(from: app) else {
-            completion(nil); return
-        }
-        TextSelectionReader.queue.async {
-            let target = TextSelectionReader.mutationTarget(for: selection, cancelled: cancelled)
-            AOMMain.async {
-                guard !cancelled.isSet, let target, TextActionPasteboard.canAct(from: app),
-                      target.hasSameFocus(), !cancelled.isSet, TextActionPasteboard.canAct(from: app) else {
-                    completion(nil); return
-                }
-                completion(target)
-            }
-        }
-    }
-
-    /// Puts `text` in place of the original selection. If AX explicitly
-    /// refuses to write, check it again at the actual paste, not just at the
-    /// earlier failed AX attempt.
+    /// Puts `text` in place of the selection: through Accessibility when the
+    /// field allows it, otherwise by pasting (the clipboard is put back).
     static func replace(_ text: String, in selection: TextSelection, app: NSRunningApplication?,
-                        cancelled: AOMCancelFlag = AOMCancelFlag(), completion: @escaping (Outcome) -> Void) {
-        guard let app, !cancelled.isSet, TextActionPasteboard.canAct(from: app) else {
-            completion(selectionChanged); return
+                        completion: @escaping (Outcome) -> Void) {
+        guard let app, !app.isTerminated else {
+            completion(.failed(title: "Couldn't Replace the Text", detail: "The app is no longer running."))
+            return
         }
-        let paste: @MainActor () -> Void = {
-            withMutationTarget(selection, app: app, cancelled: cancelled) { target in
-                guard let target else { completion(selectionChanged); return }
-                TextActionPasteboard.pasteVerified(text, into: app,
-                    shouldContinue: { !cancelled.isSet && TextActionPasteboard.canAct(from: app) },
-                    authorizePress: { done in
-                        withMutationTarget(selection, app: app, cancelled: cancelled) { fresh in
-                            done(fresh.map { $0.focus.isSame(as: target.focus) } == true)
-                        }
-                    }) { ok in
-                    completion(ok ? .done : selectionChanged)
-                }
+        let paste = {
+            TextActionPasteboard.paste(text, into: app) { ok in
+                completion(ok ? .done : .failed(title: "Couldn't Replace the Text",
+                                               detail: "\(selection.appName ?? "The app") did not accept the change."))
             }
         }
-        guard selection.editability == .editable, selection.element != nil else { paste(); return }
+        guard selection.editability == .editable, let element = selection.element else { paste(); return }
+        let original = selection.text
         TextSelectionReader.queue.async {
-            let result = TextSelectionReader.setSelectedText(text, in: selection, cancelled: cancelled)
+            let result = TextSelectionReader.setSelectedText(text, in: element, replacing: original)
             AOMMain.async {
                 switch result {
                 case .replaced: completion(.done)
                 case .rejected: paste()
-                case .selectionChanged: completion(selectionChanged)
-                case .unconfirmed:
-                    completion(.failed(title: "Couldn't Confirm Replacement",
-                                       detail: "Check the original app. AOM did not send a second edit."))
+                case .selectionChanged:
+                    completion(.failed(title: "Couldn't Replace the Text", detail: "The selection changed. Select the text again."))
                 }
             }
         }
     }
 
-    /// Native Cut can be slow, or its clipboard write may be unrelated.
-    /// Never interpret an unconfirmed receipt as permission to delete text
-    /// for a second time through Accessibility.
-    private static func cut(_ selection: TextSelection, app: NSRunningApplication?, cancelled: AOMCancelFlag,
-                            completion: @escaping (Outcome) -> Void) {
+    /// ⌘X in the app; when it does not respond, copy and remove the text
+    /// through Accessibility.
+    private static func cut(_ selection: TextSelection, app: NSRunningApplication?, completion: @escaping (Outcome) -> Void) {
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
-        let unconfirmed = Outcome.failed(title: "Couldn't Confirm Cut", detail: "Check the text and clipboard in the original app. AOM did not send a second cut.")
-        withMutationTarget(selection, app: app, cancelled: cancelled) { target in
-            guard target != nil, let app, !cancelled.isSet, !TextActionPasteboard.isReading,
-                  TextActionPasteboard.canAct(from: app), pasteboard.changeCount == before,
-                  TextActionPasteboard.press(TextActionPasteboard.keyX, in: app) else {
-                completion(selectionChanged); return
-            }
-            TextActionPasteboard.waitForChange(from: before, timeout: 0.5) { changed in
-                guard changed, !cancelled.isSet, !TextActionPasteboard.isReading, TextActionPasteboard.canAct(from: app) else {
-                    completion(unconfirmed); return
+        let failed = Outcome.failed(title: "Couldn't Cut", detail: "\(selection.appName ?? "The app") did not take the cut.")
+        guard let app, TextActionPasteboard.press(TextActionPasteboard.keyX, in: app) else { completion(failed); return }
+        TextActionPasteboard.waitForChange(from: before, timeout: 0.5) { changed in
+            if changed { completion(.done); return }
+            guard let element = selection.element, selection.editability == .editable,
+                  TextActionPasteboard.copy(selection.text) else { completion(failed); return }
+            let original = selection.text
+            TextSelectionReader.queue.async {
+                let result = TextSelectionReader.setSelectedText("", in: element, replacing: original)
+                AOMMain.async {
+                    switch result {
+                    case .replaced: completion(.done)
+                    case .rejected: completion(failed)
+                    case .selectionChanged:
+                        completion(.failed(title: "Copied, Not Cut", detail: "The selection changed before AOM could remove it."))
+                    }
                 }
-                let revision = pasteboard.changeCount
-                let types = pasteboard.types?.map(\.rawValue) ?? []
-                let receiptAllowed = !types.contains("com.apple.is-remote-clipboard")
-                    && AOMPasteboardPrivacy.markerTypes.isDisjoint(with: types)
-                let text = receiptAllowed ? pasteboard.string(forType: .string) : nil
-                completion(Self.cutReceipt(expected: selection.text, actual: text, stable: revision == pasteboard.changeCount)
-                           ? .done : unconfirmed)
             }
         }
-    }
-
-    nonisolated static func cutReceipt(expected: String, actual: String?, stable: Bool) -> Bool {
-        stable && actual == expected
     }
 
     /// A text item on a Clipboard pinboard: the one chosen on the page, else
     /// "Text Actions" (made when missing). The same text already in history
     /// is pinned rather than added again. Apps Clipboard never records stay
     /// unrecorded here too.
-    private static func pin(_ selection: TextSelection, settings: TextActionsSettings, cancelled: AOMCancelFlag,
-                            completion: @escaping (Outcome) -> Void) {
+    private static func pin(_ selection: TextSelection, settings: TextActionsSettings, completion: @escaping (Outcome) -> Void) {
         let store = ClipboardStore.shared
         if store.settings.excludes(selection.bundleID) {
             completion(.failed(title: "Not Pinned", detail: "Clipboard history never records \(selection.appName ?? "this app")."))
@@ -291,9 +239,6 @@ enum TextActionPerformer {
         }
         Task { @MainActor in
             await store.ready()
-            guard !cancelled.isSet, !store.settings.excludes(selection.bundleID) else {
-                completion(.failed(title: "Not Pinned", detail: "The selection or clipboard privacy settings changed.")); return
-            }
             guard let board = pinboard(in: store, preferred: settings.pinboardID) else {
                 completion(.failed(title: "Not Pinned", detail: "Clipboard could not make a pinboard (it holds at most 100)."))
                 return

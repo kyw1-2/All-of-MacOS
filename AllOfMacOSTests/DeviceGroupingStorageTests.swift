@@ -20,6 +20,21 @@ final class DeviceGroupingStorageTests: XCTestCase {
         XCTAssertEqual(mouse.input, input)
     }
 
+    /// 9.26: the D200's dials stand with the other Ulanzi automations.
+    func testD200DialsBelongToUlanziDeck() {
+        let input = TriggerInput.keyboardShortcut(KeyboardShortcut(keyCode: 17, modifiers: .option))
+        func group(_ name: String, folder: String? = nil) -> String? {
+            var trigger = Trigger(name: name, input: input)
+            trigger.folder = folder
+            return ModernGesturesWorkspace.deviceGroup(for: trigger)
+        }
+        XCTAssertEqual(group("D200 Dial 1 · Volume Up"), "Ulanzi Deck")
+        XCTAssertEqual(group(" d200"), "Ulanzi Deck")
+        XCTAssertEqual(group("Zoom In", folder: "D200"), "Ulanzi Deck")
+        XCTAssertNil(group("D2000 Render"))
+        XCTAssertNil(group("Open D200 Manual"))
+    }
+
     func testStorageShortcutsUseExistingActionsAndConfirmation() {
         let triggers = AppState.storageShortcutTemplates()
         XCTAssertEqual(triggers.map { $0.input.displayName }, ["⌥T", "⌥Y"])

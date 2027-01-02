@@ -1,4 +1,4 @@
-## [9.26.0] - 2027-01-02 — Today reads at a glance
+## [9.26.0] - 2027-01-02 — Today at a glance, and parts that know of each other
 
 The first page says what is so before it offers anything. It had 45 things to press, and it has 21 now.
 
@@ -9,28 +9,57 @@ The first page says what is so before it offers anything. It had 45 things to pr
 - **AOM opens on Today.** Before, it came back to All Tools once that list had been shown there. All Tools is in the sidebar and in the View menu.
 - **Nothing is gone.** Focus, Keep Awake, New Automation, pinned automations and the quick actions are in the **Start** menu. Customize Today brings the card of quick actions back, and has switches for Agent Usage, the previews and the charts.
 
-## [9.25.0] - 2027-01-02 — Easier to find, checked before acting
+### Other pages
 
-### Main window
+- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is under it.
+- **Automations**: the D200's dials stand in the Ulanzi Deck group, folded with the rest until you open it.
+- **Focus, Folder Rules and Recap** say less around their controls.
+
+### One part knows what another did
+
+Looked at AOM's parts together: what one of them changes, the others follow.
+
+- **Files you move** with AOM (also by a folder rule, and when you undo it) are found at their new place by the clipboard history, captures, the shelf, linked items and the task list. Pasting a file that is gone says so and leaves your clipboard as it was.
+- **Automations with a capture or recording** wait until it is taken and saved, and the next steps use that one, also when another capture comes in between. Copy Last Capture waits for a recording that is still being saved.
+- **Text read from a picture** is copied the same way from captures, iPhone scans and the clipboard history, and never over something you copied meanwhile.
+- **Menu bar layouts of a situation** go back to the layout you had before, and not over a change you made yourself.
+- **A pinned window** that you or a scene moved meanwhile stays where it is when you unpin it.
+- **Sound and microphone**: the panel, Today and the Audio page read one and the same level and mute state, also after sleep or another device. An automation for a changed output runs only when the output is really another one.
+- **Battery and power automations** go by one reading.
+- **Calendar**: a changed or removed event goes from the alert, the Island and Today together, and its old link no longer opens. Taking away calendar access clears all three.
+- **Automation history** counts Named Triggers however they are started, and notes one that was refused because it was still running.
+- **Connected agents**: a cut or malformed request changes nothing, and answers stop when you take access away.
+- **Archives, file name search, recent files, processor and memory readings, holding a mouse button, scripts**: each acts only on what it has just read, and a wrong reading is no longer shown as a value.
+- **@screen** in AI questions leaves out AOM's own windows, also one that opens at that moment.
+- **Replace and Cut in text actions** work again in apps that don't tell AOM what is selected. 9.25 had stopped them there.
+
+## [9.25.0] - 2027-01-02 — Checked before acting
+
+9.23's pages and its eight tools, with these changes behind them:
+
+- **Files and search**: a ZIP extraction checks that its destination is still the same folder and carries the download's quarantine to the extracted files. A damaged file name index is refused.
+- **Clipboard and agents**: malformed requests from a connected agent don't run tools, and a connection you took away gets no late answer.
+- **Window and menu bar state**: a saved layout isn't replaced by a partial read, and a window or menu item of a process that has closed isn't taken for a new one.
+- **Sound and system readings**: processor and memory warnings use current readings only.
+
+## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
 
 The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.
 
 - **All Tools** has its own row in the sidebar, under Today, and an item in the View menu. Pages and the smaller utilities are listed together by what you want to do, and search covers both.
-- **Today** says every permission that is missing, not only the first, and never folds something urgent away.
+- **Today** says every permission that is missing, not only the first, and never folds something urgent away. Quick actions have room for their whole names and keys.
 - **Files** is in four parts: Workspace, File Tools, Finder & Setup and Activity. All thirty tools are on the page and can be searched.
 - **Automation**: the name, Run and the parts (Steps, Runs, Options) stay in place while the steps scroll. Runs lists what happened before, a run that is going can be opened from any part, and a missing permission or a pause shows over the whole page.
 - **Folder Rules**: a rule has two parts, its settings and what it would match, with a file test beside them. A narrow window shows the list and the rule one after the other. Three or more things that need you fold into one line.
 - **Focus** is in five parts: session, timers, break reminders, apps and memory, activity. The plan says when it will end.
-- **Menu Bar**: every setting is named on the page, and icons can also be moved from a list beside the lanes.
+- **Window Tiling and Menu Bar**: windows and icons can also be handled as a list beside the map and the lanes. Every Menu Bar setting is named on the page.
 - **Clipboard, Capture and Text Actions**: a text action shows its keys and a preview in the list, ⌘F searches them, and the actions for a clip are named.
 - **Audio**: devices by task (everyday sound, microphone, system, advanced). The headphone curve says whether it is really applied to what plays.
 - **System Tools** opens on the current readings. A battery value macOS didn't confirm says so.
 - **Recap**: the kind of recap and the period are on the page, and the event log is one press away.
 - **Settings**: AI & Agents has the questions you ask and the agents' usage side by side, with the accounts under Manage Accounts. Advanced is called Data & Backup.
 
-### Eight everyday tools
-
-Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
+**Eight small tools, where you already are.** Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
 
 - **Clipboard › Save as File, Drag as File**: a picture or text from the history becomes a file, without opening another app first. Locked and private items aren't offered.
 - **Compare in the question about a taken name**: when a file is already there, Compare shows whether the two are the same, and the two texts or pictures side by side, before you choose Keep Both, Skip or Replace.
@@ -40,19 +69,6 @@ Nothing here runs by itself: each of these starts when you choose it, and the la
 - **Eject**: shows the disk, what macOS answered, and AOM's own copies and backups that use that disk. It never forces a disk out.
 - **Diagnostics › Explain This Shortcut**: watches one of AOM's own shortcuts for 20 seconds and shows what became of a press. The shortcut still does its work meanwhile.
 - **Network Connections** has three lists: connected, listening, and the traffic of the last seconds by app.
-
-### Reliability
-
-- **Files and search**: a ZIP extraction checks that its chosen destination is still the same folder, carries the downloaded archive's quarantine information to its extracted files, and refuses a damaged filename index. Recent Downloads reads wait their turn, and the daily count includes items outside the short list.
-- **Clipboard and agents**: local MCP reads have bounded admission; invalid requests don't run tools, and a disconnected or revoked connection can't start a queued response. AI screen attachments are dropped when the screen session changes, and raw window titles aren't sent.
-- **Text Actions and gestures**: an edit checks the original selection before replacing it. A mouse drag stopped by a pause or changed binding cannot resume from the old press.
-- **Window and menu bar state**: a saved layout isn't replaced by a partial read, and a menu item or window from a process that has since closed isn't acted on as if it were the new process.
-- **Script Runner** keeps a place occupied until the helper's work has actually ended. An interrupted connection alone doesn't make room for another process.
-- **Sound and system readings**: an AirPlay restart starts a new timing baseline; tap-buffer estimates belong to the current route, and CPU/memory warnings use current valid observations instead of stale counters.
-
-## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
-
-The main window page by page, and the eight everyday tools: both are described under 9.25.0. Window Tiling's map was at the bottom of its page in this version only.
 
 ## [9.22.0] - 2027-01-02 — Half an answer isn't one
 

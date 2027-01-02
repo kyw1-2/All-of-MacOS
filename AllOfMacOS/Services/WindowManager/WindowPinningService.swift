@@ -544,7 +544,7 @@ final class WindowPinningService: NSObject, ObservableObject {
             guard let item = byID[pin.id], item.pid == pin.target.pid,
                   let app = NSRunningApplication(processIdentifier: pin.target.pid), !app.isTerminated else { unpin(pin.id); continue }
             let cgFrame = item.frame
-            if let parked = pin.parkedFrame, !WindowGeometry.close(parked, cgFrame) { pin.sourceMoved(defaults: defaults) }
+            if let parked = pin.parkedFrame, !WindowPinRestoration.stillParked(parked, current: cgFrame) { pin.sourceMoved(defaults: defaults) }
             let frame = pin.parkedFrame == nil
                 ? WindowPinningGeometry.appKitFrame(cgFrame, primaryTop: NSScreen.screens.first?.frame.maxY ?? 0) : pin.frame
             let visible = !app.isHidden && !item.minimized && !item.fullscreen &&
