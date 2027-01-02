@@ -5,6 +5,12 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.27 — folders in a list
+
+- **A folder is for reading a list, a group says where something runs.** The Automations list has folders (`AutomationFolders`, kept in `Trigger.folder`, which no monitor reads). "Group" stays the word for activation groups.
+- **What is done to several is in three places with the same words**: beside − under the list, in the middle of the page while nothing else is there, and in the right-click and ··· menus. A new folder comes first, as Finder's New Folder with Selection, then those there are, then the way out.
+- **After a move the picking ends and a shut folder stays shut**; the list goes to its line, and the message has Undo.
+
 ## 9.24 — Today says before it offers
 
 Sources and where every control went: `docs/AOM-9.24-Today.md`.

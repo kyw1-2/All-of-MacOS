@@ -1,3 +1,10 @@
+## [9.27.0] - 2027-01-02 — Automations in folders
+
+- **Several automations go into a folder at once.** Choose them in the Automations list, then **Move to Folder**: a new one that you name, or one there is. The button is beside − under the list, in the middle of the page while several are chosen, and in the right-click and ··· menus.
+- **Your folders fold** like Ulanzi Deck and UGREEN Mouse. They are listed by name under those two. A right-click on one renames it, or removes it and keeps its automations.
+- **Automations that AOM sorts by device can be moved too**, and taken out. The folder you choose wins over the name.
+- **Nothing else changes.** What an automation does, its name, the apps it works in and the order they run in stay. One Undo takes a whole move back. Activation groups, which say where an automation runs, are a different thing and are left alone.
+
 ## [9.26.0] - 2027-01-02 — Today at a glance, and parts that know of each other
 
 The first page says what is so before it offers anything. It had 45 things to press, and it has 21 now.

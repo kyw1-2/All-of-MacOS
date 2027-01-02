@@ -29,6 +29,10 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.27
+        Item(version: "9.27.0", symbol: "folder.badge.plus", title: "Automations in Folders",
+             detail: "Choose several in the Automations list and put them into a folder at once. Your folders fold, and nothing about how the automations run changes.",
+             note: "New"),
         // 9.26
         Item(version: "9.26.0", symbol: "sun.max", title: "Today Reads at a Glance",
              detail: "What comes next, your agents' usage and when it resets, this Mac and what you made are on the page, without a press. AOM opens here now.",
