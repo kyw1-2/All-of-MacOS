@@ -1189,8 +1189,21 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// One file against one rule (the inspector's "Test a file").
     public func test(_ rule: FolderRule, file: URL) -> FolderRulePreviewItem? {
         let now = environment.now()
-        guard var info = FolderRuleFileReader.read(file, directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
+        guard let info = FolderRuleFileReader.read(file, directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
             return nil
+        }
+        return test(rule, info: info, now: now)
+    }
+
+    /// Inspect metadata for a cloud-only item without guessing the active
+    /// download policy or opening its contents. Other callers may supply
+    /// synthetic observations here without touching a real file provider.
+    func test(_ rule: FolderRule, info observed: FolderRuleFileInfo, now: Date) -> FolderRulePreviewItem {
+        var info = observed
+        if info.isCloudOnly, FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) {
+            return FolderRulePreviewItem(id: FolderRuleMemory.key(rule: rule.id, info), info: info,
+                                         state: .needsReview("The file is only in the cloud. Test again after it has downloaded."),
+                                         steps: [], conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now))
         }
         Self.attachPDF(&info, rules: [rule])
         let review = Self.reviewReason(rule, info, now: now)

@@ -61,6 +61,13 @@ final class FolderRuleReviewedVersion20270102Tests: XCTestCase {
         let rule = FolderRule(folderID: UUID(), name: "Read", conditions: [.init(attribute: .pdfText, values: ["fixture"])])
         FolderRulesRunner.attachPDF(&cloud, rules: [rule])
         XCTAssertNil(cloud.pdf, "preview must not try to open a cloud placeholder")
+        var environment = FolderRulesEnvironment.live
+        environment.download = { _ in XCTFail("An inspector must not request a cloud download") }
+        let tested = FolderRulesRunner(environment: environment).test(rule, info: cloud, now: Date())
+        guard case .needsReview(let reason) = tested.state else { return XCTFail("Cloud-only inspection cannot determine a match") }
+        XCTAssertTrue(reason.contains("cloud"))
+        XCTAssertTrue(tested.steps.isEmpty)
+        XCTAssertNil(tested.info.pdf)
     }
 
     func testReaderRejectsAFilePathThatBecameASymbolicLink() throws {
