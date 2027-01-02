@@ -125,10 +125,11 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func toggleRecording(isCancelled: @escaping () -> Bool = { false }, completion: ((Bool) -> Void)? = nil) {
+    func toggleRecording(isCancelled: @escaping () -> Bool = { false },
+                         onSaved: (@MainActor (CaptureHistoryEntry) -> Void)? = nil, completion: ((Bool) -> Void)? = nil) {
         guard !isCancelled() else { completion?(false); return }
         if isRecording {
-            Self.finishTake({ try await self.stopRecording() }, completion: completion)
+            Self.finishTake({ try await self.stopRecording(onSaved: onSaved) }, completion: completion)
         } else {
             promptAndStartRecording(isCancelled: isCancelled, completion: completion)
         }
@@ -445,7 +446,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func stopRecording() async throws -> URL? {
+    func stopRecording(onSaved: (@MainActor (CaptureHistoryEntry) -> Void)? = nil) async throws -> URL? {
         guard isRecording, !isStopping else { return nil }
         isStopping = true
         defer { isStopping = false }
@@ -581,6 +582,7 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         RecordingEventLog.record(outcome.event, file: presentation,
                                  detail: ([interruption].compactMap { $0 } + warnings).joined(separator: " | "))
         AOMSystemSound.play("Glass")
+        onSaved?(entry)
         return presentation
     }
 

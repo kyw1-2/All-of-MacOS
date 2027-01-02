@@ -13,7 +13,7 @@ final class ConnectedCaptureTests: XCTestCase {
     }
 
     func testRecordingFinishFeedsShelfOnlyAfterHistoryCommit() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer {
             CaptureHistory.drainPendingWritesForQuit()
@@ -54,7 +54,7 @@ final class ConnectedCaptureTests: XCTestCase {
         let coordinator = CaptureCoordinator.shared
         let board = NSPasteboard.withUniqueName()
         let previous = CaptureActions.output
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
         let history = CaptureHistory(directory: root)
         defer {
             CaptureActions.output = previous
@@ -96,7 +96,7 @@ final class ConnectedCaptureTests: XCTestCase {
 
     func testIndexedCaptureCopiesTheSameTextAndLeavesBlankResultsAlone() async throws {
         let board = NSPasteboard.withUniqueName()
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer {
             board.releaseGlobally()
             try? FileManager.default.removeItem(at: root)
@@ -124,7 +124,7 @@ final class ConnectedCaptureTests: XCTestCase {
     }
 
     func testConvertedCaptureReachesShelfAsCompleteCopy() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("picture.png")
@@ -140,5 +140,37 @@ final class ConnectedCaptureTests: XCTestCase {
         XCTAssertEqual(row.url.deletingLastPathComponent().path, root.path)
         XCTAssertEqual(try NSBitmapImageRep(data: Data(contentsOf: row.url))?.pixelsWide, 12)
         XCTAssertEqual(try Data(contentsOf: source), png)
+    }
+
+    func testSequenceKeepsItsOwnCaptureWhenAnotherOneArrives() async throws {
+        let coordinator = CaptureCoordinator.shared
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let history = CaptureHistory(directory: root)
+        let previous = CaptureActions.output
+        let board = NSPasteboard.withUniqueName()
+        defer {
+            CaptureActions.output = previous
+            board.releaseGlobally()
+            CaptureHistory.drainPendingWritesForQuit()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let first = try capture(width: 5)
+        let second = try capture(width: 8)
+        var own: CaptureHistoryEntry?
+        coordinator.startForSequence({ coordinator.beginResult() }, receive: { own = $0 })
+        coordinator.startForSequence({}, receive: { _ in XCTFail("Busy request subscribed to another run") })
+        coordinator.endResult(history.add(first, url: nil))
+        history.add(second, url: nil)
+        XCTAssertEqual(history.mostRecent?.image.width, 8)
+        let source = try XCTUnwrap(own)
+        CaptureActions.output.notify = { _, _ in }
+        CaptureActions.output.clipboardRevision = { CaptureClipboardRevision(board) }
+        CaptureActions.output.recognize = { image, _ in "width \(image.width)" }
+        CaptureActions.output.copyText = { AOMPlainText.write($0, to: board) }
+        let ok: Bool = await withCheckedContinuation { reply in
+            CaptureActions.copyTextFromLastCapture(from: source, isCancelled: { false }) { reply.resume(returning: $0) }
+        }
+        XCTAssertTrue(ok)
+        XCTAssertEqual(board.string(forType: .string), "width 5")
     }
 }

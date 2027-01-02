@@ -27,6 +27,9 @@ class ActionExecutor {
         let id = UUID()
         var cancelled = false
         var remainingCalls = 1000
+        /// Keep the result of this run through delays and named triggers, even
+        /// with history disabled or a newer capture in another run.
+        @MainActor var lastCapture: CaptureHistoryEntry?
         /// 7.46: the run came from a mouse (its buttons, or the keys its side
         /// buttons send): Back/Forward act on the window under the pointer.
         var pointerOrigin = false
@@ -285,7 +288,7 @@ class ActionExecutor {
                 GestureLog.shared.logFromAnyThread("No accessible window for this step", level: .error); done(false); return
             }
             context.held.note(action)
-            executeAction(action, windowTarget: selected, fromTrackpad: fromTrackpad, underPointer: context.pointerOrigin,
+            executeAction(action, windowTarget: selected, fromTrackpad: fromTrackpad, underPointer: context.pointerOrigin, context: context,
                           isCancelled: { context.cancelled }, completion: done)
         }, matches: { action in
             let p = action.parameters
@@ -417,7 +420,7 @@ class ActionExecutor {
     }
 
     private static func executeAction(_ action: TriggerAction, windowTarget: WindowManager.Target?, fromTrackpad: Bool = false,
-                                      underPointer: Bool = false,
+                                      underPointer: Bool = false, context: ExecutionContext,
                                       isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         guard !isCancelled() else { completion(false); return }
         guard !action.isRetired else { completion(true); return }
@@ -450,7 +453,7 @@ class ActionExecutor {
                 }
                 var approved = pinned
                 approved.parameters.requiresConfirmation = false
-                executeAction(approved, windowTarget: windowTarget, fromTrackpad: fromTrackpad, underPointer: underPointer,
+                executeAction(approved, windowTarget: windowTarget, fromTrackpad: fromTrackpad, underPointer: underPointer, context: context,
                               isCancelled: isCancelled, completion: completion)
             }
             return
@@ -585,10 +588,16 @@ class ActionExecutor {
             AudioOutputService.shared.adjustVolume(percentagePoints: action.actionType == .volumeUp ? step : -step, completion: completion)
             return
         }
+        func startCapture(_ start: @escaping @MainActor () -> Void) {
+            onMain {
+                guard !isCancelled() else { completion(false); return }
+                CaptureCoordinator.shared.startForSequence(start) { context.lastCapture = $0 }
+            }
+        }
         switch action.actionType {
-        case .captureAllInOne: onMain { CaptureCoordinator.shared.captureAllInOne(completion: completion) }; return
-        case .captureActiveWindow: onMain { CaptureCoordinator.shared.captureActiveWindow(completion: completion) }; return
-        case .captureScrollingHorizontal: onMain { CaptureCoordinator.shared.captureScrollingHorizontal(completion: completion) }; return
+        case .captureAllInOne: startCapture { CaptureCoordinator.shared.captureAllInOne(completion: completion) }; return
+        case .captureActiveWindow: startCapture { CaptureCoordinator.shared.captureActiveWindow(completion: completion) }; return
+        case .captureScrollingHorizontal: startCapture { CaptureCoordinator.shared.captureScrollingHorizontal(completion: completion) }; return
         case .recordFullscreen: onMain { ScreenRecordingService.shared.recordFullscreenUnderPointer(completion: completion) }; return
         case .pauseRecording, .resumeRecording:
             onMain {
@@ -599,7 +608,7 @@ class ActionExecutor {
             }; return
         case .stopRecording:
             onMain {
-                ScreenRecordingService.finishTake({ try await ScreenRecordingService.shared.stopRecording() },
+                ScreenRecordingService.finishTake({ try await ScreenRecordingService.shared.stopRecording(onSaved: { context.lastCapture = $0 }) },
                                                   completion: completion)
             }; return
         case .restoreRecentlyClosedOverlay:
@@ -608,24 +617,24 @@ class ActionExecutor {
                 guard service.canRestoreQuickAccess else { completion(false); return }
                 service.restoreRecentlyClosedOverlay(); completion(true)
             }; return
-        case .captureArea: onMain { CaptureCoordinator.shared.captureArea(completion: completion) }; return
-        case .captureFullscreen: onMain { CaptureCoordinator.shared.captureFullscreen(completion: completion) }; return
-        case .captureWindow: onMain { CaptureCoordinator.shared.captureWindowFromPicker(completion: completion) }; return
-        case .captureWindowUnderCursor: onMain { CaptureCoordinator.shared.captureWindowUnderCursor(completion: completion) }; return
-        case .capturePreviousArea: onMain { CaptureCoordinator.shared.capturePreviousArea(completion: completion) }; return
-        case .captureScrolling: onMain { CaptureCoordinator.shared.captureScrolling(completion: completion) }; return
-        case .captureAllDisplays: onMain { CaptureCoordinator.shared.captureAllDisplays(completion: completion) }; return
+        case .captureArea: startCapture { CaptureCoordinator.shared.captureArea(completion: completion) }; return
+        case .captureFullscreen: startCapture { CaptureCoordinator.shared.captureFullscreen(completion: completion) }; return
+        case .captureWindow: startCapture { CaptureCoordinator.shared.captureWindowFromPicker(completion: completion) }; return
+        case .captureWindowUnderCursor: startCapture { CaptureCoordinator.shared.captureWindowUnderCursor(completion: completion) }; return
+        case .capturePreviousArea: startCapture { CaptureCoordinator.shared.capturePreviousArea(completion: completion) }; return
+        case .captureScrolling: startCapture { CaptureCoordinator.shared.captureScrolling(completion: completion) }; return
+        case .captureAllDisplays: startCapture { CaptureCoordinator.shared.captureAllDisplays(completion: completion) }; return
         case .captureSelfTimer:
-            onMain { CaptureCoordinator.shared.captureWithSelfTimer(seconds: action.parameters.selfTimerSeconds ?? 5, completion: completion) }; return
+            startCapture { CaptureCoordinator.shared.captureWithSelfTimer(seconds: action.parameters.selfTimerSeconds ?? 5, completion: completion) }; return
         case .captureText, .captureTextWithLineBreaks, .captureTextWithoutLineBreaks:
             let breaks: Bool? = action.actionType == .captureText ? nil : action.actionType == .captureTextWithLineBreaks
-            onMain { CaptureCoordinator.shared.captureText(keepsLineBreaks: breaks, completion: completion) }; return
-        case .captureTextPreviousArea: onMain { CaptureCoordinator.shared.captureTextFromPreviousArea(completion: completion) }; return
-        case .copyLastCapture: onMain { CaptureActions.copyLastCapture(isCancelled: isCancelled, completion: completion) }; return
-        case .saveLastCapture: onMain { CaptureActions.saveLastCapture(isCancelled: isCancelled, completion: completion) }; return
-        case .pinLastCapture: onMain { CaptureActions.pinLastCapture(isCancelled: isCancelled, completion: completion) }; return
+            startCapture { CaptureCoordinator.shared.captureText(keepsLineBreaks: breaks, completion: completion) }; return
+        case .captureTextPreviousArea: startCapture { CaptureCoordinator.shared.captureTextFromPreviousArea(completion: completion) }; return
+        case .copyLastCapture: onMain { CaptureActions.copyLastCapture(from: context.lastCapture, isCancelled: isCancelled, completion: completion) }; return
+        case .saveLastCapture: onMain { CaptureActions.saveLastCapture(from: context.lastCapture, isCancelled: isCancelled, completion: completion) }; return
+        case .pinLastCapture: onMain { CaptureActions.pinLastCapture(from: context.lastCapture, isCancelled: isCancelled, completion: completion) }; return
         case .ocrLastCapture:
-            onMain { CaptureActions.copyTextFromLastCapture(keepsLineBreaks: action.parameters.ocrKeepsLineBreaks, isCancelled: isCancelled, completion: completion) }; return
+            onMain { CaptureActions.copyTextFromLastCapture(keepsLineBreaks: action.parameters.ocrKeepsLineBreaks, from: context.lastCapture, isCancelled: isCancelled, completion: completion) }; return
         default: break
         }
 
@@ -658,7 +667,7 @@ class ActionExecutor {
                     ActionPermissions.screenRecordingDenied()
                     completion(false); return
                 }
-                service.toggleRecording(isCancelled: isCancelled, completion: completion)
+                service.toggleRecording(isCancelled: isCancelled, onSaved: { context.lastCapture = $0 }, completion: completion)
             }
             return
         }

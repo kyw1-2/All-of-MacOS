@@ -48,6 +48,14 @@ final class CaptureCoordinator {
 
     func beginResult() { waiting = [] }
 
+    /// A rejected request must not subscribe to somebody else's capture.
+    /// All capture entry points reserve their slot before starting async work.
+    func startForSequence(_ start: () -> Void, receive: @escaping @MainActor (CaptureHistoryEntry) -> Void) {
+        let occupied = waiting != nil
+        start()
+        if !occupied { waiting?.append { entry in if let entry { receive(entry) } } }
+    }
+
     func whenLatestReady(_ use: @escaping @MainActor (CaptureHistoryEntry?) -> Void) {
         if waiting != nil { waiting?.append(use) }
         else { use(CaptureHistory.shared.mostRecent) }

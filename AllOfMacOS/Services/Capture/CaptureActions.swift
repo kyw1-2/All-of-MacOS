@@ -13,7 +13,7 @@ enum CaptureActions {
     /// Output boundary shared by menus and automation; replaceable with private
     /// outputs in tests so no real clipboard, save folder or HUD is touched.
     struct Output {
-        var clipboardRevision: () -> CaptureClipboardRevision = { CaptureClipboardRevision() }
+        var clipboardRevision: @MainActor () -> CaptureClipboardRevision = { CaptureClipboardRevision() }
         var copyImage: (CaptureResult) async throws -> Void = { try await ScreenCaptureService.shared.copyToClipboardAsync($0) }
         var writeImage: (CaptureResult) async throws -> URL = { try await ScreenCaptureService.shared.writeToDiskAsync($0) }
         var recognize: (CGImage, Bool) async throws -> String = { try await TextRecognitionService.recognize($0, keepsLineBreaks: $1) }
@@ -24,9 +24,9 @@ enum CaptureActions {
     }
     static var output = Output()
 
-    private static func withLatest(_ isCancelled: @escaping () -> Bool, _ completion: ((Bool) -> Void)?,
+    private static func withLatest(_ source: CaptureHistoryEntry?, _ isCancelled: @escaping () -> Bool, _ completion: ((Bool) -> Void)?,
                                    use: @escaping @MainActor (CaptureHistoryEntry) -> Void) {
-        CaptureCoordinator.shared.whenLatestReady { entry in
+        let accept: @MainActor (CaptureHistoryEntry?) -> Void = { entry in
             guard !isCancelled() else { completion?(false); return }
             guard let entry, !entry.isRetired else {
                 output.notify("No Capture", "Take a screenshot first.")
@@ -34,6 +34,8 @@ enum CaptureActions {
             }
             use(entry)
         }
+        if let source { accept(source) }
+        else { CaptureCoordinator.shared.whenLatestReady(accept) }
     }
 
     /// 9.3.1: a picture that can't be read is a failure; it was copied and
@@ -56,9 +58,9 @@ enum CaptureActions {
         copyLastCapture(isCancelled: { false }, completion: completion)
     }
 
-    static func copyLastCapture(isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+    static func copyLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
         let revision = output.clipboardRevision()
-        withLatest(isCancelled, completion) { entry in
+        withLatest(source, isCancelled, completion) { entry in
             copy(entry, revision: revision, completion: completion)
         }
     }
@@ -96,8 +98,8 @@ enum CaptureActions {
         saveLastCapture(isCancelled: { false }, completion: completion)
     }
 
-    static func saveLastCapture(isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
-        withLatest(isCancelled, completion) { entry in
+    static func saveLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        withLatest(source, isCancelled, completion) { entry in
             save(entry, completion: completion)
         }
     }
@@ -133,8 +135,8 @@ enum CaptureActions {
         pinLastCapture(isCancelled: { false }, completion: completion)
     }
 
-    static func pinLastCapture(isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
-        withLatest(isCancelled, completion) { entry in
+    static func pinLastCapture(from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+        withLatest(source, isCancelled, completion) { entry in
             pin(entry, completion: completion)
         }
     }
@@ -178,18 +180,20 @@ enum CaptureActions {
         copyTextFromLastCapture(keepsLineBreaks: override, isCancelled: { false }, completion: completion)
     }
 
-    static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
+    static func copyTextFromLastCapture(keepsLineBreaks override: Bool? = nil, from source: CaptureHistoryEntry? = nil, isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)? = nil) {
         let revision = output.clipboardRevision()
-        withLatest(isCancelled, completion) { entry in
-            copyText(entry, revision: revision, keepsLineBreaks: override, completion: completion)
+        withLatest(source, isCancelled, completion) { entry in
+            copyText(entry, revision: revision, keepsLineBreaks: override, isCancelled: isCancelled, completion: completion)
         }
     }
 
-    private static func copyText(_ entry: CaptureHistoryEntry, revision: CaptureClipboardRevision, keepsLineBreaks override: Bool?, completion: ((Bool) -> Void)?) {
+    private static func copyText(_ entry: CaptureHistoryEntry, revision: CaptureClipboardRevision, keepsLineBreaks override: Bool?,
+                                 isCancelled: @escaping () -> Bool, completion: ((Bool) -> Void)?) {
         let keepsLineBreaks = override ?? CaptureSettings.ocrKeepsLineBreaks
         Task { @MainActor in
             do {
                 let read = try await output.recognize(entry.readImage(), keepsLineBreaks)
+                guard !isCancelled(), !entry.isRetired else { completion?(false); return }
                 let text = try ActionExecutor.copyRecognizedText(read) { text in
                     try revision.check()
                     return output.copyText(text)
