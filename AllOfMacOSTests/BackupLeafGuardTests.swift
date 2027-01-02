@@ -194,3 +194,32 @@ extension BackupLeafGuardTests {
         }
     }
 }
+
+extension BackupLeafGuardTests {
+    func testBackupPreservesTheLeafTypeAndLinkText() throws {
+        try withFolders { source, dest in
+            let fm = FileManager.default, left = source.appendingPathComponent("step"), right = dest.appendingPathComponent("step")
+            let date = Date(timeIntervalSinceReferenceDate: 100)
+            // The destination link happens to point at bytes identical to the regular source.
+            try Data("data".utf8).write(to: left)
+            try Data("data".utf8).write(to: dest.appendingPathComponent("same"))
+            try fm.createSymbolicLink(atPath: right.path, withDestinationPath: "same")
+            let regular = BackupEntry(size: 4, modified: date, leaf: try BackupEngine.CopyLeaf(left))
+            let link = BackupEntry(size: 4, modified: date, leaf: try BackupEngine.CopyLeaf(right), linkTarget: Data("same".utf8))
+            for (one, two) in [(regular, link), (link, regular)] {
+                XCTAssertEqual(BackupPlanner.plan(source: ["step": one], destination: ["step": two], mode: .incremental).copies, ["step"])
+            }
+            XCTAssertFalse(BackupEngine.sameContents(left, right))
+            XCTAssertFalse(BackupEngine.sameContents(right, left))
+            var otherLink = link
+            otherLink.linkTarget = Data("else".utf8)
+            XCTAssertEqual(BackupPlanner.plan(source: ["step": link], destination: ["step": otherLink], mode: .incremental).copies, ["step"])
+            let set = BackupSet(name: "Fixture", source: source.path, destination: dest.path)
+            let result = try BackupEngine.run(set)
+            XCTAssertFalse(result.failed)
+            XCTAssertTrue(BackupEngine.sameContents(left, right))
+            XCTAssertThrowsError(try fm.destinationOfSymbolicLink(atPath: right.path))
+            XCTAssertEqual(try Data(contentsOf: dest.appendingPathComponent("same")), Data("data".utf8))
+        }
+    }
+}

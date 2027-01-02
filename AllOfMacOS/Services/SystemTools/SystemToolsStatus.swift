@@ -485,6 +485,10 @@ final class SystemStatusMonitor: ObservableObject {
     /// result without starting overlapping disk or network requests.
     func refreshReadings() {
         guard isReading else { return }
+        // A fast pass already reading cannot satisfy "Check Again", because
+        // it may skip all slow fields and advance the slow-field counter.
+        // Retire its result and coalesce into a new complete sample.
+        generation &+= 1
         sampleCount = 0
         sample()
     }

@@ -25,6 +25,38 @@ final class AOM952ScreensTests: XCTestCase {
         XCTAssertEqual(desk.requestWallpapers([2: one]), [2: one])
     }
 
+    @MainActor
+    func testDeskReadGateCoalescesAndRejectsObsoleteSnapshots() throws {
+        var reads = AOMDesk.ReadGate()
+        let before = try XCTUnwrap(reads.request())
+        XCTAssertTrue(reads.isCurrent(before))
+        for _ in 0..<20 { XCTAssertNil(reads.request()) }
+        XCTAssertFalse(reads.isCurrent(before))
+        XCTAssertTrue(reads.finish(before), "twenty refreshes need one follow-up")
+        let after = try XCTUnwrap(reads.request())
+        XCTAssertTrue(reads.isCurrent(after))
+        XCTAssertFalse(reads.finish(before), "old completion doesn't release the new slot")
+        XCTAssertNil(reads.request())
+        XCTAssertTrue(reads.finish(after))
+    }
+
+    @MainActor
+    func testDeskReadGateClosingAndReopeningDuringRead() throws {
+        var reads = AOMDesk.ReadGate()
+        let before = try XCTUnwrap(reads.request())
+        reads.invalidate()
+        XCTAssertFalse(reads.isCurrent(before))
+        XCTAssertFalse(reads.finish(before), "closed page doesn't request another read")
+        let open = try XCTUnwrap(reads.request())
+        reads.invalidate()
+        XCTAssertNil(reads.request(), "reopen while the previous read is still in flight")
+        XCTAssertFalse(reads.isCurrent(open))
+        XCTAssertTrue(reads.finish(open))
+        let latest = try XCTUnwrap(reads.request())
+        XCTAssertTrue(reads.isCurrent(latest))
+        XCTAssertFalse(reads.finish(latest))
+    }
+
     func testFocusMinutesAreIndependentOfTheRunTotal() {
         let now = Date()
         let recap = AOMRecap.make(runs: Array(repeating: now, count: 30), focus: [(now, 30)],

@@ -46,6 +46,11 @@ final class FocusIdleAppsController: ObservableObject {
     @Published private(set) var swapUsedBytes: UInt64?
     /// Footprints by pid, refreshed while the page shows them and before a quit.
     private(set) var memory: [pid_t: UInt64] = [:]
+    private var memoryOwners: [pid_t: FocusRunningApp] = [:]
+
+    private static func sameLaunch(_ first: FocusRunningApp, _ second: FocusRunningApp) -> Bool {
+        first.pid == second.pid && first.bundleID == second.bundleID && first.launchDate == second.launchDate
+    }
     /// The page's rows, as of `lookedAt`.
     @Published private(set) var shownRows: [FocusIdleRow] = []
     private(set) var lookedAt = Date.distantPast
@@ -64,6 +69,7 @@ final class FocusIdleAppsController: ObservableObject {
     private var screenUse: AnyCancellable?
     private var masterSwitch: NSKeyValueObservation?
     private var evaluationTimer: Timer?
+    private var manualSettleTimer: Timer?
     private var pressureSource: DispatchSourceMemoryPressure?
     /// Actions wait this long after wake or unlock, so the first minutes
     /// back belong to the person.
@@ -72,12 +78,16 @@ final class FocusIdleAppsController: ObservableObject {
     private var away = false
 
     private struct PendingQuit {
+        let ticket: UUID
         var bundleID: String
         var name: String
+        var launchDate: Date?
         var idleSeconds: TimeInterval?
         var memoryBytes: UInt64?
         var underPressure: Bool
-        var askedAt: Date
+        var manual: Bool
+        // Nil until the normal-quit request is actually sent, not while measuring.
+        var askedAt: Date?
         var reportedStillOpen = false
     }
     private var pendingQuits: [pid_t: PendingQuit] = [:]
@@ -89,8 +99,10 @@ final class FocusIdleAppsController: ObservableObject {
     static let reliefInterval: TimeInterval = 15
     static let reliefLimit = 5
     static let reliefCooldown: TimeInterval = 600
-    private var relieving = false
+    private var reliefTicket: UUID?
+    private var relieving: Bool { reliefTicket != nil }
     private var reliefQuits = 0
+    private var reliefDidRequest = false
     private var reliefAllowedAfter: Date = .distantPast
 
     var onChange: (() -> Void)?
@@ -121,6 +133,7 @@ final class FocusIdleAppsController: ObservableObject {
     /// Starts or stops observing to match the settings and rules.
     func refresh() {
         if shouldRun { activate() } else { deactivate() }
+        if !settings.settings.memoryPressureEnabled { retirePressureEpisode() }
         updatePressureSource()
         if lookedAt != .distantPast { showRows() }
         onChange?()
@@ -129,6 +142,8 @@ final class FocusIdleAppsController: ObservableObject {
     private func activate() {
         guard !isActive else { evaluate(); return }
         isActive = true
+        manualSettleTimer?.invalidate()
+        manualSettleTimer = nil
         tracker = FocusIdleTracker(startedAt: clock(), frontmost: system.frontmostBundleID)
         actionsAllowedAfter = clock()
         guard schedules else { return }
@@ -180,7 +195,7 @@ final class FocusIdleAppsController: ObservableObject {
         evaluationTimer = nil
         pendingQuits.removeAll()
         askedToHide.removeAll()
-        relieving = false
+        reliefTicket = nil
     }
 
     // MARK: Events (public for tests)
@@ -189,7 +204,9 @@ final class FocusIdleAppsController: ObservableObject {
         let now = clock()
         tracker.activated(bundleID, at: now)
         // Someone answered (or cancelled) a quit: start over for that app.
-        if let pid, pendingQuits[pid]?.reportedStillOpen == true { pendingQuits[pid] = nil }
+        if let pid, let pending = pendingQuits[pid], pending.askedAt == nil || pending.reportedStillOpen {
+            pendingQuits[pid] = nil
+        }
         if let pid { askedToHide.remove(pid) }
         scheduleEvaluation(after: 1)
     }
@@ -201,17 +218,20 @@ final class FocusIdleAppsController: ObservableObject {
 
     func appTerminated(bundleID: String?, pid: pid_t) {
         if let bundleID { tracker.terminated(bundleID) }
-        if let pending = pendingQuits.removeValue(forKey: pid) {
+        if let pending = pendingQuits.removeValue(forKey: pid), pending.askedAt != nil {
             activity.add(FocusActivity(date: clock(), kind: pending.underPressure ? .quitUnderPressure : .quit,
                                        appName: pending.name, bundleID: pending.bundleID,
                                        idleSeconds: pending.idleSeconds, memoryBytes: pending.memoryBytes))
             onChange?()
         }
         memory[pid] = nil
+        memoryOwners[pid] = nil
     }
 
     func wentAway() {
         away = true
+        reliefTicket = nil
+        pendingQuits = pendingQuits.filter { $0.value.manual || $0.value.askedAt != nil }
         evaluationTimer?.invalidate()
         evaluationTimer = nil
         updatePressureSource()
@@ -242,9 +262,10 @@ final class FocusIdleAppsController: ObservableObject {
     func evaluate() {
         guard isActive, !away else { return }
         let now = clock()
-        checkPendingQuits(now: now)
+        let running = system.runningApps()
+        checkPendingQuits(now: now, running: running)
         let rulesByID = Dictionary(rules.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
-        let apps = system.runningApps().filter { rulesByID[$0.bundleID] != nil }
+        let apps = running.filter { rulesByID[$0.bundleID] != nil }
         askedToHide.formIntersection(apps.lazy.filter { !$0.isHidden }.map(\.pid))
         guard !apps.isEmpty else { evaluationTimer?.invalidate(); evaluationTimer = nil; return }
         let context = context(now: now)
@@ -273,7 +294,7 @@ final class FocusIdleAppsController: ObservableObject {
             }
         }
         var next = Self.nextLook(decisions, now: now, mayActFrom: mayAct ? nil : actionsAllowedAfter, hasWaitedForSound: hasWaitedForSound,
-                                 isAsking: pendingQuits.values.contains { !$0.reportedStillOpen })
+                                 isAsking: pendingQuits.values.contains { $0.askedAt != nil && !$0.reportedStillOpen })
         hasWaitedForSound = decisions.contains { $0.isDue && $0.exclusion == .audioUnknown }
         // 9.3.1: macOS tells once that memory runs low. An app that had been
         // idle for too short a time then was never quit while it went on.
@@ -341,19 +362,29 @@ final class FocusIdleAppsController: ObservableObject {
         let pid = decision.app.pid
         guard pendingQuits[pid] == nil else { completion?(); return }
         // Reserve it so a second evaluation does not ask twice while measuring.
-        pendingQuits[pid] = PendingQuit(bundleID: decision.app.bundleID, name: decision.app.name,
+        let ticket = UUID()
+        let episode = reliefTicket
+        pendingQuits[pid] = PendingQuit(ticket: ticket, bundleID: decision.app.bundleID, name: decision.app.name,
+                                        launchDate: decision.app.launchDate,
                                         // 9.3.1: with the rules off nothing follows who is in front,
                                         // and an app used a minute ago was idle since AOM started.
                                         idleSeconds: isActive ? decision.idleSeconds : nil, memoryBytes: nil,
-                                        underPressure: underPressure, askedAt: clock())
+                                        underPressure: underPressure, manual: manual, askedAt: nil)
         system.appFootprints(for: [pid]) { [weak self] totals in
             guard let self else { return }
-            self.memory[pid] = totals[pid] ?? self.memory[pid]
+            // An older footprint reply must not complete or clear a replacement
+            // quit for the same PID (disable/enable, app use, or process reuse).
+            guard self.pendingQuits[pid]?.ticket == ticket else { completion?(); return }
             let now = self.clock()
             // 9.6.2: the rules may have been turned off or changed, and the app
             // used, while it was measured.
-            guard manual || self.stillDue(decision, underPressure: underPressure, now: now) else {
+            guard (!underPressure || (episode != nil && self.reliefTicket == episode)),
+                  self.rules.contains(decision.rule),
+                  (manual ? decision.rule.mayQuit : self.stillDue(decision, underPressure: underPressure, now: now)) else {
                 self.pendingQuits[pid] = nil
+                // A cancelled action may have occupied the only pending slot
+                // in the previous evaluation. Recompute when its turn returns.
+                self.scheduleEvaluation(after: 1)
                 completion?()
                 return
             }
@@ -366,8 +397,13 @@ final class FocusIdleAppsController: ObservableObject {
                   FocusIdlePolicy.exclusion(for: current, rule: decision.rule, context: context,
                                             ignoresGlobalPause: manual) == nil else {
                 self.pendingQuits[pid] = nil
+                self.scheduleEvaluation(after: 1)
                 completion?()
                 return
+            }
+            if let bytes = totals[pid] {
+                self.memory[pid] = bytes
+                self.memoryOwners[pid] = current
             }
             self.pendingQuits[pid]?.memoryBytes = totals[pid]
             self.pendingQuits[pid]?.askedAt = now
@@ -375,6 +411,13 @@ final class FocusIdleAppsController: ObservableObject {
                 self.pendingQuits[pid] = nil
                 self.activity.add(FocusActivity(date: now, kind: .failed, appName: decision.app.name,
                                                 bundleID: decision.app.bundleID, note: "macOS refused to quit it"))
+            } else if underPressure {
+                self.reliefDidRequest = true
+            }
+            // Start the follow-up clock when the quit is sent, not when a
+            // potentially slow memory measurement starts.
+            if self.pendingQuits[pid]?.askedAt != nil {
+                if self.isActive { self.scheduleEvaluation(after: 30) } else { self.followQuits() }
             }
             self.onChange?()
             completion?()
@@ -394,11 +437,21 @@ final class FocusIdleAppsController: ObservableObject {
 
     /// An app asked to quit a minute ago and still open is probably asking
     /// to save: say so once and leave it until someone uses it.
-    private func checkPendingQuits(now: Date) {
+    private func checkPendingQuits(now: Date, running: [FocusRunningApp]? = nil) {
+        guard !pendingQuits.isEmpty else { return }
+        let apps = Dictionary((running ?? system.runningApps()).map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         for (pid, pending) in pendingQuits {
-            if !system.isRunning(pid: pid) {
-                appTerminated(bundleID: pending.bundleID, pid: pid)
-            } else if !pending.reportedStillOpen, now.timeIntervalSince(pending.askedAt) >= 60 {
+            let app = apps[pid]
+            if app?.bundleID != pending.bundleID || app?.launchDate != pending.launchDate {
+                // The process may already have been replaced. Don't reset the
+                // replacement's idle clock or treat a measurement as a quit.
+                if app == nil { appTerminated(bundleID: pending.bundleID, pid: pid) }
+                else {
+                    pendingQuits[pid] = nil
+                    memory[pid] = nil
+                    memoryOwners[pid] = nil
+                }
+            } else if let askedAt = pending.askedAt, !pending.reportedStillOpen, now.timeIntervalSince(askedAt) >= 60 {
                 pendingQuits[pid]?.reportedStillOpen = true
                 activity.add(FocusActivity(date: now, kind: .quitDeclined, appName: pending.name, bundleID: pending.bundleID,
                                            note: "It may be asking to save changes"))
@@ -417,27 +470,39 @@ final class FocusIdleAppsController: ObservableObject {
 
     func quit(_ decisions: [FocusIdleDecision]) {
         for decision in decisions { quit(decision, underPressure: false, manual: true) }
-        if isActive { scheduleEvaluation(after: 30) } else { followQuits() }
     }
 
     /// 9.3.1: with the rules off nothing told that an app asked by hand had
     /// quit, or hadn't: its memory was missing from Freed Today, and one that
     /// had stayed open to save could not be asked again until AOM started anew.
-    private func followQuits() {
-        guard schedules, !pendingQuits.isEmpty else { return }
-        for delay in [5.0, 65.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.settleQuits() }
+    private func followQuits(after delay: TimeInterval = 5) {
+        guard schedules, !isActive, pendingQuits.values.contains(where: { $0.askedAt != nil }) else { return }
+        let date = clock().addingTimeInterval(delay)
+        if let timer = manualSettleTimer, timer.isValid, timer.fireDate <= date { return }
+        manualSettleTimer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.manualSettleTimer = nil
+                self?.settleQuits()
             }
         }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        manualSettleTimer = timer
     }
 
     /// What became of the apps asked to quit while the rules are off. One that
     /// still runs after a minute is free to be asked again.
     func settleQuits() {
         guard !isActive else { return }
-        checkPendingQuits(now: clock())
+        let now = clock()
+        checkPendingQuits(now: now)
         pendingQuits = pendingQuits.filter { !$0.value.reportedStillOpen }
+        // Batch quit requests share one timer, including measurements that
+        // complete after the first request. Don't poll while only measuring.
+        if let oldest = pendingQuits.values.compactMap(\.askedAt).min() {
+            followQuits(after: max(1, min(30, oldest.addingTimeInterval(60).timeIntervalSince(now))))
+        }
     }
 
     // MARK: Memory pressure
@@ -456,7 +521,7 @@ final class FocusIdleAppsController: ObservableObject {
         } else if !wanted, let source = pressureSource {
             source.cancel()
             pressureSource = nil
-            relieving = false
+            reliefTicket = nil
         }
     }
 
@@ -470,6 +535,18 @@ final class FocusIdleAppsController: ObservableObject {
         show(level)
         onChange?()
         if level.isHigh { relievePressure() }
+        else if level == .normal { retirePressureEpisode() }
+    }
+
+    /// Pressure returned to normal (or was disabled). A later warning is a
+    /// different episode even when an old footprint reply is still in flight.
+    /// Already requested quits still need to be observed and reported.
+    private func retirePressureEpisode() {
+        if relieving, reliefDidRequest {
+            reliefAllowedAfter = max(reliefAllowedAfter, clock().addingTimeInterval(Self.reliefCooldown))
+        }
+        reliefTicket = nil
+        pendingQuits = pendingQuits.filter { !$0.value.underPressure || $0.value.askedAt != nil }
     }
 
     /// Quits the idlest listed app, waits for memory to come back, looks
@@ -479,31 +556,39 @@ final class FocusIdleAppsController: ObservableObject {
         let now = clock()
         guard isActive, settings.settings.memoryPressureEnabled, !relieving, now >= reliefAllowedAfter,
               !away, now >= actionsAllowedAfter else { return }
-        relieving = true
+        let ticket = UUID()
+        reliefTicket = ticket
         reliefQuits = 0
-        reliefStep()
+        reliefDidRequest = false
+        reliefStep(ticket)
     }
 
-    private func reliefStep() {
+    private func reliefStep(_ ticket: UUID) {
+        guard reliefTicket == ticket else { return }
         let now = clock()
         // 9.3.1: the Mac may have slept since the last one; the first minutes
         // back belong to the person here too.
-        guard relieving, isActive, pressure.isHigh, reliefQuits < Self.reliefLimit,
+        guard isActive, settings.settings.memoryPressureEnabled, pressure.isHigh, reliefQuits < Self.reliefLimit,
               !away, now >= actionsAllowedAfter else { finishRelief(); return }
         let apps = system.runningApps()
         var context = context(now: now)
         context.waitingToQuit = Set(pendingQuits.keys)
+        let byPID = Dictionary(apps.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let footprints = memory.filter { pid, _ in
+            guard let current = byPID[pid], let owner = memoryOwners[pid] else { return false }
+            return Self.sameLaunch(current, owner)
+        }
         let candidates = FocusIdlePolicy.pressureCandidates(apps: apps, rules: rules, idle: { self.idleSeconds(for: $0, now: now) },
-                                                            footprints: memory, minimumIdle: minimumIdle, context: context)
+                                                            footprints: footprints, minimumIdle: minimumIdle, context: context)
         guard let first = candidates.first else { finishRelief(); return }
         reliefQuits += 1
         quit(first, underPressure: true) { [weak self] in
-            guard let self else { return }
+            guard let self, self.reliefTicket == ticket else { return }
             // Memory comes back over a few seconds; tests drive this inline.
             let next = { [weak self] in
-                guard let self, self.relieving, !self.away else { return }
+                guard let self, self.reliefTicket == ticket, !self.away else { return }
                 self.pressure = self.system.memoryPressure()
-                self.reliefStep()
+                self.reliefStep(ticket)
             }
             if self.schedules {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.reliefInterval) { MainActor.assumeIsolated { next() } }
@@ -515,7 +600,7 @@ final class FocusIdleAppsController: ObservableObject {
 
     private func finishRelief() {
         guard relieving else { return }
-        relieving = false
+        reliefTicket = nil
         guard reliefQuits > 0 else { return }
         reliefAllowedAfter = clock().addingTimeInterval(Self.reliefCooldown)
         if pressure.isHigh { scheduleEvaluation(at: reliefAllowedAfter.addingTimeInterval(1)) }
@@ -546,7 +631,8 @@ final class FocusIdleAppsController: ObservableObject {
             guard let app = apps.first(where: { $0.bundleID == rule.bundleID }) else {
                 return FocusIdleRow(rule: rule)
             }
-            var row = FocusIdleRow(rule: rule, app: app, memoryBytes: memory[app.pid])
+            let bytes = memoryOwners[app.pid].flatMap { Self.sameLaunch($0, app) ? memory[app.pid] : nil }
+            var row = FocusIdleRow(rule: rule, app: app, memoryBytes: bytes)
             row.exclusion = FocusIdlePolicy.exclusion(for: app, rule: rule, context: context)
             guard isActive else { return row }
             let idle = idleSeconds(for: app, now: now)
@@ -565,14 +651,36 @@ final class FocusIdleAppsController: ObservableObject {
     }
 
     /// Measures the listed apps that run.
+    private var measuringPage = false
+
     private func refreshMemory() {
-        let pids = system.runningApps().filter { app in rules.contains { $0.bundleID == app.bundleID } }.map(\.pid)
+        guard !measuringPage else { return }
+        let wanted = Set(rules.map(\.bundleID))
+        let apps = system.runningApps().filter { wanted.contains($0.bundleID) }
+        let measured = Dictionary(apps.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let pids = Array(measured.keys)
+        measuringPage = true
         system.appFootprints(for: pids) { [weak self] totals in
             guard let self else { return }
-            var updated = self.memory.filter { pids.contains($0.key) }
-            for (pid, bytes) in totals { updated[pid] = bytes }
-            guard updated != self.memory else { return }
+            self.measuringPage = false
+            let wanted = Set(self.rules.map(\.bundleID))
+            let live = self.system.runningApps().filter { wanted.contains($0.bundleID) }
+            let valid = Set(live.compactMap { app -> pid_t? in
+                guard let before = measured[app.pid], Self.sameLaunch(before, app) else { return nil }
+                return app.pid
+            })
+            let liveByPID = Dictionary(live.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+            var owners = self.memoryOwners.filter { pid, owner in
+                liveByPID[pid].map { Self.sameLaunch(owner, $0) } ?? false
+            }
+            var updated = self.memory.filter { owners[$0.key] != nil }
+            for (pid, bytes) in totals where valid.contains(pid) {
+                updated[pid] = bytes
+                owners[pid] = liveByPID[pid]
+            }
+            guard updated != self.memory || owners != self.memoryOwners else { return }
             self.memory = updated
+            self.memoryOwners = owners
             self.showRows()
         }
     }

@@ -53,7 +53,9 @@ final class CodexAuditFolderRulesTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: original.deletingLastPathComponent().path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: original.deletingLastPathComponent().path) }
         let step = FolderRuleStepRecord(action: .optimizeImage, result: .done, summary: "",
-            undo: .restoreOriginal(trashed: trashedOriginal.path, original: original.path, replacement: optimized.path))
+            undo: .restoreOriginal(trashed: trashedOriginal.path, original: original.path, replacement: optimized.path,
+                                   identity: try XCTUnwrap(FolderRulesSafety.identity(optimized)),
+                                   trashedIdentity: try XCTUnwrap(FolderRulesSafety.identity(trashedOriginal))))
         let outcome = FolderRuleExecutor(environment: env).undo([step])
         XCTAssertNotNil(outcome.failure)
         XCTAssertEqual(try Data(contentsOf: optimized), Data([1]), "the optimized file is back where it was")

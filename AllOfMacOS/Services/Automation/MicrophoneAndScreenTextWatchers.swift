@@ -175,7 +175,8 @@ struct ScreenTextWatchSet {
     }
 
     /// The watched texts that are in `recognized` now and were not before.
-    mutating func appeared(in recognized: String) -> [String] {
+    mutating func appeared(in recognized: String?) -> [String] {
+        guard let recognized else { return [] }
         let haystack = Self.normalized(recognized)
         let now = Set(normalizedTexts.filter { !$0.key.isEmpty && haystack.contains($0.key) }.map(\.value))
         defer { present = now }
@@ -185,6 +186,9 @@ struct ScreenTextWatchSet {
 
     /// The screen did not change: nothing appears or disappears.
     var hasBaseline: Bool { present != nil }
+
+    /// Do not infer appearances from text while this watcher could not look.
+    mutating func resetBaseline() { present = nil }
 }
 
 /// Looks at the display under the pointer every `interval` seconds and runs
@@ -206,6 +210,14 @@ final class ScreenTextWatcher {
     /// Counts the starts and stops: what a look before one brings is dropped.
     private var epoch = 0
     private var lastThumbnail: [UInt8] = []
+    private var lastTarget: CaptureTarget?
+    struct CaptureTarget: Equatable {
+        enum Identity: Equatable {
+            case display(CGDirectDisplayID), window(pid_t, CGWindowID), region
+        }
+        var identity: Identity
+        var bounds: CGRect
+    }
     /// Pixels across the picture that tells whether anything changed.
     private static let lookWidth: CGFloat = 480
 
@@ -227,6 +239,7 @@ final class ScreenTextWatcher {
         epoch &+= 1
         timer?.invalidate()
         timer = nil
+        clearReadings()
         guard isInUse else { return }
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = interval * 0.25
@@ -240,6 +253,13 @@ final class ScreenTextWatcher {
         screenUse = nil
         timer?.invalidate()
         timer = nil
+        clearReadings()
+    }
+
+    private func clearReadings() {
+        watch.resetBaseline()
+        lastThumbnail = []
+        lastTarget = nil
     }
 
     deinit { stop() }
@@ -253,49 +273,77 @@ final class ScreenTextWatcher {
     }
 
     private func tick() {
-        guard !busy, Self.mayLook else { return }
+        guard Self.mayLook else {
+            epoch &+= 1
+            clearReadings()
+            return
+        }
+        guard !busy, let target = Self.target(for: area) else { return }
         busy = true
         let epoch = self.epoch
-        guard let bounds = Self.bounds(for: area) else { busy = false; return }
         Task { @MainActor [weak self] in
             defer { self?.busy = false }
+            guard let self, self.mayContinue(epoch, target) else { return }
             let service = ScreenCaptureService.shared
-            guard let look = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true, widest: Self.lookWidth) else { return }
+            guard let look = try? await service.captureArea(target.bounds, showsCursor: false, pixelSnap: true, widest: Self.lookWidth) else { return }
             let thumbnail = Self.thumbnail(look.image)
-            // 9.6.2: asked again after each wait. A lock or a password field that
-            // came in between was followed by the next picture all the same.
-            guard let self, epoch == self.epoch, Self.mayLook else { return }
-            if self.watch.hasBaseline, thumbnail == self.lastThumbnail { return }
-            guard let capture = try? await service.captureArea(bounds, showsCursor: false, pixelSnap: true) else { return }
-            guard epoch == self.epoch, Self.mayLook else { return }
-            let text = await ClipboardScreenContextOCR.recognize(capture.image)
-            guard epoch == self.epoch, Self.mayLook else { return }
-            self.lastThumbnail = thumbnail
-            for appeared in self.watch.appeared(in: text) { self.onAppear(appeared) }
+            guard self.mayContinue(epoch, target) else { return }
+            if self.watch.hasBaseline, target == self.lastTarget, thumbnail == self.lastThumbnail { return }
+            guard let capture = try? await service.captureArea(target.bounds, showsCursor: false, pixelSnap: true) else { return }
+            guard self.mayContinue(epoch, target) else { return }
+            guard let text = await ClipboardScreenContextOCR.recognizeIfAvailable(capture.image),
+                  self.mayContinue(epoch, target) else { return }
+            // Only cache the first thumbnail when a second, equal-sized cheap
+            // frame confirms it after OCR. Comparing a full-sized image's
+            // thumbnail exactly would invalidate the cache on static screens
+            // due to different scaling. The extra small capture is needed only
+            // when OCR ran; ordinary unchanged ticks still take one small frame.
+            let check = try? await service.captureArea(target.bounds, showsCursor: false, pixelSnap: true, widest: Self.lookWidth)
+            guard self.mayContinue(epoch, target) else { return }
+            self.lastThumbnail = check.map { Self.thumbnail($0.image) } == thumbnail ? thumbnail : []
+            self.lastTarget = target
+            for appeared in self.watch.appeared(in: text) {
+                guard self.mayContinue(epoch, target) else { return }
+                self.onAppear(appeared)
+            }
         }
     }
 
-    /// 7.23: the global top-left rectangle to read for an area, nil when
-    /// there is nothing to read (no front window).
-    static func bounds(for area: ScreenTextArea) -> CGRect? {
+    /// Validate the original target and permission after each suspension.
+    /// Two windows may occupy exactly the same rectangle.
+    private func mayContinue(_ revision: Int, _ target: CaptureTarget) -> Bool {
+        guard revision == epoch else { return false }
+        guard Self.mayLook else {
+            epoch &+= 1
+            clearReadings()
+            return false
+        }
+        return Self.target(for: area) == target
+    }
+
+    static func bounds(for area: ScreenTextArea) -> CGRect? { target(for: area)?.bounds }
+
+    static func target(for area: ScreenTextArea) -> CaptureTarget? {
         switch area {
         case .display:
             let point = NSEvent.mouseLocation
             let screen = NSScreen.containing(point)
             guard let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
-            return CGDisplayBounds(number.uint32Value)
+            let id = number.uint32Value
+            return CaptureTarget(identity: .display(id), bounds: CGDisplayBounds(id))
         case .frontWindow:
             guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
                   let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
             else { return nil }
             for info in list where (info[kCGWindowOwnerPID as String] as? pid_t) == pid && (info[kCGWindowLayer as String] as? Int) == 0 {
                 guard let dict = info[kCGWindowBounds as String] as? NSDictionary,
-                      let rect = CGRect(dictionaryRepresentation: dict), rect.width >= 40, rect.height >= 40 else { continue }
-                return rect
+                      let rect = CGRect(dictionaryRepresentation: dict), rect.width >= 40, rect.height >= 40,
+                      let number = (info[kCGWindowNumber as String] as? NSNumber)?.uint32Value else { continue }
+                return CaptureTarget(identity: .window(pid, number), bounds: rect)
             }
             return nil
         case .region:
-            return area.rect
+            return area.rect.map { CaptureTarget(identity: .region, bounds: $0) }
         }
     }
 

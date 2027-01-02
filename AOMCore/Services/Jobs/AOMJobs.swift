@@ -151,8 +151,9 @@ public final class AOMJob: ObservableObject, Identifiable {
         change { $0.phase = .asking(question) }
     }
 
-    public func answer(_ choice: String) {
-        guard state.question != nil, let answered else { return }
+    public func answer(_ choice: String, for displayed: AOMJobQuestion? = nil) {
+        guard let current = state.question, displayed == nil || displayed == current,
+              current.choices.contains(where: { $0.id == choice }), let answered else { return }
         self.answered = nil
         change { $0.phase = .running }
         answered(choice)
@@ -225,11 +226,14 @@ public final class AOMJob: ObservableObject, Identifiable {
     /// where this one was.
     public func retry() {
         guard let onRetry, state.end?.hasTrouble == true || state.end?.kind == .stopped else { return }
-        let list = list
+        // A row still on screen keeps its callbacks even after removal from
+        // the list. A repeated press on that old row must not run it twice.
+        self.onRetry = nil
+        let list = list, previous = list?.isRetrying ?? false
         list?.remove(self)
         list?.isRetrying = !isWatched
+        defer { list?.isRetrying = previous }
         onRetry()
-        list?.isRetrying = false
     }
 
     /// Its tool's window shows it.
@@ -335,13 +339,15 @@ public final class AOMJobs: ObservableObject {
             if state != job.state { job.state = state }
         }
         // A success somebody saw, or that was over before the list had it.
-        let gone = all.filter { job in
-            guard let end = job.state.end, !end.hasTrouble else { return false }
-            return !job.state.isListed || job.watchers > 0
+        var gone: [AOMJob] = []
+        all.removeAll { job in
+            guard let end = job.state.end, !end.hasTrouble,
+                  !job.state.isListed || job.watchers > 0 else { return false }
+            gone.append(job)
+            return true
         }
-        if !gone.isEmpty { all.removeAll { job in gone.contains { $0 === job } } }
         let shown = Array(all.filter(\.state.isListed).reversed())
-        if shown.map(\.id) != listed.map(\.id) { listed = shown }
+        if !shown.elementsEqual(listed, by: { $0 === $1 }) { listed = shown }
         reported()
         schedule(next, now: now)
         stayAwake(all.contains { !$0.state.isEnded })
@@ -351,7 +357,7 @@ public final class AOMJobs: ObservableObject {
 
     /// A job said how far it is.
     fileprivate func reported() {
-        let next = AOMJobsGlance(listed.map(\.state))
+        let next = AOMJobsGlance(reading: listed.lazy.map { $0.state })
         if next != glance { glance = next }
     }
 
@@ -396,9 +402,13 @@ public final class AOMJobs: ObservableObject {
     public var hasEnded: Bool { listed.contains(where: \.state.isEnded) }
 
     private func clear(_ goes: (AOMJobEnd) -> Bool) {
-        let gone = all.filter { $0.state.isListed && $0.state.end.map(goes) == true }
+        var gone: [AOMJob] = []
+        all.removeAll { job in
+            guard job.state.isListed, job.state.end.map(goes) == true else { return false }
+            gone.append(job)
+            return true
+        }
         guard !gone.isEmpty else { return }
-        all.removeAll { job in gone.contains { $0 === job } }
         look()
         gone.forEach { $0.forget() }
     }
@@ -447,7 +457,13 @@ public final class AOMJobTurns {
             } onCancel: {
                 AOMMain.async { self.giveUp(id) }
             }
-            try Task.checkCancellation()
+            // Cancellation can arrive after leave() reserved our place but
+            // before this continuation resumed. Only a successful come()
+            // transfers responsibility for releasing it to the caller.
+            if Task.isCancelled {
+                leave(job)
+                throw CancellationError()
+            }
             job.begin()
         }
     }

@@ -69,16 +69,22 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         /// The version of the file it was read in.
         var modified: Double
         var size: Int64
+        // Optional so the old verdict store is still decoded. A real old
+        // verdict without change time will simply be read again.
+        var changedSeconds: Int?
+        var changedNanos: Int?
 
         init(_ kind: Kind, _ info: FolderRuleFileInfo) {
             self.kind = kind
             modified = info.dateModified?.timeIntervalSinceReferenceDate ?? 0
             size = info.size
+            changedSeconds = info.reviewedVersion?.changedSeconds
+            changedNanos = info.reviewedVersion?.changedNanos
         }
 
         func isFor(_ info: FolderRuleFileInfo) -> Bool { self == PDFAnswer(kind, info) }
 
-        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s" }
+        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s", changedSeconds = "c", changedNanos = "n" }
     }
 
     struct PDFAnswers: Codable, Equatable, Sendable {
@@ -392,6 +398,8 @@ public struct FolderRulePassOutput: Equatable {
     /// and those asked to download (rules run once they arrive).
     public var cloudSkipped: [String] = []
     public var cloudDownloading: [String] = []
+    /// Requests the provider rejected; these are waiting to retry, not downloading.
+    public var cloudFailed: [String] = []
 
     mutating func recheck(_ folder: UUID, after seconds: TimeInterval) {
         rechecks[folder] = min(rechecks[folder] ?? seconds, seconds)
@@ -586,6 +594,70 @@ public enum FolderRulePlanDescriber {
 
 // MARK: - Runner
 
+/// A provider request is not a completed download. Remember the next time a
+/// request may be made on the runner's queue, independently of how frequently
+/// folder events trigger another pass.
+struct FolderRuleCloudRequests {
+    enum Observation: Equatable {
+        case local, skipped
+        case requested(after: TimeInterval)
+        case failed(String, after: TimeInterval)
+    }
+
+    private struct State {
+        var device: UInt64
+        var inode: UInt64
+        var firstAttempt: Date
+        var nextAttempt: Date
+        var lastSeen: Date
+        var error: String?
+    }
+    private var states: [String: State] = [:]
+
+    mutating func observe(_ info: FolderRuleFileInfo, policy: FolderRuleCloudPolicy, now: Date,
+                          download: (URL) throws -> Void) -> Observation {
+        let path = info.url.path
+        guard info.isCloudOnly else { states.removeValue(forKey: path); return .local }
+        guard policy == .download else { states.removeValue(forKey: path); return .skipped }
+        var state = states[path] ?? Self.fresh(info, at: now)
+        // A different file took the name, or the clock went back.
+        if state.device != info.device || state.inode != info.inode || now < state.lastSeen {
+            state = Self.fresh(info, at: now)
+        }
+        state.lastSeen = now
+        if now >= state.nextAttempt {
+            do {
+                try download(info.url)
+                state.error = nil
+            } catch {
+                state.error = FolderRuleFailure.wrapping(error, "The download request failed.").message
+            }
+            let wait = FolderRulesRunner.cloudWait(asked: now.timeIntervalSince(state.firstAttempt))
+            state.nextAttempt = now.addingTimeInterval(wait)
+        }
+        states[path] = state
+        let delay = max(0, state.nextAttempt.timeIntervalSince(now))
+        if let error = state.error { return .failed(error, after: delay) }
+        return .requested(after: delay)
+    }
+
+    private static func fresh(_ info: FolderRuleFileInfo, at now: Date) -> State {
+        State(device: info.device, inode: info.inode, firstAttempt: now, nextAttempt: now, lastSeen: now, error: nil)
+    }
+
+    mutating func reset() { states.removeAll() }
+
+    mutating func prune(keeping paths: Set<String>, coveredBy folders: [(url: URL, recursive: Bool)], now: Date) {
+        // Only a successful relevant listing can tell us its file is gone.
+        // Inactive/unread folders don't retain requests indefinitely either.
+        states = states.filter { path, state in
+            paths.contains(path) ||
+                (now.timeIntervalSince(state.lastSeen) < 86_400 &&
+                 !folders.contains { FolderRuleStability.covers($0.url, recursive: $0.recursive, path: path) })
+        }
+    }
+}
+
 /// Runs passes, approved runs, previews and undo on one serial queue, and
 /// owns what is remembered between them. Every method here is synchronous
 /// and expects to be on `queue` (the engine dispatches; tests call directly),
@@ -628,8 +700,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     static let fillingDelay: TimeInterval = 10
     /// At most this many runs per pass, so one pass never holds the queue long.
     static let maxRunsPerPass = 200
-    /// When each cloud-only file was first asked for, by path.
-    private var cloudSince: [String: Date] = [:]
+    private var cloudRequests = FolderRuleCloudRequests()
 
     /// How long to wait for a file that was asked of the cloud: as long again
     /// as so far, from 5 seconds to 5 minutes. 9.2: one that couldn't come,
@@ -684,6 +755,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
         var runsThisPass = 0
         var pdfs = Set<String>()
         var pending = input.pending
+        if input.config.cloudFiles == .skip { cloudRequests.reset() }
         if input.folderIDs == nil { readings.startFullPass() }
         for folder in input.config.folders where input.folderIDs?.contains(folder.id) ?? true {
             let rules = input.config.rules(in: folder.id).filter { $0.isEnabled && $0.problems.isEmpty }
@@ -719,20 +791,21 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     continue
                 }
                 // 7.23 (Hazel): a placeholder has no content to match or move.
-                if info.isCloudOnly {
-                    switch input.config.cloudFiles {
-                    case .skip:
-                        output.cloudSkipped.append(info.name)
-                    case .download:
-                        output.cloudDownloading.append(info.name)
-                        environment.download(info.url)
-                        let since = cloudSince[info.url.path] ?? now
-                        cloudSince[info.url.path] = since
-                        output.recheck(folder.id, after: Self.cloudWait(asked: now.timeIntervalSince(since)))
-                    }
+                switch cloudRequests.observe(info, policy: input.config.cloudFiles,
+                                             now: info.isCloudOnly ? environment.now() : now, download: environment.download) {
+                case .local: break
+                case .skipped:
+                    output.cloudSkipped.append(info.name)
+                    continue
+                case .requested(let delay):
+                    output.cloudDownloading.append(info.name)
+                    output.recheck(folder.id, after: delay)
+                    continue
+                case .failed(let reason, let delay):
+                    output.cloudFailed.append("\(info.name): \(reason)")
+                    output.recheck(folder.id, after: delay)
                     continue
                 }
-                if !cloudSince.isEmpty { cloudSince.removeValue(forKey: info.url.path) }
                 let asked = askPDF(&info, for: rules, signatures: signatures, first: first, pending: pending, now: now)
                 if !asked.isEmpty { pdfs.insert(FolderRuleMemory.fileKey(info)) }
                 for (index, rule) in rules.enumerated() {
@@ -804,7 +877,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
             // 9.3.1: each look at one folder went through every item remembered.
             memory.prune(now: now, ruleIDs: Set(input.config.rules.map(\.id)))
         }
-        if cloudSince.count > 2_000 { cloudSince.removeAll() }
+        cloudRequests.prune(keeping: seenPaths, coveredBy: listed, now: now)
         return output
     }
 
@@ -855,14 +928,14 @@ public final class FolderRulesRunner: @unchecked Sendable {
                                                        directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
                 output.skippedApproved += 1; continue
             }
-            // 7.12 (NEW-2): read again right before acting — the PDF may have changed since the preview.
+            // The exact reviewed version must still be there, not just its
+            // inode. Do this before PDF/OCR, which must not hydrate an item
+            // that became cloud-only while the question was on screen.
+            guard Self.isSameReviewedVersion(request.info, info) else { output.skippedApproved += 1; continue }
             Self.attachPDF(&info, rules: [rule])
-            guard Self.reviewReason(rule, info, now: now) == nil, FolderRuleMatcher.matches(rule, info, now: now) else {
-                output.skippedApproved += 1; continue
-            }
-            // 7.2.2: the item at that path must still be the one that was
-            // shown (a file replaced under the same name is left alone).
-            guard Self.isSameItem(request.info, info), !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)) else {
+            guard Self.reviewReason(rule, info, now: now) == nil, FolderRuleMatcher.matches(rule, info, now: now),
+                  !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)),
+                  info.reviewedVersion == AOMFileSlot.stamp(info.url.path) else {
                 output.skippedApproved += 1; continue
             }
             let key = FolderRuleMemory.key(rule: rule.id, info)
@@ -886,7 +959,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// of `rules` reads it; scans are recognized when such a rule asks.
     static func attachPDF(_ info: inout FolderRuleFileInfo, rules: [FolderRule]) {
         let readers = rules.filter(\.readsPDFText)
-        guard !readers.isEmpty, info.hasPage else { return }
+        guard !readers.isEmpty, info.hasPage, !info.isCloudOnly else { return }
         info.pdf = FolderRulePDFText.read(info, recognizesScans: readers.contains(where: \.recognizesScans))
     }
 
@@ -917,6 +990,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
     static func isSameItem(_ shown: FolderRuleFileInfo, _ now: FolderRuleFileInfo) -> Bool {
         guard shown.inode != 0 else { return true }
         return shown.inode == now.inode && shown.device == now.device
+    }
+
+    static func isSameReviewedVersion(_ shown: FolderRuleFileInfo, _ now: FolderRuleFileInfo) -> Bool {
+        guard !shown.isCloudOnly, !now.isCloudOnly, let shownVersion = shown.reviewedVersion,
+              Self.isSameItem(shown, now), shownVersion == now.reviewedVersion else { return false }
+        return true
     }
 
     /// The manual "Install Disk Image…": no folder rule, the person chose the file.
@@ -1054,6 +1133,17 @@ public final class FolderRulesRunner: @unchecked Sendable {
             if isCancelled() { break }
             if FolderRuleFileReader.isInProgressName(entry.url.lastPathComponent) { inProgress += 1; continue }
             guard var info = FolderRuleFileReader.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
+            if info.isCloudOnly {
+                // A content condition may match after download, but preview
+                // itself is only a read of metadata, not a download request.
+                guard FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) else { continue }
+                let key = FolderRuleMemory.key(rule: rule.id, info)
+                let plan = FolderRulePlanDescriber.plan(rule, info: info, now: now, counter: memory.counter(for: rule.id))
+                items.append(FolderRulePreviewItem(id: key, info: info, state: .cloudOnly(config.cloudFiles),
+                                                   steps: plan.steps, change: plan.change,
+                                                   conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now)))
+                continue
+            }
             Self.attachPDF(&info, rules: Self.pdfReaders(ordered, of: info, now: now))
             let review = Self.reviewReason(rule, info, now: now)
             guard review != nil || FolderRuleMatcher.matches(rule, info, now: now) else { continue }
@@ -1070,9 +1160,6 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     state = .earlierRule(earlier.name)
                     break
                 }
-            }
-            if state == .willRun, info.isCloudOnly {
-                state = .cloudOnly(config.cloudFiles)
             }
             if state == .willRun {
                 if memory.isSettled(key, signature: signature(rule, key: preceding.count, cache: &signatures)) {
@@ -1091,18 +1178,32 @@ public final class FolderRulesRunner: @unchecked Sendable {
 
     /// 7.23: the cloud-only files a pass left alone or is downloading, in
     /// Hazel's words — "" when there were none.
-    public static func cloudSummary(skipped: Int, downloading: Int) -> String {
+    public static func cloudSummary(skipped: Int, downloading: Int, failed: Int = 0) -> String {
         var parts: [String] = []
         if skipped > 0 { parts.append("Skipped \(skipped) cloud-only file\(skipped == 1 ? "" : "s")") }
-        if downloading > 0 { parts.append("Downloading \(downloading) cloud-only file\(downloading == 1 ? "" : "s") before applying rules") }
+        if downloading > 0 { parts.append("Download requested for \(downloading) cloud-only file\(downloading == 1 ? "" : "s")") }
+        if failed > 0 { parts.append("Couldn't request \(failed) cloud-only file\(failed == 1 ? "" : "s"); will retry") }
         return parts.joined(separator: " · ")
     }
 
     /// One file against one rule (the inspector's "Test a file").
     public func test(_ rule: FolderRule, file: URL) -> FolderRulePreviewItem? {
         let now = environment.now()
-        guard var info = FolderRuleFileReader.read(file, directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
+        guard let info = FolderRuleFileReader.read(file, directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
             return nil
+        }
+        return test(rule, info: info, now: now)
+    }
+
+    /// Inspect metadata for a cloud-only item without guessing the active
+    /// download policy or opening its contents. Other callers may supply
+    /// synthetic observations here without touching a real file provider.
+    func test(_ rule: FolderRule, info observed: FolderRuleFileInfo, now: Date) -> FolderRulePreviewItem {
+        var info = observed
+        if info.isCloudOnly, FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) {
+            return FolderRulePreviewItem(id: FolderRuleMemory.key(rule: rule.id, info), info: info,
+                                         state: .needsReview("The file is only in the cloud. Test again after it has downloaded."),
+                                         steps: [], conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now))
         }
         Self.attachPDF(&info, rules: [rule])
         let review = Self.reviewReason(rule, info, now: now)

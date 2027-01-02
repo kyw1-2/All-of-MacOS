@@ -249,6 +249,27 @@ public enum AgentLimits {
         public var step: Int
     }
 
+    /// Alert suppression belongs to an account, not to the primary Codex row.
+    /// Copy from the original dictionary so stale alias values cannot win
+    /// against the latest primary observation. DSH and other agents are untouched.
+    public static func ownerChanged<Value>(_ kept: [String: Value], leaving: String?, arriving: String?) -> [String: Value] {
+        let own = CodingAgent.codex.rawValue + ".", alias = own + "#"
+        let incoming = arriving.map { alias + $0 + "." }, outgoing = leaving.map { alias + $0 + "." }
+        var next = kept
+        for (key, _) in kept where key.hasPrefix(own) &&
+            (!key.hasPrefix(alias) || incoming.map(key.hasPrefix) == true || outgoing.map(key.hasPrefix) == true) {
+            next.removeValue(forKey: key)
+        }
+        for (key, value) in kept where key.hasPrefix(own) {
+            if let incoming, key.hasPrefix(incoming) {
+                next[own + key.dropFirst(incoming.count)] = value
+            } else if let outgoing, !key.hasPrefix(alias) {
+                next[outgoing + key.dropFirst(own.count)] = value
+            }
+        }
+        return next
+    }
+
     public static let steps = [70, 90, 100]
 
     /// The step to tell of, once for each round of a limit. An agent's

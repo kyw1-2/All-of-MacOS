@@ -43,6 +43,44 @@ final class SystemDemand913Tests: XCTestCase {
         XCTAssertFalse(monitor.isReading)
     }
 
+    func testManualStatusRefreshWaitsForFreshCompleteRead() async {
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: NotificationCenter())
+        let calls = AOMLocked<[Bool]>([])
+        let started = expectation(description: "first pass reading")
+        let refreshed = expectation(description: "fresh pass reading")
+        let release = DispatchSemaphore(value: 0)
+        let releaseRefresh = DispatchSemaphore(value: 0)
+        let monitor = SystemStatusMonitor(scopedRead: { previous, slow, _ in
+            let count = calls.withValue { values in values.append(slow); return values.count }
+            if count == 1 {
+                started.fulfill()
+                _ = release.wait(timeout: .now() + 3)
+            } else if count == 2 {
+                refreshed.fulfill()
+                _ = releaseRefresh.wait(timeout: .now() + 3)
+            }
+            var next = previous
+            next.uptime = Double(count)
+            return .init(snapshot: next, ticks: nil)
+        })
+        monitor.start(following: screen)
+        defer { monitor.stop() }
+        let first = monitor.sample()
+        await fulfillment(of: [started], timeout: 3)
+        monitor.refreshReadings()
+        monitor.refreshReadings()
+        release.signal()
+        await first.value
+        await fulfillment(of: [refreshed], timeout: 3)
+        // Join the second pass while it is definitely in flight rather than
+        // accidentally starting a third after a fast second pass.
+        let second = monitor.sample()
+        releaseRefresh.signal()
+        await second.value
+        XCTAssertEqual(calls.value, [true, true], "manual checks share a new complete read")
+        XCTAssertEqual(monitor.snapshot.uptime, 2)
+    }
+
     func testSingleTileAndMultipleReadersAskForTheUnionNotAllProbes() async {
         let seen = AOMLocked<[SystemStatusMonitor.Metrics]>([])
         let monitor = SystemStatusMonitor(scopedRead: { previous, _, metrics in

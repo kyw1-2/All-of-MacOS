@@ -142,18 +142,23 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             if agents.contains(.claude) { files += [AgentLimitsCommand.file.path, ClaudeAppLink.file.path] }
             if agents.contains(.harness) { files.append(Self.harness.path) }
             var batch = reports(files)
+            // The direct agent query follows the recent-record batch. If an
+            // enormous history can't be listed promptly, skip its partial
+            // snapshot and let that query answer; it isn't known to be newest.
             if agents.contains(.codex) {
-                for file in AOMAILocalTools.files(of: .codex_sessions, home: home).prefix(3) {
-                    let limits = read(file.path)
+                let listing = AgentRecentFiles.listing(home: home, layout: .codex, limit: 3, deadline: Date().addingTimeInterval(2))
+                for entry in listing.confirmedNewest ?? [] {
+                    let limits = read(entry.url.path)
                     batch.levels += limits
                     if !limits.isEmpty { break }
                 }
             }
             guard agents.contains(.claude) else { return batch }
-            for file in AOMAILocalTools.files(of: .claude_sessions, home: home).prefix(12) {
-                let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                guard Date().timeIntervalSince(changed) < 24 * 3600 else { break }
-                batch.levels += read(file.path)
+            let cutoff = Date().addingTimeInterval(-24 * 3600)
+            let listing = AgentRecentFiles.listing(home: home, layout: .claude, limit: 12, deadline: Date().addingTimeInterval(2))
+            for entry in listing.confirmedNewest ?? [] {
+                guard entry.date > cutoff else { break }
+                batch.levels += read(entry.url.path)
             }
             return batch
         }
@@ -167,7 +172,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let session = generation
         present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
         AgentAccounts.shared.start()
-        AgentAccounts.shared.watchCodex { [weak self] in self?.codexOwnerChanged() }
+        AgentAccounts.shared.watchCodex { [weak self] change in self?.codexOwnerChanged(change) }
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
         claudeInstalled = ClaudeAppLink.isConnected()
@@ -369,8 +374,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         if let leaving { AgentAccounts.shared.ask(ifOlderThan: 0, [leaving.id]) }
     }
 
-    private func codexOwnerChanged() {
+    private func codexOwnerChanged(_ change: AgentAccounts.OwnerChange) {
         guard isOn else { return }
+        if case .switched(let old, let new) = change,
+           let told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) {
+            let next = AgentLimits.ownerChanged(told, leaving: old, arriving: new)
+            if next != told { UserDefaults.standard.setEncoded(next, forKey: Self.toldKey) }
+        }
         let current = Set(AgentAccounts.shared.added.map(\.id))
         for limit in limits where limit.agent == .codex && !current.contains(limit.account ?? "") {
             (paces[limit.id], dismissed[limit.id]) = (nil, nil)

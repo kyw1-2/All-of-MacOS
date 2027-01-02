@@ -1163,8 +1163,30 @@ class ActionExecutor {
     /// is never logged; a failure says only why.
     private static func typeKeychainItem(_ name: String, requiresAuth: Bool, intervalMs: Int?,
                                          isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
-        guard let target = TypingTarget.current() else { completion(false); return }
+        guard !isCancelled(), !ScreenLock.isLocked, let target = TypingTarget.current() else {
+            AOMMain.async {
+                GestureHUD.shared.show(title: "Nothing Typed", detail: "AOM couldn't verify the original focused field")
+                completion(false)
+            }
+            return
+        }
+        // Capture the destination now, not after hopping away from the trigger.
+        if Thread.isMainThread {
+            readKeychainItem(name, target: target, requiresAuth: requiresAuth, intervalMs: intervalMs,
+                             isCancelled: isCancelled, completion: completion)
+        } else {
+            DispatchQueue.main.async {
+                readKeychainItem(name, target: target, requiresAuth: requiresAuth, intervalMs: intervalMs,
+                                 isCancelled: isCancelled, completion: completion)
+            }
+        }
+    }
+
+    private static func readKeychainItem(_ name: String, target: TypingTarget, requiresAuth: Bool, intervalMs: Int?,
+                                        isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+        guard !isCancelled(), !ScreenLock.isLocked, target.isSame else { completion(false); return }
         let read = {
+            guard !isCancelled() else { completion(false); return }
             DispatchQueue.global(qos: .userInitiated).async {
                 let result = TypeTextSecrets.read(name)
                 DispatchQueue.main.async {
@@ -1172,7 +1194,7 @@ class ActionExecutor {
                     case .success(let value):
                         guard !isCancelled() else { completion(false); return }
                         MainActor.assumeIsolated {
-                            target.whenBack { isBack in
+                            target.whenBack(isCancelled: isCancelled) { isBack in
                                 guard isBack, !isCancelled() else {
                                     if !isBack {
                                         GestureHUD.shared.show(title: "Nothing Typed", detail: "The field it was meant for isn't in front any more")
@@ -1180,7 +1202,8 @@ class ActionExecutor {
                                     completion(false)
                                     return
                                 }
-                                typeText(value, into: target.app, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
+                                typeText(value, into: target.app, verifiedField: target, intervalMs: intervalMs,
+                                         isCancelled: isCancelled, completion: completion)
                             }
                         }
                     case .failure(let failure):
@@ -1198,11 +1221,13 @@ class ActionExecutor {
         }
     }
 
-    private static func typeText(_ text: String, into wanted: NSRunningApplication? = nil, intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+    private static func typeText(_ text: String, into wanted: NSRunningApplication? = nil, verifiedField: TypingTarget? = nil,
+                                 intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         // Input-source lookups and the session counter belong to the main thread;
         // trackpad and event-tap triggers arrive on their own threads.
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { typeText(text, into: wanted, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion) }
+            DispatchQueue.main.async { typeText(text, into: wanted, verifiedField: verifiedField, intervalMs: intervalMs,
+                                                isCancelled: isCancelled, completion: completion) }
             return
         }
         guard !text.isEmpty else { completion(true); return }
@@ -1242,6 +1267,7 @@ class ActionExecutor {
             targetIsReady: {
                 !target.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier
                     && IsSecureEventInputEnabled() == secureInput && !ScreenLock.isLocked
+                    && AXIsProcessTrusted()
             },
             // Only physical modifier state matters here. A suppressed shortcut key-up
             // can leave the combined session state stuck even after release.
@@ -1250,7 +1276,8 @@ class ActionExecutor {
             send: { stroke in
                 // Recheck focus immediately before global delivery. Never retry an
                 // uncertain delivery: a retry can duplicate password characters.
-                guard !isCancelled(), !target.isTerminated,
+                guard !isCancelled(), !target.isTerminated, !ScreenLock.isLocked,
+                      IsSecureEventInputEnabled() == secureInput, AXIsProcessTrusted(),
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else { return false }
                 let key = keyboardLayout.key(for: stroke.units)
                 guard let (down, up) = textEvents(stroke.units, keyCode: key?.code ?? stroke.keyCode,
@@ -1259,6 +1286,12 @@ class ActionExecutor {
                 // posting directly to a PID skips that route. The Unicode payload
                 // is authoritative (Hangul, emoji, symbols); the layout-matched
                 // keycode serves receivers that read key codes.
+                // For a secret, check the AX field once, as late as possible.
+                // This is still a best-effort fence around global event routing.
+                if let verifiedField {
+                    guard verifiedField.isSame, !isCancelled(), !ScreenLock.isLocked,
+                          IsSecureEventInputEnabled() == secureInput else { return false }
+                }
                 down.post(tap: .cghidEventTap)
                 up.post(tap: .cghidEventTap)
                 return true

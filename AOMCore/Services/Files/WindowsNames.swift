@@ -40,6 +40,64 @@ public enum WindowsNames {
         name.hasPrefix("._") || [".DS_Store", ".localized", "__MACOSX", ".Spotlight-V100", ".Trashes", ".fseventsd", "Icon\r"].contains(name)
     }
 
+    /// Stateful allocator for a whole Windows archive. Every directory owns
+    /// its output name, including inferred parents, so a file cannot consume
+    /// that name and two distinct source directories never get merged.
+    struct ArchivePaths {
+        private struct DirectoryKey: Hashable {
+            var selection: Int
+            var wirePath: Data
+        }
+
+        private var taken = Set<String>()
+        private var folders: [DirectoryKey: String] = [:]
+        private var nextSuffix: [String: Int] = [:]
+
+        private static func key(_ path: String) -> String {
+            path.precomposedStringWithCanonicalMapping.lowercased()
+        }
+
+        private mutating func reserve(_ name: String, in parent: String, isDirectory: Bool) -> String {
+            let prefix = parent.isEmpty ? "" : parent + "/"
+            let original = prefix + name
+            let key = Self.key(original)
+            if taken.insert(key).inserted { return original }
+            let dot = isDirectory ? nil : name.lastIndex(of: ".").flatMap { $0 == name.startIndex ? nil : $0 }
+            let base = dot.map { String(name[..<$0]) } ?? name
+            let end = dot.map { String(name[$0...]) } ?? ""
+            var number = nextSuffix[key] ?? 2
+            while true {
+                let candidate = "\(prefix)\(base) \(number)\(end)"
+                number += 1
+                if taken.insert(Self.key(candidate)).inserted {
+                    nextSuffix[key] = number
+                    return candidate
+                }
+            }
+        }
+
+        mutating func path(_ relative: String, isDirectory: Bool, selection: Int) -> String? {
+            let parts = relative.split(separator: "/").map(String.init)
+            guard !parts.isEmpty, !parts.contains(where: WindowsNames.isMacOnly) else { return nil }
+            var raw = "", parent = ""
+            for (index, part) in parts.enumerated() {
+                raw += (raw.isEmpty ? "" : "/") + part
+                let directory = index < parts.count - 1 || isDirectory
+                if !directory { return reserve(WindowsNames.safe(part), in: parent, isDirectory: false) }
+                // String equality folds NFC and NFD. Retain the source's exact
+                // spelling here, and distinguish separate selected roots too.
+                let key = DirectoryKey(selection: selection, wirePath: Data(raw.utf8))
+                if let allocated = folders[key] { parent = allocated }
+                else {
+                    let allocated = reserve(WindowsNames.safe(part), in: parent, isDirectory: true)
+                    folders[key] = allocated
+                    parent = allocated
+                }
+            }
+            return parent
+        }
+    }
+
     /// An entry's path in an archive for Windows; nil: left out. `taken` holds
     /// the paths so far in small letters: Windows knows no difference.
     public static func path(_ relative: String, isDirectory: Bool = false, taken: inout Set<String>) -> String? {

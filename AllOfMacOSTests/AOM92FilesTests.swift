@@ -10,6 +10,31 @@ final class AOM92FilesTests: XCTestCase {
         BackupSet(name: "Work", source: "/a", destination: "/b", schedule: schedule)
     }
 
+    func testIncompleteScanDoesNotAdvanceLastGoodBackupOrForgetUncheckedNames() {
+        let now = Date(timeIntervalSinceReferenceDate: 810_000)
+        for interval in [BackupSet.Schedule.daily, .weekly] {
+            var set = backup(interval)
+            let previous = now.addingTimeInterval(-8 * 86_400)
+            set.lastRun = previous
+            set.suspects = ["old", "repaired"]
+            set.record(BackupResult(unreadable: ["directory unavailable"], repairedSuspects: ["repaired"]), at: now)
+            XCTAssertEqual(set.lastRun, previous)
+            XCTAssertEqual(set.waitsUntil, now.addingTimeInterval(3600))
+            XCTAssertEqual(set.suspects, ["old"])
+            XCTAssertTrue(set.lastFailed)
+            XCTAssertTrue(set.isDue(now: now.addingTimeInterval(3600), destinationAvailable: true))
+            set.record(BackupResult(cancelled: true, unreadable: ["directory unavailable"]), at: now)
+            XCTAssertEqual(set.lastRun, previous)
+            XCTAssertEqual(set.waitsUntil, interval.interval.map(now.addingTimeInterval))
+            XCTAssertEqual(set.suspects, ["old"])
+            set.record(BackupResult(), at: now)
+            XCTAssertEqual(set.lastRun, now)
+            XCTAssertNil(set.waitsUntil)
+            XCTAssertNil(set.suspects)
+            XCTAssertFalse(set.lastFailed)
+        }
+    }
+
     func testABackupThatFailsWaitsLongerEachTime() {
         var set = backup(.daily), now = Date()
         for wait in [3_600, 14_400, 86_400, 86_400] as [TimeInterval] {

@@ -36,6 +36,7 @@ final class RemoteFilesModel: ObservableObject {
     /// The list is emptied the moment either changes, so a row on screen
     /// never belongs to another server or folder.
     @Published private(set) var listedLocation: Location?
+    @Published private(set) var listingIncomplete = false
     /// What the list waits for, once that takes a second.
     @Published private(set) var busy: String?
     @Published var error: String?
@@ -99,6 +100,7 @@ final class RemoteFilesModel: ObservableObject {
         if listedLocation != nil, listedLocation != location {
             items = []
             listedLocation = nil
+            listingIncomplete = false
         }
         contextChanged()
     }
@@ -172,6 +174,7 @@ final class RemoteFilesModel: ObservableObject {
         // listing arrived, and a Delete… on one ran against the new server).
         items = []
         listedLocation = nil
+        listingIncomplete = false
         path = RemotePath.start(connection?.rootPath ?? "/")
         refresh()
     }
@@ -206,15 +209,16 @@ final class RemoteFilesModel: ObservableObject {
     func refresh(quietly: Bool = false) {
         listing?.cancel()
         if !quietly { error = nil }
-        guard let location else { items = []; listedLocation = nil; busy = nil; return }
+        guard let location else { items = []; listedLocation = nil; listingIncomplete = false; busy = nil; return }
         listing = work("Reading…") { [self] in
-            let found = try await make(location.connection).list(location.folder)
-            let listed = try await Self.aside { Self.sorted(found) }
+            let found = try await make(location.connection).browseDirectory(location.folder)
+            let listed = try await Self.aside { Self.sorted(found.items) }
             // 7.35 (P0-02): a listing that comes back after the folder or the
             // connection changed belongs to neither; it is dropped. 7.40.1:
             // that includes a connection whose settings were edited meanwhile.
             guard self.location == location, !Task.isCancelled else { return }
             items = listed
+            listingIncomplete = !found.complete
             listedLocation = location
         }
     }
@@ -432,8 +436,18 @@ final class RemoteFilesModel: ObservableObject {
     // MARK: Delete
 
     /// A folder's date changes with what is done in it, this app's own work included.
-    static func isStill(_ item: RemoteItem, _ now: RemoteItem) -> Bool {
-        item.isFolder ? now.isFolder : now == item
+    nonisolated static func isStill(_ item: RemoteItem, _ now: RemoteItem) -> Bool {
+        guard item.path.utf8.elementsEqual(now.path.utf8) else { return false }
+        if item.isFolder { return now.isFolder }
+        guard item.modified?.timeIntervalSinceReferenceDate.isFinite == true else { return false }
+        return now == item
+    }
+
+    /// A partial listing cannot prove the selected row still exists. Only
+    /// one exact, observed version can authorize this already confirmed delete.
+    nonisolated static func reviewedForDeletion(_ item: RemoteItem, in listing: RemoteDirectoryListing) -> Bool {
+        let found = listing.items.filter { $0.path.utf8.elementsEqual(item.path.utf8) }
+        return found.count == 1 && Self.isStill(item, found[0])
     }
 
     /// 7.40.1: the confirmed row on the server and folder it was confirmed
@@ -452,11 +466,10 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
-            // What was agreed to is what goes. A list the server cut short, or
-            // another entry with a name that can't be used, doesn't stop it.
+            // What was agreed to is what goes. A truncated or ambiguous list
+            // with no observed version of the selected leaf is not approval.
             let listing = try await client.listDirectory(location.folder)
-            let there = listing.items.first { $0.path.utf8.elementsEqual(item.path.utf8) }
-            guard there.map({ Self.isStill(item, $0) }) ?? !listing.complete else { throw RemoteTransfer.Outdated.changed }
+            guard Self.reviewedForDeletion(item, in: listing) else { throw RemoteTransfer.Outdated.changed }
             try Task.checkCancellation()
             if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }
             return AOMJobEnd(.done, "Deleted from the server")

@@ -36,6 +36,9 @@ public struct FolderRuleFileInfo: Equatable, Sendable {
     /// on this Mac (iCloud Optimise Storage, a file provider's online-only
     /// file). Its content can't be read until it is downloaded.
     public var isCloudOnly = false
+    /// The exact leaf that was reviewed, including change time. Reading a URL
+    /// can cache resource values, so use this independently of its cached date.
+    var reviewedVersion: AOMFileSlot.Stamp?
 
     public init(url: URL, name: String? = nil, isDirectory: Bool = false, isPackage: Bool = false,
          contentType: String? = nil, isScreenCapture: Bool = false, size: Int64 = 0,
@@ -262,15 +265,19 @@ public enum FolderRuleFileReader {
     /// unfinished downloads. `directorySizes` adds up folder contents (only
     /// when a rule tests Size, since it walks the folder).
     public static func read(_ url: URL, depth: Int = 0, directorySizes: Bool = false) -> FolderRuleFileInfo? {
-        guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
-        let name = values.name ?? url.lastPathComponent
-        if values.isSymbolicLink == true || values.isHidden == true || name.hasPrefix(".") || isInProgressName(name) {
-            return nil
-        }
         let path = url.path
         var status = stat()
         guard lstat(path, &status) == 0 else { return nil }
-        let isDirectory = values.isDirectory ?? false
+        let kind = status.st_mode & S_IFMT
+        guard kind == S_IFREG || kind == S_IFDIR else { return nil }
+        let version = AOMFileSlot.Stamp(status)
+        let isDirectory = kind == S_IFDIR
+        let fresh = URL(fileURLWithPath: path, isDirectory: isDirectory)
+        guard let values = try? fresh.resourceValues(forKeys: keys) else { return nil }
+        let name = values.name ?? fresh.lastPathComponent
+        if values.isSymbolicLink == true || values.isHidden == true || name.hasPrefix(".") || isInProgressName(name) {
+            return nil
+        }
         let isPackage = values.isPackage ?? false
         if !isDirectory, let finder = FolderRuleMetadata.attribute(FolderRuleMetadata.finderInfoAttribute, at: path),
            FolderRuleMetadata.isFinderCopyInProgress(finder) {
@@ -285,7 +292,7 @@ public enum FolderRuleFileReader {
             .flatMap(FolderRuleMetadata.decodeBool) ?? false
         let lastUsed = FolderRuleMetadata.attribute(FolderRuleMetadata.lastUsedDateAttribute, at: path)
             .flatMap(FolderRuleMetadata.decodeLastUsedDate)
-        var info = FolderRuleFileInfo(url: url, name: name, isDirectory: isDirectory, isPackage: isPackage,
+        var info = FolderRuleFileInfo(url: fresh, name: name, isDirectory: isDirectory, isPackage: isPackage,
                                       contentType: values.contentType?.identifier, isScreenCapture: screenCapture, size: size,
                                       dateAdded: values.addedToDirectoryDate, dateCreated: values.creationDate,
                                       dateModified: values.contentModificationDate, dateLastOpened: lastUsed,
@@ -294,6 +301,9 @@ public enum FolderRuleFileReader {
         info.sizeIsWhole = counted?.isWhole ?? true
         info.isCloudOnly = !isDirectory && isCloudOnly(ubiquitous: values.isUbiquitousItem ?? false,
                                                        status: values.ubiquitousItemDownloadingStatus, flags: UInt32(status.st_flags))
+        // A changed leaf or metadata cannot be treated as one coherent observation.
+        guard AOMFileSlot.stamp(path) == version else { return nil }
+        info.reviewedVersion = version
         return info
     }
 

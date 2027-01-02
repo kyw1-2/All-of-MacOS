@@ -27,11 +27,19 @@ final class FileReturnPlanTests: XCTestCase {
         var allowed = true
         var fail = false
         var requests = [UUID: Int]()
+        var promptCount = 0
+        var beforePermission: (() async -> Bool)?
+        var putCancelled = false
         var handler: ((UUID, Int, Bool) -> Bool)?
         func install(_ handler: @escaping (UUID, Int, Bool) -> Bool) { self.handler = handler }
-        func permitted(ask: Bool) async -> Bool { allowed }
+        func permitted(ask: Bool) async -> Bool {
+            if ask { promptCount += 1 }
+            if let beforePermission { return await beforePermission() }
+            return allowed
+        }
         func pending() async -> [UUID: Int] { requests }
         func put(_ item: FileReturn) async throws {
+            if putCancelled { throw CancellationError() }
             if fail { throw CocoaError(.featureUnsupported) }
             requests[item.id] = item.version
         }
@@ -86,6 +94,73 @@ final class FileReturnPlanTests: XCTestCase {
         restored.finish(row.id)
         XCTAssertTrue(restored.items.isEmpty)
         XCTAssertTrue(alerts.requests.isEmpty)
+    }
+
+    @MainActor func testCancelledQueuedReminderDoesNotWaitForPromptOrEditIt() async throws {
+        let alerts = Alerts()
+        let model = store(alerts)
+        let entered = expectation(description: "first writer awaiting permission")
+        var permission: CheckedContinuation<Bool, Never>?
+        alerts.beforePermission = {
+            await withCheckedContinuation { continuation in
+                permission = continuation
+                entered.fulfill()
+            }
+        }
+        let first = Task { await model.remind(url, at: FileReturnPlan.soon(now)) }
+        await fulfillment(of: [entered], timeout: 3)
+        let queued = expectation(description: "second writer queued")
+        let finished = expectation(description: "cancelled writer returned")
+        let second = Task { @MainActor in
+            queued.fulfill()
+            let result = await model.remind(url, at: FileReturnPlan.soon(now).addingTimeInterval(3600))
+            finished.fulfill()
+            return result
+        }
+        await fulfillment(of: [queued], timeout: 3)
+        second.cancel()
+        await fulfillment(of: [finished], timeout: 3)
+        alerts.beforePermission = nil
+        try XCTUnwrap(permission).resume(returning: true)
+        _ = await first.value
+        let result = await second.value
+        XCTAssertEqual(result, .failed("Cancelled."))
+        XCTAssertEqual(alerts.promptCount, 1)
+        let id = try XCTUnwrap(model.items.first?.id)
+        XCTAssertEqual(model.items.first?.due, FileReturnPlan.soon(now))
+        let moved = await model.move(id, to: FileReturnPlan.soon(now).addingTimeInterval(120))
+        XCTAssertEqual(moved, .notifies(FileReturnPlan.soon(now).addingTimeInterval(120)), "cancelled waiter returned its turn")
+    }
+
+    @MainActor func testCancelledFindAndRelinkKeepExistingBookmark() async throws {
+        let row = FileReturn(name: "Original", bookmark: Data("original".utf8), due: FileReturnPlan.soon(now))
+        let model = store(Alerts(), rows: [row])
+        let find = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await model.find(row.id)
+        }
+        let result = await find.value
+        XCTAssertEqual(result, .missing("Cancelled."))
+        let relink = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await model.relink(row.id, to: URL(fileURLWithPath: "/fictional/moved.pdf"))
+        }
+        let linked = await relink.value
+        XCTAssertFalse(linked)
+        XCTAssertEqual(model.items, [row])
+    }
+
+    @MainActor func testCancelledNotificationRepairDoesNotTurnOffReminder() async throws {
+        let alerts = Alerts()
+        alerts.putCancelled = true
+        var row = FileReturn(name: "Original", bookmark: Data("original".utf8), due: FileReturnPlan.soon(now))
+        row.notifies = true
+        let model = store(alerts, rows: [row])
+        await model.reconcile()
+        XCTAssertEqual(model.items, [row])
+        alerts.putCancelled = false
+        await model.reconcile()
+        XCTAssertEqual(alerts.requests[row.id], row.version)
     }
 
     @MainActor func testNoAutomaticReplacement() async {

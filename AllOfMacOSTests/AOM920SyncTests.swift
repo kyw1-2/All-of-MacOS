@@ -71,3 +71,38 @@ extension AOM920SyncTests {
         meter.moved(.max)
     }
 }
+
+extension AOM920SyncTests {
+    func testRecheckRequiresTheSameVersionBeforeReplacingOrDeleting() {
+        let t = Date(timeIntervalSince1970: 10_000)
+        let original = FileSyncPlanner.Entry(size: 10, modified: t)
+        let later = FileSyncPlanner.Entry(size: 10, modified: t.addingTimeInterval(0.125))
+        let unknown = FileSyncPlanner.Entry(size: 10, modified: nil)
+        XCTAssertTrue(RemoteSync.isAsCompared(original, original))
+        XCTAssertTrue(RemoteSync.isAsCompared(nil, nil))
+        XCTAssertFalse(RemoteSync.isAsCompared(nil, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(original, nil))
+        XCTAssertFalse(RemoteSync.isAsCompared(later, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(unknown, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(original, unknown))
+        XCTAssertFalse(RemoteSync.isAsCompared(unknown, unknown))
+    }
+}
+
+extension AOM920SyncTests {
+    func testOneWayMirrorDoesNotCertifyTwoDifferentEditsAsAlreadySynced() {
+        func version(_ seconds: Double) -> FileSyncPlanner.Entry {
+            .init(size: 12, modified: Date(timeIntervalSince1970: seconds))
+        }
+        let base = ["note": FileSyncPlanner.Baseline(local: version(1), remote: version(20))]
+        let here = ["note": version(60)], there = ["note": version(61)]
+        for direction in [FileSyncPlanner.Direction.upload, .download] {
+            let plan = FileSyncPlanner.plan(local: here, remote: there, baseline: base,
+                                            direction: direction, policy: .skip)
+            XCTAssertEqual(plan.unchanged, 0)
+            XCTAssertEqual(plan.operations, [direction == .upload ? .upload("note") : .download("note")])
+            XCTAssertEqual(FileSyncPlanner.nextBaseline(old: base, plan: plan, local: here, remote: there,
+                                                        complete: true, done: [], landed: [:], after: there), base)
+        }
+    }
+}

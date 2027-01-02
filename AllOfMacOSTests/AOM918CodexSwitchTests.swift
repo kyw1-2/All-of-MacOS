@@ -298,7 +298,7 @@ final class AOM918CodexSwitchTests: XCTestCase {
         accounts.start()
         defer { accounts.stop() }
         var changes = 0
-        accounts.watchCodex { changes += 1 }
+        accounts.watchCodex { _ in changes += 1 }
         try await until("first owner") { accounts.owners[.codex] == "me@example.com" }
         let initial = changes
         try renewed.write(to: live, options: .atomic)
@@ -476,5 +476,67 @@ final class AOM918CodexSwitchTests: XCTestCase {
         let old = Data(#"[{"agent":"codex","id":"0000000a","name":"Work"}]"#.utf8)
         XCTAssertEqual(try JSONDecoder().decode([AgentAccount].self, from: old), [AgentAccount(id: first, agent: .codex, name: "Work")])
         XCTAssertEqual(AgentAccount.firstName(among: [mine]), "Codex 2")
+    }
+}
+
+extension AOM918CodexSwitchTests {
+    func testOwnerWithoutAdditionalAccountsUsesCommandAndCoalescesRefresh() async throws {
+        // No real Codex or credentials: a synthetic identity source and a marker
+        // whose replacement stands for an external login event.
+        let queue = DispatchQueue(label: "test.owner.single")
+        let reads = AOMLocked(0), value = AOMLocked<CodexWho.Owner?>(.named("first@example.com"))
+        let accounts = AgentAccounts(folders: folders, codexHome: home, queue: queue, environment: { [:] },
+                                     commands: { $0 == .codex ? ["/usr/bin/true"] : [] },
+                                     readStandalone: { _, _ in reads.withValue { $0 += 1 }; return value.value })
+        accounts.start()
+        defer { accounts.stop() }
+        var changes = 0
+        queue.suspend()
+        accounts.watchCodex { _ in changes += 1 }
+        for _ in 0..<20 { accounts.ask(ifOlderThan: 0) }
+        queue.resume()
+        try await until("latest owner from the coalesced refresh") { accounts.owners[.codex] == "first@example.com" }
+        XCTAssertEqual(reads.value, 2)
+        XCTAssertEqual(changes, 0)
+        value.withValue { $0 = .named("second@example.com") }
+        try Data("event only".utf8).write(to: live, options: .atomic)
+        try await until("external owner observed with no added accounts") { accounts.owners[.codex] == "second@example.com" }
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(accounts.all.isEmpty)
+        XCTAssertNil(accounts.inCodex)
+        value.withValue { $0 = nil }
+        accounts.ask(ifOlderThan: 0)
+        try await until("unavailable answer shown as unknown") { accounts.owners[.codex] == nil }
+        XCTAssertEqual(changes, 1, "unavailable is not a confirmed sign-out")
+        value.withValue { $0 = .signedOut }
+        accounts.ask(ifOlderThan: 0)
+        try await until("confirmed sign-out invalidates the prior owner's reading") { changes == 2 }
+    }
+
+    func testAccountReadDistinguishesNoReplyFromSignOutAndNamedAccount() {
+        func owner(_ result: [String: Any], id: Int = 1) -> CodexWho.Owner? {
+            var who = CodexWho()
+            _ = who.hear(["id": id, "result": result])
+            return who.owner
+        }
+        XCTAssertNil(owner([:]))
+        XCTAssertNil(owner(["account": ["type": "chatgpt"]]))
+        XCTAssertNil(owner(["account": NSNull()], id: 2))
+        XCTAssertEqual(owner(["account": NSNull()]), .signedOut)
+        XCTAssertEqual(owner(["account": ["type": "chatgpt", "email": "Me@Example.com"]]), .named("me@example.com"))
+        XCTAssertEqual(owner(["account": ["type": "apiKey"]]), .other)
+    }
+}
+
+extension AOM918CodexSwitchTests {
+    func testExternalOwnerAlertsFollowAliasesButNotOtherAgents() {
+        let before = ["codex.300": 90, "codex.#aa.300": 70, "codex.#bb.300": 100, "codex.#other.300": 42,
+                      "harness.300": 71, "claude.300": 75]
+        let next = AgentLimits.ownerChanged(before, leaving: "aa", arriving: "bb")
+        XCTAssertEqual(next, ["codex.300": 100, "codex.#aa.300": 90, "codex.#other.300": 42,
+                              "harness.300": 71, "claude.300": 75])
+        let unknown = AgentLimits.ownerChanged(before, leaving: nil, arriving: nil)
+        XCTAssertNil(unknown["codex.300"])
+        XCTAssertEqual(unknown.count, before.count - 1)
     }
 }

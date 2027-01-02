@@ -39,8 +39,17 @@ final class AgentAccounts: ObservableObject {
     private var asked: [String: Date] = [:]
     private var identified: Set<CodingAgent> = []
     private var codexWatcher: ResilientFileWatcher?
-    private var ownerChanged: (@MainActor () -> Void)?
+    enum OwnerChange {
+        /// First observation or alias membership only: keep delivered notifications.
+        case refreshed
+        /// A known owner changed; nil denotes a sign-in with no saved alias.
+        case switched(leaving: String?, arriving: String?)
+    }
+    private var ownerChanged: (@MainActor (OwnerChange) -> Void)?
     private var ownerRevision = 0
+    private var ownerInFlight: Int?
+    private var standaloneOwner: CodexWho.Owner?
+    private let readStandalone: @Sendable ([String], [String: String]) -> CodexWho.Owner?
     private var lastLogin: CodexLogin?
     private var readLogin = false
     private(set) var externalSince: Date?
@@ -54,7 +63,9 @@ final class AgentAccounts: ObservableObject {
     init(folders: AgentAccountFolders = AgentAccountFolders(),
          codexHome: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true), queue: DispatchQueue = AgentLimitsMonitor.askQueue,
          environment: @escaping @MainActor () -> [String: String] = { PaletteAgentSession.environment },
-         commands: @escaping @Sendable (CodingAgent) -> [String] = { AgentLimitsMonitor.commands(of: $0) }) {
+         commands: @escaping @Sendable (CodingAgent) -> [String] = { AgentLimitsMonitor.commands(of: $0) },
+         readStandalone: @escaping @Sendable ([String], [String: String]) -> CodexWho.Owner? = AgentAccounts.commandOwner) {
+        self.readStandalone = readStandalone
         (self.folders, self.codexHome, self.queue, self.environment, self.commands) = (folders, codexHome, queue, environment, commands)
         all = folders.read()
     }
@@ -102,6 +113,10 @@ final class AgentAccounts: ObservableObject {
         codexWatcher = nil
         ownerChanged = nil
         ownerRevision += 1
+        ownerInFlight = nil
+        standaloneOwner = nil
+        calledOff.removeAll()
+        isConnecting.removeAll()
         (readLogin, lastLogin, alsoCurrent, externalSince) = (false, nil, [], nil)
         identified.removeAll()
         owners.removeAll()
@@ -212,16 +227,25 @@ final class AgentAccounts: ObservableObject {
     private func identify(_ id: String) {
         guard let account = all.first(where: { $0.id == id }), let folder = folders.folder(of: id) else { return }
         let commands = commands(account.agent).filter(FileManager.default.isExecutableFile), environment = environment(), session = generation
+        let observed = account.agent == .codex && ownerChanged != nil, revision = ownerRevision
         queue.async { [weak self] in
             let own = Self.who(account.agent, commands, AgentSignIn.environment(environment, for: account, folder: folder))
-            let agents = Self.who(account.agent, commands, Self.agentsOwn(environment, account.agent))
+            // With the watcher active a (slower) same-email response cannot
+            // identify a workspace or supersede its newer owner observation.
+            let agents = observed ? nil : Self.who(account.agent, commands, Self.agentsOwn(environment, account.agent))
             AOMMain.async {
                 guard let self, self.generation == session, let index = self.all.firstIndex(where: { $0.id == id }) else { return }
-                self.identified.insert(account.agent)
-                self.owners[account.agent] = agents
+                let maySetOwner = !observed && (account.agent != .codex || self.ownerRevision == revision)
+                if maySetOwner {
+                    self.identified.insert(account.agent)
+                    self.owners[account.agent] = agents
+                }
                 guard let own else { return }
                 self.all[index].email = own
                 self.save()
+                // Distinct Codex workspaces can share an email. The live
+                // watcher already reconciles duplicates by actual identity.
+                guard !observed else { return }
                 let twin = self.all.first { $0.id != id && $0.agent == account.agent && $0.email?.lowercased() == own.lowercased() }?.title
                     ?? (agents?.lowercased() == own.lowercased() ? "\(account.agent.name) on this Mac" : nil)
                 if let twin { self.change(id) { $0.problem = "The same account as \(twin). To add another, press Sign In and choose it on the page." } }
@@ -229,7 +253,7 @@ final class AgentAccounts: ObservableObject {
         }
     }
 
-    func watchCodex(onChange: @escaping @MainActor () -> Void) {
+    func watchCodex(onChange: @escaping @MainActor (OwnerChange) -> Void) {
         ownerChanged = onChange
         refreshCodex()
     }
@@ -237,10 +261,18 @@ final class AgentAccounts: ObservableObject {
     private func refreshCodex() {
         guard isRunning, ownerChanged != nil, held.isEmpty else { return }
         let accounts = all.filter { $0.agent == .codex && !state(of: $0.id).isNew }
-        guard !accounts.isEmpty else {
+        ownerRevision += 1
+        // At most one slow owner query and one trailing reading. A pending
+        // read from before stop/restart may not clear the new worker's token.
+        guard ownerInFlight == nil else { return }
+        let standalone = accounts.isEmpty
+        let candidates = standalone ? commands(.codex).filter(FileManager.default.isExecutableFile) : []
+        guard !standalone || !candidates.isEmpty else {
             codexWatcher?.stop()
             codexWatcher = nil
-            ownerRevision += 1
+            owners[.codex] = nil
+            standaloneOwner = nil
+            alsoCurrent = []
             return
         }
         if codexWatcher == nil {
@@ -250,12 +282,31 @@ final class AgentAccounts: ObservableObject {
             codexWatcher?.start()
         }
         identified.insert(.codex)
-        ownerRevision += 1
-        let revision = ownerRevision, exchange = exchange
+        let revision = ownerRevision, exchange = exchange, readStandalone = readStandalone
+        let env = standalone ? environment() : [:]
+        ownerInFlight = revision
         queue.async { [weak self] in
-            let result = try? exchange.current(among: accounts)
+            // No saved account: use the official account/read response only.
+            // The watcher observes file metadata, not its bytes.
+            let reported = standalone ? readStandalone(candidates, env) : nil
+            let result = standalone ? nil : try? exchange.current(among: accounts)
             AOMMain.async {
-                guard let self, self.ownerRevision == revision, self.held.isEmpty else { return }
+                guard let self, self.ownerInFlight == revision else { return }
+                self.ownerInFlight = nil
+                guard self.ownerRevision == revision else { self.refreshCodex(); return }
+                guard self.held.isEmpty else { return }
+                if standalone {
+                    self.alsoCurrent = []
+                    self.owners[.codex] = reported?.email
+                    guard let reported else { return }
+                    let previous = self.standaloneOwner
+                    self.standaloneOwner = reported
+                    if let previous, previous != reported {
+                        self.externalSince = Date()
+                        self.ownerChanged?(.switched(leaving: nil, arriving: nil))
+                    }
+                    return
+                }
                 guard let (login, matches) = result else {
                     // An unsupported store or a partial write is not proof of sign-out.
                     self.identified.remove(.codex)
@@ -263,11 +314,17 @@ final class AgentAccounts: ObservableObject {
                     return
                 }
                 let wasKnown = self.readLogin
-                let changed = wasKnown ? self.lastLogin != login :
+                let oldAlias = self.inCodex?.id
+                let same: Bool
+                if let old = self.lastLogin, let login { same = old.isSame(as: login) }
+                else { same = self.lastLogin == nil && login == nil }
+                let changed = wasKnown ? !same :
                     !matches.isEmpty || self.inCodex?.email?.lowercased() != login?.email?.lowercased()
                 let prior = self.alsoCurrent
                 self.readLogin = true
                 self.lastLogin = login
+                if let email = login?.email { self.standaloneOwner = .named(email.lowercased()) }
+                else { self.standaloneOwner = login == nil ? .signedOut : .other }
                 self.identified.insert(.codex)
                 if let index = self.all.firstIndex(where: { $0.agent == .codex && $0.inCodexSince != nil }),
                    login == nil || !matches.isEmpty || (wasKnown && changed) || (self.all[index].email != nil && login?.email != nil &&
@@ -285,7 +342,7 @@ final class AgentAccounts: ObservableObject {
                         self.change(id) { $0.problem = nil }
                     }
                 }
-                self.ownerChanged?()
+                self.ownerChanged?(wasKnown && changed ? .switched(leaving: oldAlias, arriving: self.inCodex?.id) : .refreshed)
                 self.askAdded(ifOlderThan: 0, Set(self.accounts(of: .codex).map(\.id)))
             }
         }
@@ -310,10 +367,11 @@ final class AgentAccounts: ObservableObject {
     /// the one AOM brought there is out, and its row says so with Sign In.
     private func heardOwner(_ email: String?, of agent: CodingAgent) {
         if agent == .codex, let email, !alsoCurrent.isEmpty, let prior = owners[agent], prior.lowercased() != email.lowercased() {
+            let oldAlias = inCodex?.id
             alsoCurrent = []
             readLogin = false
             externalSince = Date()
-            ownerChanged?()
+            ownerChanged?(.switched(leaving: oldAlias, arriving: nil))
         }
         owners[agent] = email ?? (agent == .codex ? inCodex?.email : nil)
         guard agent == .codex, held.isEmpty, let email, let known = inCodex?.email, known.lowercased() != email.lowercased(),
@@ -326,6 +384,16 @@ final class AgentAccounts: ObservableObject {
     nonisolated private static func agentsOwn(_ environment: [String: String], _ agent: CodingAgent) -> [String: String] {
         guard agent == .claude, FileManager.default.fileExists(atPath: ClaudeAppLink.signInMark.path) else { return environment }
         return AgentSignIn.environment(environment, for: .claude, claudeFolder: ClaudeAppLink.signInFolder)
+    }
+
+    nonisolated static func commandOwner(_ commands: [String], _ environment: [String: String]) -> CodexWho.Owner? {
+        let folder = AOMSupportDirectory.file("Agents/empty")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for command in commands.prefix(3) where ClaudeAppLink.isTrusted(command) {
+            if let owner = AgentAsk.converse(CodexWho(), with: command, CodexTalk.arguments, environment: environment,
+                                             folder: folder, timeout: 20)?.owner { return owner }
+        }
+        return nil
     }
 
     nonisolated private static func who(_ agent: CodingAgent, _ commands: [String], _ environment: [String: String]) -> String? {

@@ -246,13 +246,9 @@ enum AOMAILocalTools {
                     .filter { $0.pathExtension == "md" }
             }, limit: 1_000)
         case .claude_sessions:
-            let projects = home.appendingPathComponent(".claude/projects")
-            let folders = (try? fm.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
-            return newest(folders.flatMap { folder in
-                ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "jsonl" }
-            }, limit: 400)
+            return AgentRecentFiles.listing(home: home, layout: .claude, limit: 400).entries.map(\.url)
         case .codex_sessions:
-            return newest(walk(home.appendingPathComponent(".codex/sessions"), suffix: "jsonl"), limit: 300)
+            return AgentRecentFiles.listing(home: home, layout: .codex, limit: 300).entries.map(\.url)
         case .aom_chats:
             return [home.appendingPathComponent("Library/Application Support/AllOfMacOS/AI/chats.json")].filter { fm.fileExists(atPath: $0.path) }
         case .shell_history:
@@ -281,9 +277,20 @@ enum AOMAILocalTools {
         var candidates: [(source: Source, url: URL, date: Date, size: Int)] = []
         // 7.3 (Codex 7.2.3 report): listing and dating the files counts
         // against the time limit too, and stops at it.
+        var listingComplete = true
         listing: for source in sources {
-            for url in files(of: source, home: home) {
-                if Date() > deadline { break listing }
+            let listed: [URL]
+            if source == .codex_sessions || source == .claude_sessions {
+                let codex = source == .codex_sessions
+                let recent = AgentRecentFiles.listing(home: home, layout: codex ? .codex : .claude,
+                                                      limit: codex ? 300 : 400, deadline: deadline)
+                listed = recent.entries.map(\.url)
+                listingComplete = listingComplete && recent.complete
+            } else {
+                listed = files(of: source, home: home)
+            }
+            for url in listed {
+                if Date() > deadline { listingComplete = false; break listing }
                 let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
                 candidates.append((source, url, values?.contentModificationDate ?? .distantPast, values?.fileSize ?? 0))
             }
@@ -331,8 +338,10 @@ enum AOMAILocalTools {
         let body = shown.map { hit in
             "[\(hit.source.rawValue)] \(hit.path):\(hit.line) (\(hit.date.formatted(date: .abbreviated, time: .omitted)))\n    \(hit.snippet)"
         }.joined(separator: "\n")
-        if scanned < candidates.count, hits.count < 30 {
-            header += " Stopped at the \(Int(budget)) s limit; pass fewer sources to read more."
+        if !listingComplete {
+            header += " Listing incomplete; some records may not have been found. Pass fewer sources or try again."
+        } else if scanned < candidates.count, hits.count < 30 {
+            header += " Stopped before all files could be read; pass fewer sources to read more."
         }
         var result = AOMAIToolResult(text: header + (body.isEmpty ? "" : "\n" + body),
                                      summary: "Searched records for “\(query)” · \(shown.count) match\(shown.count == 1 ? "" : "es")")

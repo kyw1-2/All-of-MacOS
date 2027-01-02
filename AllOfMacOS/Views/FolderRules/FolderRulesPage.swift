@@ -300,9 +300,12 @@ struct FolderRulesNotices: View {
         }
         // 7.23 (DeepSeek design reference §2.3, Hazel): files only in iCloud
         // or a file provider, said in a sentence, with the choice beside it.
-        if !engine.cloudSkipped.isEmpty || !engine.cloudDownloading.isEmpty {
-            AOMNotice(.info, FolderRulesRunner.cloudSummary(skipped: engine.cloudSkipped.count, downloading: engine.cloudDownloading.count),
-                      detail: engine.config.cloudFiles.explanation + " " + Self.names(engine.cloudSkipped + engine.cloudDownloading)) {
+        if !engine.cloudSkipped.isEmpty || !engine.cloudDownloading.isEmpty || !engine.cloudFailed.isEmpty {
+            AOMNotice(engine.cloudFailed.isEmpty ? .info : .warning,
+                      FolderRulesRunner.cloudSummary(skipped: engine.cloudSkipped.count, downloading: engine.cloudDownloading.count,
+                                                     failed: engine.cloudFailed.count),
+                      detail: engine.config.cloudFiles.explanation + " " +
+                        Self.names(engine.cloudFailed + engine.cloudSkipped + engine.cloudDownloading)) {
                 AOMPopUp("Cloud-only files", selection: Binding(get: { engine.config.cloudFiles }, set: { engine.setCloudPolicy($0) })) {
                     ForEach(FolderRuleCloudPolicy.allCases) { Text($0.title).tag($0) }
                 }

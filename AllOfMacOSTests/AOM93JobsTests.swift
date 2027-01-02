@@ -237,6 +237,53 @@ final class AOM93JobsTests: XCTestCase {
         XCTAssertTrue(list.listed.isEmpty)
     }
 
+    func testRetryIsConsumedOnceEvenWhileOldRowIsWatched() {
+        let list = makeList(), job = list.start(.server, "Upload", isOnItsOwn: true)
+        job.watch()
+        defer { job.unwatch() }
+        var count = 0
+        job.onRetry = { count += 1 }
+        job.end(AOMJobEnd(.failed, "Unavailable"))
+        job.retry(); job.retry()
+        XCTAssertEqual(count, 1)
+    }
+
+    func testAStaleQuestionOrUnlistedAnswerDoesNotReleaseAJob() {
+        let list = makeList(), job = list.start(.transfer, "Copy")
+        let a = AOMJobQuestion("First file?", choices: [.init("replace", "Replace")])
+        let b = AOMJobQuestion("Second file?", choices: [.init("replace", "Replace")])
+        var answers: [String] = []
+        job.ask(a) { answers.append($0) }
+        job.ask(b) { answers.append($0) }
+        job.answer("replace", for: a); job.answer("not-a-choice", for: b)
+        XCTAssertEqual(answers, [])
+        XCTAssertEqual(job.state.question, b)
+        job.answer("replace", for: b)
+        XCTAssertEqual(answers, ["replace"])
+    }
+
+    func testCancelledPromotionDoesNotKeepTheOnlySlot() async throws {
+        let list = makeList(), turns = AOMJobTurns(1)
+        let first = list.start(.server, "First"), second = list.start(.server, "Second"), third = list.start(.server, "Third")
+        try await turns.come(first)
+        let waiting = Task { try await turns.come(second) }
+        for _ in 0..<200 where second.state.phase != .waiting { try await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(second.state.phase, .waiting)
+        turns.leave(first)
+        waiting.cancel() // promotion and cancellation before the main actor yields
+        switch await waiting.result {
+        case .success: XCTFail("cancelled wait acquired a slot")
+        case .failure(let error): XCTAssertTrue(error is CancellationError)
+        }
+        // An unsuccessful come() did not hand a slot to its caller.
+        var admitted = false
+        let retry = Task { try await turns.come(third); admitted = true; turns.leave(third) }
+        for _ in 0..<200 where !admitted { try await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertTrue(admitted)
+        retry.cancel()
+        _ = await retry.result
+    }
+
     func testReportsFromTheWorkArriveTogetherAndTheLastOneAlways() async throws {
         let list = makeList()
         let job = list.start(.archive, "Extract 900 Files")

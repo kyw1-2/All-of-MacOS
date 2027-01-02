@@ -68,9 +68,12 @@ public enum FolderCompare {
         public var note: String?
         /// The folder on the other side a missing item would go into.
         public var otherParent: URL?
+        /// Directory object reviewed before its children were listed. Unlike
+        /// an item stamp this doesn't change when another child is copied.
+        var otherParentIdentity: String? = nil
 
         /// Only a missing file or folder (not a link) can be copied.
-        public var canCopy: Bool { (status == .leftOnly || status == .rightOnly) && !(left?.isLink ?? right?.isLink ?? false) && otherParent != nil }
+        public var canCopy: Bool { (status == .leftOnly || status == .rightOnly) && !(left?.isLink ?? right?.isLink ?? false) && otherParent != nil && otherParentIdentity != nil }
     }
 
     public struct Comparison {
@@ -102,6 +105,12 @@ public enum FolderCompare {
         return ignoresCase ? composed.lowercased() : composed
     }
 
+    private static func directoryIdentity(_ url: URL) -> String? {
+        var info = stat()
+        guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return "\(info.st_dev):\(info.st_ino)"
+    }
+
     static func caseSensitive(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
     }
@@ -130,7 +139,14 @@ public enum FolderCompare {
         func walk(_ l: URL?, _ r: URL?, relative: String, display: String) {
             if cancelled || isCancelled() { cancelled = true; return }
             report(AOMJobProgress("Reading", done: Int64(seen), unit: .items, detail: display))
+            let leftIdentity = l.flatMap(directoryIdentity), rightIdentity = r.flatMap(directoryIdentity)
             let leftList = l.map(list), rightList = r.map(list)
+            if (l != nil && (leftIdentity == nil || l.flatMap(directoryIdentity) != leftIdentity)) ||
+                (r != nil && (rightIdentity == nil || r.flatMap(directoryIdentity) != rightIdentity)) {
+                items.append(Item(id: relative, path: display, left: l.flatMap(side), right: r.flatMap(side),
+                                  status: .problem, note: "A folder changed while being listed; compare again"))
+                return
+            }
             if case .failure? = leftList, let l {
                 items.append(Item(id: relative, path: display, left: side(l), right: r.flatMap(side), status: .problem, note: "The left folder couldn't be read"))
                 return
@@ -195,14 +211,14 @@ public enum FolderCompare {
                         items.append(Item(id: id, path: shown, left: lv, right: nil, status: .problem, note: "On another volume; not compared or copied"))
                     } else {
                         items.append(Item(id: id, path: shown, left: lv.isFolder ? folderTotals(lv, isCancelled) : lv, right: nil, status: .leftOnly,
-                                          note: lv.isLink ? "A link; links aren't copied" : nil, otherParent: r))
+                                          note: lv.isLink ? "A link; links aren't copied" : nil, otherParent: r, otherParentIdentity: rightIdentity))
                     }
                 case let (nil, rv?):
                     if rv.isFolder, volume(ru!) != volumes.1 {
                         items.append(Item(id: id, path: shown, left: nil, right: rv, status: .problem, note: "On another volume; not compared or copied"))
                     } else {
                         items.append(Item(id: id, path: shown, left: nil, right: rv.isFolder ? folderTotals(rv, isCancelled) : rv, status: .rightOnly,
-                                          note: rv.isLink ? "A link; links aren't copied" : nil, otherParent: l))
+                                          note: rv.isLink ? "A link; links aren't copied" : nil, otherParent: l, otherParentIdentity: leftIdentity))
                     }
                 default:
                     break
@@ -456,8 +472,17 @@ extension FolderCompare {
             }
             tally.next(side(item)?.size ?? 0)
             say()
-            guard item.status == direction.copies, item.canCopy, let source = side(item), let parent = item.otherParent else {
+            guard item.status == direction.copies, item.canCopy, let source = side(item),
+                  let parent = item.otherParent, let reviewedParent = item.otherParentIdentity else {
                 result.skipped[item.id] = "Not missing on the other side"
+                continue
+            }
+            let resolvedParent = parent.resolvingSymlinksInPath().standardizedFileURL
+            func stillParent() -> Bool {
+                directoryIdentity(parent) == reviewedParent && directoryIdentity(resolvedParent) == reviewedParent
+            }
+            guard stillParent() else {
+                result.skipped[item.id] = "The destination folder changed since the comparison; compare again"
                 continue
             }
             // A file must still be the one compared (no fingerprint, no copy);
@@ -482,8 +507,21 @@ extension FolderCompare {
                 result.skipped[item.id] = "Something with this name is there now; nothing was replaced"
                 continue
             }
-            let temporary = parent.appendingPathComponent(".aom-copy-\(UUID().uuidString)")
+            let stagedFolder = resolvedParent.appendingPathComponent(".aom-copy-\(UUID().uuidString)", isDirectory: true)
+            let temporary = stagedFolder.appendingPathComponent("item")
+            var stagedIdentity: String?
+            defer {
+                // The parent may have moved or been replaced. Never remove a
+                // newly appeared directory by guessing from its staging name.
+                if let stagedIdentity, directoryIdentity(stagedFolder) == stagedIdentity {
+                    try? FileManager.default.removeItem(at: stagedFolder)
+                }
+            }
             do {
+                guard stillParent() else { throw CocoaError(.fileWriteNoPermission) }
+                try FileManager.default.createDirectory(at: stagedFolder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                stagedIdentity = directoryIdentity(stagedFolder)
+                guard stagedIdentity != nil, stillParent() else { throw CocoaError(.fileWriteNoPermission) }
                 if source.isFolder {
                     // File by file, so Stop works inside a big folder (Codex FC02).
                     try copyTree(source.url, to: temporary, isCancelled: isCancelled) { tally.add($0); say() }
@@ -491,12 +529,15 @@ extension FolderCompare {
                     try AOMFileCopy.item(at: source.url, to: temporary, isCancelled: isCancelled) { tally.add($0); say() }
                 }
                 if isCancelled() { throw CancellationError() }
+                guard stillParent(), directoryIdentity(stagedFolder) == stagedIdentity else {
+                    result.skipped[item.id] = "The destination folder changed during the copy; compare again"
+                    continue
+                }
                 if renamex_np(temporary.path, destination.path, UInt32(RENAME_EXCL)) != 0 {
                     let code = errno
                     if (code == ENOTSUP || code == EXDEV), !FolderRulesSafety.exists(destination.path) {
                         try FileManager.default.moveItem(at: temporary, to: destination)
                     } else {
-                        try? FileManager.default.removeItem(at: temporary)
                         result.skipped[item.id] = code == EEXIST ? "Something with this name appeared meanwhile; nothing was replaced"
                             : String(cString: strerror(code))
                         continue
@@ -505,11 +546,9 @@ extension FolderCompare {
                 result.copied.append(item.id)
                 result.written.append(destination)
             } catch is CancellationError {
-                try? FileManager.default.removeItem(at: temporary)
                 result.cancelled = true
                 break
             } catch {
-                try? FileManager.default.removeItem(at: temporary)
                 result.skipped[item.id] = (error as NSError).localizedDescription
             }
         }

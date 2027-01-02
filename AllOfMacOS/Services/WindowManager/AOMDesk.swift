@@ -52,16 +52,53 @@ final class AOMDesk: ObservableObject {
 
     private var isFollowing = false
 
+    /// A window-server reply only belongs to the newest page request. Keep
+    /// one in flight across close/reopen and coalesce repeated refreshes.
+    struct ReadGate {
+        private var current = UUID()
+        private var active: UUID?
+        private var queued = false
+
+        mutating func invalidate() {
+            current = UUID()
+            queued = false
+        }
+
+        mutating func request() -> UUID? {
+            current = UUID()
+            guard active == nil else { queued = true; return nil }
+            active = current
+            return current
+        }
+
+        func isCurrent(_ ticket: UUID) -> Bool { current == ticket }
+
+        mutating func finish(_ ticket: UUID) -> Bool {
+            guard active == ticket else { return false }
+            active = nil
+            let rerun = queued
+            queued = false
+            return rerun
+        }
+    }
+
+    private var reads = ReadGate()
+
     func follow(_ follows: Bool) {
         isFollowing = follows
         let center = NSWorkspace.shared.notificationCenter
         guard follows else {
+            reads.invalidate()
             observers.forEach(center.removeObserver)
             observers = []
             pending?.cancel()
             picturing?.cancel()
+            picturing = nil
             // The pictures of the person's windows go when the page does.
             pictures = [:]
+            known = []
+            windows = []
+            isRead = false
             _ = requestWallpapers([:])
             SwitcherThumbnailCache.shared.closed()
             return
@@ -80,6 +117,11 @@ final class AOMDesk: ObservableObject {
 
     /// Several apps can come and go in one moment.
     private func lookSoon(after seconds: Double = 0.4) {
+        guard isFollowing else { return }
+        // An activation or placement makes the previous snapshot stale even
+        // before the coalescing delay has expired.
+        reads.invalidate()
+        picturing?.cancel()
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.look() } }
         pending = work
@@ -91,20 +133,55 @@ final class AOMDesk: ObservableObject {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         if PresetManager.isUIPreview { return showSample() }
 #endif
+        guard AXIsProcessTrusted() else {
+            reads.invalidate()
+            readDisplays()
+            loseAccessibility()
+            return
+        }
+        guard let ticket = reads.request() else { picturing?.cancel(); return }
+        picturing?.cancel()
         readDisplays()
-        guard AXIsProcessTrusted() else { isAllowed = false; isRead = true; windows = []; return }
         isAllowed = true
         WindowManager.shared.readWindows { [weak self] found in
-            // 9.6.2: the page went while the windows were read; what came late
-            // began to take their pictures again.
-            guard let self, self.isFollowing else { return }
+            guard let self else { return }
+            guard self.accepts(ticket) else { self.finishRead(ticket); return }
             // Something is being placed right now: once it is done.
-            guard let found else { return self.lookSoon() }
+            guard let found else {
+                self.finishRead(ticket)
+                self.lookSoon()
+                return
+            }
             DispatchQueue.global(qos: .userInitiated).async {
                 let server = Self.onScreen()
-                DispatchQueue.main.async { MainActor.assumeIsolated { self.take(found, server: server) } }
+                DispatchQueue.main.async { MainActor.assumeIsolated {
+                    if self.accepts(ticket) { self.take(found, server: server, ticket: ticket) }
+                    self.finishRead(ticket)
+                } }
             }
         }
+    }
+
+    private func accepts(_ ticket: UUID) -> Bool {
+        guard isFollowing, reads.isCurrent(ticket) else { return false }
+        guard AXIsProcessTrusted() else { loseAccessibility(); return false }
+        return true
+    }
+
+    private func loseAccessibility() {
+        reads.invalidate()
+        picturing?.cancel()
+        picturing = nil
+        isAllowed = false
+        isRead = true
+        windows = []
+        known = []
+        pictures = [:]
+    }
+
+    private func finishRead(_ ticket: UUID) {
+        let rerun = reads.finish(ticket)
+        if rerun && isFollowing { look() }
     }
 
     private func readDisplays() {
@@ -161,7 +238,7 @@ final class AOMDesk: ObservableObject {
         }
     }
 
-    private func take(_ found: [WindowManager.OpenWindow], server: [(pid: Int32, frame: CGRect, id: CGWindowID)]) {
+    private func take(_ found: [WindowManager.OpenWindow], server: [(pid: Int32, frame: CGRect, id: CGWindowID)], ticket: UUID) {
         guard isFollowing else { return }
         let order = AOMDeskGeometry.order(found.map { ($0.target.pid, $0.frame) }, server: server.map { ($0.pid, $0.frame) })
         var kept: [(window: AXUIElement, id: Int)] = []
@@ -178,26 +255,30 @@ final class AOMDesk: ObservableObject {
         isRead = true
         if next != windows { windows = next }
         if chosen.map({ id in !next.contains { $0.id == id } }) ?? true { chosen = next.last?.id }
-        takePictures()
+        takePictures(ticket)
     }
 
     /// Small pictures of the windows, only where AOM may record the screen
     /// already: it never asks for that here. They are the switcher's.
-    private func takePictures() {
-        guard CGPreflightScreenCaptureAccess() else { return }
+    private func takePictures(_ ticket: UUID) {
+        guard accepts(ticket), CGPreflightScreenCaptureAccess() else { pictures = [:]; return }
         let wanted = windows.compactMap(\.windowID)
         pictures = Dictionary(uniqueKeysWithValues: Set(wanted).compactMap { id in SwitcherThumbnailCache.shared.image(for: id).map { (id, $0) } })
         picturing?.cancel()
         picturing = Task { [weak self] in
+            guard !Task.isCancelled, self?.accepts(ticket) == true, CGPreflightScreenCaptureAccess() else { return }
             guard let content = try? await ScreenCaptureService.visibleWindowContent() else { return }
             let byID = Dictionary(content.windows.map { ($0.windowID, $0) }) { first, _ in first }
             // The front ones first: they are what is seen.
             for id in wanted.reversed().prefix(16) {
-                guard !Task.isCancelled, let window = byID[id], !SwitcherThumbnailCache.shared.isFresh(id),
+                guard !Task.isCancelled, let self, self.accepts(ticket) else { return }
+                guard CGPreflightScreenCaptureAccess() else { self.pictures = [:]; return }
+                guard let window = byID[id], !SwitcherThumbnailCache.shared.isFresh(id),
                       let image = try? await SwitcherThumbnailCache.capture(window) else { continue }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.accepts(ticket) else { return }
+                guard CGPreflightScreenCaptureAccess() else { self.pictures = [:]; return }
                 SwitcherThumbnailCache.shared.store(image, for: id)
-                self?.pictures[id] = image
+                self.pictures[id] = image
             }
         }
     }
