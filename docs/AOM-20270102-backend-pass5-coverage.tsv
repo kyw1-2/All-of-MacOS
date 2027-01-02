@@ -1,25 +1,25 @@
 baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
-8f73b28	AOMCore/App/AOMMenuBarIcon.swift	AOMCore/App	123	인벤토리/표식	
-8f73b28	AOMCore/Models/AOMColumnSort.swift	AOMCore/Models	70	인벤토리/표식	
-8f73b28	AOMCore/Models/AOMContrast.swift	AOMCore/Models	42	인벤토리/표식	
-8f73b28	AOMCore/Models/AOMDisplayPreviewSamples.swift	AOMCore/Models	14	인벤토리/표식	
-8f73b28	AOMCore/Models/AOMListSelection.swift	AOMCore/Models	182	인벤토리/표식	
-8f73b28	AOMCore/Models/AOMReorderPlan.swift	AOMCore/Models	59	인벤토리/표식	
+8f73b28	AOMCore/App/AOMMenuBarIcon.swift	AOMCore/App	123	인벤토리/표식	-
+8f73b28	AOMCore/Models/AOMColumnSort.swift	AOMCore/Models	70	인벤토리/표식	-
+8f73b28	AOMCore/Models/AOMContrast.swift	AOMCore/Models	42	인벤토리/표식	-
+8f73b28	AOMCore/Models/AOMDisplayPreviewSamples.swift	AOMCore/Models	14	인벤토리/표식	-
+8f73b28	AOMCore/Models/AOMListSelection.swift	AOMCore/Models	182	인벤토리/표식	-
+8f73b28	AOMCore/Models/AOMReorderPlan.swift	AOMCore/Models	59	인벤토리/표식	-
 8f73b28	AOMCore/Models/ActivationConditions.swift	AOMCore/Models	214	인벤토리/표식	async,io,state,timer
 8f73b28	AOMCore/Models/AnnotationBackgroundLayout.swift	AOMCore/Models	275	인벤토리/표식	io
 8f73b28	AOMCore/Models/AnnotationBackgroundPresets.swift	AOMCore/Models	118	인벤토리/표식	state
 8f73b28	AOMCore/Models/AnnotationColorLibrary.swift	AOMCore/Models	109	인벤토리/표식	io,state
-8f73b28	AOMCore/Models/AnnotationCropPreset.swift	AOMCore/Models	79	인벤토리/표식	
-8f73b28	AOMCore/Models/AnnotationDocument.swift	AOMCore/Models	1088	인벤토리/표식	
+8f73b28	AOMCore/Models/AnnotationCropPreset.swift	AOMCore/Models	79	인벤토리/표식	-
+8f73b28	AOMCore/Models/AnnotationDocument.swift	AOMCore/Models	1088	인벤토리/표식	-
 8f73b28	AOMCore/Models/AnnotationDocument/AnnotationBackground.swift	AOMCore/Models	126	인벤토리/표식	state
 8f73b28	AOMCore/Models/AnnotationDocument/AnnotationColor.swift	AOMCore/Models	37	인벤토리/표식	state
-8f73b28	AOMCore/Models/AnnotationDocument/AnnotationCombinePlacement.swift	AOMCore/Models	35	인벤토리/표식	
+8f73b28	AOMCore/Models/AnnotationDocument/AnnotationCombinePlacement.swift	AOMCore/Models	35	인벤토리/표식	-
 8f73b28	AOMCore/Models/AnnotationDocument/AnnotationKind.swift	AOMCore/Models	91	인벤토리/표식	state
 8f73b28	AOMCore/Models/AnnotationDocument/AnnotationObject.swift	AOMCore/Models	94	인벤토리/표식	state
-8f73b28	AOMCore/Models/AnnotationDocument/AnnotationRedactionStyle.swift	AOMCore/Models	50	인벤토리/표식	
-8f73b28	AOMCore/Models/AnnotationDocument/AnnotationRenderCache.swift	AOMCore/Models	138	인벤토리/표식	
+8f73b28	AOMCore/Models/AnnotationDocument/AnnotationRedactionStyle.swift	AOMCore/Models	50	인벤토리/표식	-
+8f73b28	AOMCore/Models/AnnotationDocument/AnnotationRenderCache.swift	AOMCore/Models	138	인벤토리/표식	-
 8f73b28	AOMCore/Models/AnnotationDocument/AnnotationStyle.swift	AOMCore/Models	85	인벤토리/표식	state
-8f73b28	AOMCore/Models/AnnotationDocument/AnnotationToolbarItem.swift	AOMCore/Models	107	인벤토리/표식	
+8f73b28	AOMCore/Models/AnnotationDocument/AnnotationToolbarItem.swift	AOMCore/Models	107	인벤토리/표식	-
 8f73b28	AOMCore/Models/AnnotationDocument/ArrowStyle.swift	AOMCore/Models	18	인벤토리/표식	state
 8f73b28	AOMCore/Models/AnnotationDocument/CounterStyle.swift	AOMCore/Models	58	인벤토리/표식	state
 8f73b28	AOMCore/Models/AnnotationDocument/SpotlightShape.swift	AOMCore/Models	11	인벤토리/표식	state
@@ -36,10 +36,10 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Models/WindowPinningOptions.swift	AOMCore/Models	93	인벤토리/표식	state
 8f73b28	AOMCore/Services/AOMCursorJournal.swift	AOMCore/Services	70	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/AOMCursorTrack.swift	AOMCore/Services	304	인벤토리/표식	io,state,timer
-8f73b28	AOMCore/Services/AOMOverlayActivation.swift	AOMCore/Services	295	인벤토리/표식	
-8f73b28	AOMCore/Services/AOMOverlayCoordinator.swift	AOMCore/Services	70	인벤토리/표식	
-8f73b28	AOMCore/Services/AOMPerformance.swift	AOMCore/Services	24	인벤토리/표식	
-8f73b28	AOMCore/Services/AOMRegexCache.swift	AOMCore/Services	142	인벤토리/표식	
+8f73b28	AOMCore/Services/AOMOverlayActivation.swift	AOMCore/Services	295	인벤토리/표식	-
+8f73b28	AOMCore/Services/AOMOverlayCoordinator.swift	AOMCore/Services	70	인벤토리/표식	-
+8f73b28	AOMCore/Services/AOMPerformance.swift	AOMCore/Services	24	인벤토리/표식	-
+8f73b28	AOMCore/Services/AOMRegexCache.swift	AOMCore/Services	142	인벤토리/표식	-
 8f73b28	AOMCore/Services/AOMSharedImageStaging.swift	AOMCore/Services	232	인벤토리/표식	io,permission
 8f73b28	AOMCore/Services/AOMSharedImages.swift	AOMCore/Services	42	인벤토리/표식	io
 8f73b28	AOMCore/Services/AOMSilenceCutter.swift	AOMCore/Services	179	인벤토리/표식	async,io
@@ -64,8 +64,8 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/AOMStudioRenderer/AOMVideoBackgroundKind.swift	AOMCore/Services/AOMStudioRenderer	19	인벤토리/표식	state
 8f73b28	AOMCore/Services/AOMStudioTimeline.swift	AOMCore/Services	308	인벤토리/표식	state
 8f73b28	AOMCore/Services/AOMSystemSound.swift	AOMCore/Services	39	인벤토리/표식	async,io
-8f73b28	AOMCore/Services/AOMTimelineEdit.swift	AOMCore/Services	99	인벤토리/표식	
-8f73b28	AOMCore/Services/AOMUIVisibility.swift	AOMCore/Services	82	인벤토리/표식	
+8f73b28	AOMCore/Services/AOMTimelineEdit.swift	AOMCore/Services	99	인벤토리/표식	-
+8f73b28	AOMCore/Services/AOMUIVisibility.swift	AOMCore/Services	82	인벤토리/표식	-
 8f73b28	AOMCore/Services/AccessibilityReach.swift	AOMCore/Services	50	인벤토리/표식	permission
 8f73b28	AOMCore/Services/Agents/AgentAccounts.swift	AOMCore/Services/Agents	199	이전차 변경	io,state
 8f73b28	AOMCore/Services/Agents/AgentAsk.swift	AOMCore/Services/Agents	226	인벤토리/표식	io,process
@@ -79,52 +79,52 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayMixSchedule.swift	AOMCore/Services/AirPlayOutputRenderer	75	인벤토리/표식	io,timer,process
 8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayMixScheduling.swift	AOMCore/Services/AirPlayOutputRenderer	75	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayNapGuard.swift	AOMCore/Services/AirPlayOutputRenderer	50	인벤토리/표식	timer,process
-8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayNativeFallbackPolicy.swift	AOMCore/Services/AirPlayOutputRenderer	29	인벤토리/표식	
-8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayOverloadRecoveryBudget.swift	AOMCore/Services/AirPlayOutputRenderer	27	인벤토리/표식	
-8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayOverloadRecoveryEvidence.swift	AOMCore/Services/AirPlayOutputRenderer	63	인벤토리/표식	
-8f73b28	AOMCore/Services/AllBrightness.swift	AOMCore/Services	19	인벤토리/표식	
+8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayNativeFallbackPolicy.swift	AOMCore/Services/AirPlayOutputRenderer	29	인벤토리/표식	-
+8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayOverloadRecoveryBudget.swift	AOMCore/Services/AirPlayOutputRenderer	27	인벤토리/표식	-
+8f73b28	AOMCore/Services/AirPlayOutputRenderer/AirPlayOverloadRecoveryEvidence.swift	AOMCore/Services/AirPlayOutputRenderer	63	인벤토리/표식	-
+8f73b28	AOMCore/Services/AllBrightness.swift	AOMCore/Services	19	인벤토리/표식	-
 8f73b28	AOMCore/Services/AnnotationProject.swift	AOMCore/Services	159	인벤토리/표식	io,state,process
 8f73b28	AOMCore/Services/AnnotationSettings.swift	AOMCore/Services	36	인벤토리/표식	state
 8f73b28	AOMCore/Services/AppAudioEngine/AppAudioState.swift	AOMCore/Services/AppAudioEngine	62	인벤토리/표식	io,process
-8f73b28	AOMCore/Services/AppAudioEngine/AudioBalance.swift	AOMCore/Services/AppAudioEngine	42	인벤토리/표식	
-8f73b28	AOMCore/Services/AppAudioEngine/AudioCrackleRecoveryPolicy.swift	AOMCore/Services/AppAudioEngine	26	인벤토리/표식	
+8f73b28	AOMCore/Services/AppAudioEngine/AudioBalance.swift	AOMCore/Services/AppAudioEngine	42	인벤토리/표식	-
+8f73b28	AOMCore/Services/AppAudioEngine/AudioCrackleRecoveryPolicy.swift	AOMCore/Services/AppAudioEngine	26	인벤토리/표식	-
 8f73b28	AOMCore/Services/AppAudioEngine/AudioEffectsIdlePolicy.swift	AOMCore/Services/AppAudioEngine	48	인벤토리/표식	state
-8f73b28	AOMCore/Services/AppAudioEngine/AudioGainRamp.swift	AOMCore/Services/AppAudioEngine	34	인벤토리/표식	
-8f73b28	AOMCore/Services/AppAudioEngine/AudioOwnerIdentity.swift	AOMCore/Services/AppAudioEngine	31	인벤토리/표식	
-8f73b28	AOMCore/Services/AppAudioEngine/AudioPlaybackActivity.swift	AOMCore/Services/AppAudioEngine	18	인벤토리/표식	
+8f73b28	AOMCore/Services/AppAudioEngine/AudioGainRamp.swift	AOMCore/Services/AppAudioEngine	34	인벤토리/표식	-
+8f73b28	AOMCore/Services/AppAudioEngine/AudioOwnerIdentity.swift	AOMCore/Services/AppAudioEngine	31	인벤토리/표식	-
+8f73b28	AOMCore/Services/AppAudioEngine/AudioPlaybackActivity.swift	AOMCore/Services/AppAudioEngine	18	인벤토리/표식	-
 8f73b28	AOMCore/Services/AppAudioEngine/TapMembershipDebounce.swift	AOMCore/Services/AppAudioEngine	42	인벤토리/표식	io,process
-8f73b28	AOMCore/Services/AppRelaunch.swift	AOMCore/Services	11	인벤토리/표식	
+8f73b28	AOMCore/Services/AppRelaunch.swift	AOMCore/Services	11	인벤토리/표식	-
 8f73b28	AOMCore/Services/AudioDynamics/AudioBoostPreset.swift	AOMCore/Services/AudioDynamics	68	인벤토리/표식	state
-8f73b28	AOMCore/Services/AudioDynamics/AudioUnfairLock.swift	AOMCore/Services/AudioDynamics	17	인벤토리/표식	
+8f73b28	AOMCore/Services/AudioDynamics/AudioUnfairLock.swift	AOMCore/Services/AudioDynamics	17	인벤토리/표식	-
 8f73b28	AOMCore/Services/AudioOwnerLookup.swift	AOMCore/Services	23	인벤토리/표식	io
 8f73b28	AOMCore/Services/BackgroundRemoval.swift	AOMCore/Services	45	인벤토리/표식	async
 8f73b28	AOMCore/Services/BatteryCare/BatteryCarePolicy.swift	AOMCore/Services/BatteryCare	162	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/BatteryCare/BatteryTelemetry.swift	AOMCore/Services/BatteryCare	60	인벤토리/표식	
+8f73b28	AOMCore/Services/BatteryCare/BatteryTelemetry.swift	AOMCore/Services/BatteryCare	60	인벤토리/표식	-
 8f73b28	AOMCore/Services/BatteryCare/HardwareController.swift	AOMCore/Services/BatteryCare	177	인벤토리/표식	io
-8f73b28	AOMCore/Services/BatteryCare/HardwareHelperProtocol.swift	AOMCore/Services/BatteryCare	36	인벤토리/표식	
+8f73b28	AOMCore/Services/BatteryCare/HardwareHelperProtocol.swift	AOMCore/Services/BatteryCare	36	인벤토리/표식	-
 8f73b28	AOMCore/Services/BatteryCare/LidHold.swift	AOMCore/Services/BatteryCare	77	인벤토리/표식	io
 8f73b28	AOMCore/Services/BatteryCare/NativeChargeLimit.swift	AOMCore/Services/BatteryCare	104	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/BatteryCare/SMCWriteSession.swift	AOMCore/Services/BatteryCare	111	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/BoundedFileData.swift	AOMCore/Services	21	인벤토리/표식	io
-8f73b28	AOMCore/Services/BoundedLRUCache.swift	AOMCore/Services	65	인벤토리/표식	
-8f73b28	AOMCore/Services/Capture/AOMPictureWall.swift	AOMCore/Services/Capture	120	인벤토리/표식	
+8f73b28	AOMCore/Services/BoundedLRUCache.swift	AOMCore/Services	65	인벤토리/표식	-
+8f73b28	AOMCore/Services/Capture/AOMPictureWall.swift	AOMCore/Services/Capture	120	인벤토리/표식	-
 8f73b28	AOMCore/Services/Capture/CaptureStepSheet.swift	AOMCore/Services/Capture	246	인벤토리/표식	async
 8f73b28	AOMCore/Services/CaptureColorProfile.swift	AOMCore/Services	25	인벤토리/표식	state
-8f73b28	AOMCore/Services/CapturePrintPagination.swift	AOMCore/Services	63	인벤토리/표식	
-8f73b28	AOMCore/Services/CapturePrivacy.swift	AOMCore/Services	207	인벤토리/표식	
+8f73b28	AOMCore/Services/CapturePrintPagination.swift	AOMCore/Services	63	인벤토리/표식	-
+8f73b28	AOMCore/Services/CapturePrivacy.swift	AOMCore/Services	207	인벤토리/표식	-
 8f73b28	AOMCore/Services/CaptureSettings.swift	AOMCore/Services	778	인벤토리/표식	io,state,timer
 8f73b28	AOMCore/Services/ClickHints/ClickHintsCollector.swift	AOMCore/Services/ClickHints	297	인벤토리/표식	io,process
-8f73b28	AOMCore/Services/ClickHints/ClickHintsGate.swift	AOMCore/Services/ClickHints	86	인벤토리/표식	
+8f73b28	AOMCore/Services/ClickHints/ClickHintsGate.swift	AOMCore/Services/ClickHints	86	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClickHints/ClickHintsInput.swift	AOMCore/Services/ClickHints	345	인벤토리/표식	io
-8f73b28	AOMCore/Services/ClickHints/ClickHintsLabels.swift	AOMCore/Services/ClickHints	73	인벤토리/표식	
+8f73b28	AOMCore/Services/ClickHints/ClickHintsLabels.swift	AOMCore/Services/ClickHints	73	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClickHints/ClickHintsModel.swift	AOMCore/Services/ClickHints	138	인벤토리/표식	io,process
-8f73b28	AOMCore/Services/ClickHints/ClickHintsPlacement.swift	AOMCore/Services/ClickHints	120	인벤토리/표식	
+8f73b28	AOMCore/Services/ClickHints/ClickHintsPlacement.swift	AOMCore/Services/ClickHints	120	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClickHints/ClickHintsScanner.swift	AOMCore/Services/ClickHints	344	인벤토리/표식	async,io,process
 8f73b28	AOMCore/Services/ClickHints/ClickHintsSettings.swift	AOMCore/Services/ClickHints	163	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Clipboard/AOMClipWords.swift	AOMCore/Services/Clipboard	50	인벤토리/표식	io
 8f73b28	AOMCore/Services/Clipboard/ClipboardBlobVault.swift	AOMCore/Services/Clipboard	243	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/Clipboard/ClipboardRecipes.swift	AOMCore/Services/Clipboard	296	인벤토리/표식	state
-8f73b28	AOMCore/Services/Clipboard/ClipboardTags.swift	AOMCore/Services/Clipboard	70	인벤토리/표식	
+8f73b28	AOMCore/Services/Clipboard/ClipboardTags.swift	AOMCore/Services/Clipboard	70	인벤토리/표식	-
 8f73b28	AOMCore/Services/Clipboard/CopyRules.swift	AOMCore/Services/Clipboard	68	인벤토리/표식	state
 8f73b28	AOMCore/Services/Clipboard/PasteRecipes.swift	AOMCore/Services/Clipboard	477	인벤토리/표식	async,state
 8f73b28	AOMCore/Services/Clipboard/SmartPinboards.swift	AOMCore/Services/Clipboard	225	인벤토리/표식	state
@@ -135,45 +135,45 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/ClipboardPasteDelivery.swift	AOMCore/Services	50	인벤토리/표식	async,timer
 8f73b28	AOMCore/Services/ClipboardPreferences.swift	AOMCore/Services	195	인벤토리/표식	async,io,state
 8f73b28	AOMCore/Services/ClipboardPreviewCache.swift	AOMCore/Services	136	인벤토리/표식	async
-8f73b28	AOMCore/Services/ClipboardRenderCache.swift	AOMCore/Services	19	인벤토리/표식	
+8f73b28	AOMCore/Services/ClipboardRenderCache.swift	AOMCore/Services	19	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClipboardScreenContextOCR.swift	AOMCore/Services	22	이전차 변경	async
-8f73b28	AOMCore/Services/ClipboardSecretHints.swift	AOMCore/Services	223	인벤토리/표식	
+8f73b28	AOMCore/Services/ClipboardSecretHints.swift	AOMCore/Services	223	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClipboardSecretScanner.swift	AOMCore/Services	585	인벤토리/표식	async,io,permission
-8f73b28	AOMCore/Services/ClipboardStore/ClipboardBoardDeletionCopy.swift	AOMCore/Services/ClipboardStore	15	인벤토리/표식	
-8f73b28	AOMCore/Services/ClipboardStore/ClipboardEraseCopy.swift	AOMCore/Services/ClipboardStore	12	인벤토리/표식	
+8f73b28	AOMCore/Services/ClipboardStore/ClipboardBoardDeletionCopy.swift	AOMCore/Services/ClipboardStore	15	인벤토리/표식	-
+8f73b28	AOMCore/Services/ClipboardStore/ClipboardEraseCopy.swift	AOMCore/Services/ClipboardStore	12	인벤토리/표식	-
 8f73b28	AOMCore/Services/ClipboardThumbnailCache.swift	AOMCore/Services	90	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/CoalescingRequests.swift	AOMCore/Services	52	5차 변경·검수	async
 8f73b28	AOMCore/Services/Core/AOMAX.swift	AOMCore/Services/Core	154	인벤토리/표식	async,io,permission,process
 8f73b28	AOMCore/Services/Core/AOMApp.swift	AOMCore/Services/Core	101	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/Core/AOMAppHooks.swift	AOMCore/Services/Core	90	인벤토리/표식	io
 8f73b28	AOMCore/Services/Core/AOMAtomicFileStore.swift	AOMCore/Services/Core	40	인벤토리/표식	io
-8f73b28	AOMCore/Services/Core/AOMBitmap.swift	AOMCore/Services/Core	12	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMBitmap.swift	AOMCore/Services/Core	12	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMBoundedDrain.swift	AOMCore/Services/Core	39	인벤토리/표식	async,io,process
 8f73b28	AOMCore/Services/Core/AOMCheckedFile.swift	AOMCore/Services/Core	107	인벤토리/표식	io
-8f73b28	AOMCore/Services/Core/AOMCodeSignature.swift	AOMCore/Services/Core	49	인벤토리/표식	
-8f73b28	AOMCore/Services/Core/AOMCoreAudio.swift	AOMCore/Services/Core	54	인벤토리/표식	
-8f73b28	AOMCore/Services/Core/AOMCredentialHTTP.swift	AOMCore/Services/Core	15	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMCodeSignature.swift	AOMCore/Services/Core	49	인벤토리/표식	-
+8f73b28	AOMCore/Services/Core/AOMCoreAudio.swift	AOMCore/Services/Core	54	인벤토리/표식	-
+8f73b28	AOMCore/Services/Core/AOMCredentialHTTP.swift	AOMCore/Services/Core	15	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMDefaultsKey.swift	AOMCore/Services/Core	16	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Core/AOMDeviceWatch.swift	AOMCore/Services/Core	59	인벤토리/표식	async
 8f73b28	AOMCore/Services/Core/AOMDigitHotKeys.swift	AOMCore/Services/Core	67	인벤토리/표식	async,io
-8f73b28	AOMCore/Services/Core/AOMEventHooks.swift	AOMCore/Services/Core	63	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMEventHooks.swift	AOMCore/Services/Core	63	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMFormatters.swift	AOMCore/Services/Core	108	인벤토리/표식	timer
 8f73b28	AOMCore/Services/Core/AOMIconCache.swift	AOMCore/Services/Core	64	인벤토리/표식	io
-8f73b28	AOMCore/Services/Core/AOMKeyLetter.swift	AOMCore/Services/Core	27	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMKeyLetter.swift	AOMCore/Services/Core	27	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMKeyWindowState.swift	AOMCore/Services/Core	25	인벤토리/표식	async
 8f73b28	AOMCore/Services/Core/AOMLocked.swift	AOMCore/Services/Core	37	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/Core/AOMPathPolicy.swift	AOMCore/Services/Core	50	인벤토리/표식	io
 8f73b28	AOMCore/Services/Core/AOMPowerSourceMonitor.swift	AOMCore/Services/Core	54	인벤토리/표식	async,process
 8f73b28	AOMCore/Services/Core/AOMPrivacyDefaults.swift	AOMCore/Services/Core	9	인벤토리/표식	state
 8f73b28	AOMCore/Services/Core/AOMProcessRunner.swift	AOMCore/Services/Core	217	5차 변경·검수	async,io,process
-8f73b28	AOMCore/Services/Core/AOMRawValueID.swift	AOMCore/Services/Core	8	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMRawValueID.swift	AOMCore/Services/Core	8	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMScreenCoords.swift	AOMCore/Services/Core	56	인벤토리/표식	io,state,process
-8f73b28	AOMCore/Services/Core/AOMSyntheticKeys.swift	AOMCore/Services/Core	27	인벤토리/표식	
+8f73b28	AOMCore/Services/Core/AOMSyntheticKeys.swift	AOMCore/Services/Core	27	인벤토리/표식	-
 8f73b28	AOMCore/Services/Core/AOMSystemRestarter.swift	AOMCore/Services/Core	23	인벤토리/표식	async,process
 8f73b28	AOMCore/Services/Core/KeyTap.swift	AOMCore/Services/Core	417	인벤토리/표식	io
 8f73b28	AOMCore/Services/Dictation/DictationSpeech.swift	AOMCore/Services/Dictation	173	인벤토리/표식	async
 8f73b28	AOMCore/Services/DisplayControlService.swift	AOMCore/Services	625	인벤토리/표식	async,io
-8f73b28	AOMCore/Services/DoublePressGate.swift	AOMCore/Services	38	인벤토리/표식	
+8f73b28	AOMCore/Services/DoublePressGate.swift	AOMCore/Services	38	인벤토리/표식	-
 8f73b28	AOMCore/Services/FileWatcherPolling.swift	AOMCore/Services	16	인벤토리/표식	io,timer
 8f73b28	AOMCore/Services/Files/AOMArchive.swift	AOMCore/Services/Files	620	이전차 변경	async,io,process
 8f73b28	AOMCore/Services/Files/AOMFileBytes.swift	AOMCore/Services/Files	51	인벤토리/표식	io
@@ -183,13 +183,13 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/Files/ArchivePage.swift	AOMCore/Services/Files	337	이전차 변경	io
 8f73b28	AOMCore/Services/Files/DMGQuickInstaller.swift	AOMCore/Services/Files	13	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Files/ExcelCSVCopy.swift	AOMCore/Services/Files	263	인벤토리/표식	async,io
-8f73b28	AOMCore/Services/Files/FileDiff.swift	AOMCore/Services/Files	202	인벤토리/표식	
+8f73b28	AOMCore/Services/Files/FileDiff.swift	AOMCore/Services/Files	202	인벤토리/표식	-
 8f73b28	AOMCore/Services/Files/FileNameIndex.swift	AOMCore/Services/Files	224	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/Files/FileNameSearch.swift	AOMCore/Services/Files	397	이전차 변경	async,io
-8f73b28	AOMCore/Services/Files/FileRankPrefix.swift	AOMCore/Services/Files	31	인벤토리/표식	
+8f73b28	AOMCore/Services/Files/FileRankPrefix.swift	AOMCore/Services/Files	31	인벤토리/표식	-
 8f73b28	AOMCore/Services/Files/FileReferenceFormat.swift	AOMCore/Services/Files	94	인벤토리/표식	io
 8f73b28	AOMCore/Services/Files/FilesAX.swift	AOMCore/Services/Files	144	인벤토리/표식	process
-8f73b28	AOMCore/Services/Files/FilesActivityLog.swift	AOMCore/Services/Files	49	인벤토리/표식	
+8f73b28	AOMCore/Services/Files/FilesActivityLog.swift	AOMCore/Services/Files	49	인벤토리/표식	-
 8f73b28	AOMCore/Services/Files/FilesAttach.swift	AOMCore/Services/Files	142	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/Files/FilesDialogClassifier.swift	AOMCore/Services/Files	98	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/Files/FilesDialogHelper.swift	AOMCore/Services/Files	505	인벤토리/표식	async,io,state,permission,process
@@ -206,9 +206,9 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/Files/FilesWorkspaces.swift	AOMCore/Services/Files	72	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Files/FinderMenuPlan.swift	AOMCore/Services/Files	185	인벤토리/표식	io,state,permission
 8f73b28	AOMCore/Services/Files/FinderTags.swift	AOMCore/Services/Files	207	인벤토리/표식	io
-8f73b28	AOMCore/Services/Files/FitSizePlan.swift	AOMCore/Services/Files	140	인벤토리/표식	
+8f73b28	AOMCore/Services/Files/FitSizePlan.swift	AOMCore/Services/Files	140	인벤토리/표식	-
 8f73b28	AOMCore/Services/Files/FolderCompare.swift	AOMCore/Services/Files	588	이전차 변경	io
-8f73b28	AOMCore/Services/Files/Hangul/HangulCompoundFile.swift	AOMCore/Services/Files	134	인벤토리/표식	
+8f73b28	AOMCore/Services/Files/Hangul/HangulCompoundFile.swift	AOMCore/Services/Files	134	인벤토리/표식	-
 8f73b28	AOMCore/Services/Files/Hangul/HangulDocument.swift	AOMCore/Services/Files	249	인벤토리/표식	io
 8f73b28	AOMCore/Services/Files/Hangul/HangulHWP.swift	AOMCore/Services/Files	229	인벤토리/표식	io
 8f73b28	AOMCore/Services/Files/Hangul/HangulHWPX.swift	AOMCore/Services/Files	173	인벤토리/표식	io
@@ -240,15 +240,15 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/FolderRules/FolderRulesProcess.swift	AOMCore/Services/FolderRules	57	인벤토리/표식	process
 8f73b28	AOMCore/Services/FolderRules/FolderRulesRunner.swift	AOMCore/Services/FolderRules	1225	이전차 변경	async,io,state
 8f73b28	AOMCore/Services/FolderRules/FolderRulesStore.swift	AOMCore/Services/FolderRules	325	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/FolderRules/FolderRulesTemplates.swift	AOMCore/Services/FolderRules	83	인벤토리/표식	
+8f73b28	AOMCore/Services/FolderRules/FolderRulesTemplates.swift	AOMCore/Services/FolderRules	83	인벤토리/표식	-
 8f73b28	AOMCore/Services/FolderRules/FolderRulesWatcher.swift	AOMCore/Services/FolderRules	167	인벤토리/표식	async,io,timer
-8f73b28	AOMCore/Services/GestureHaptics.swift	AOMCore/Services	15	인벤토리/표식	
+8f73b28	AOMCore/Services/GestureHaptics.swift	AOMCore/Services	15	인벤토리/표식	-
 8f73b28	AOMCore/Services/GestureLog.swift	AOMCore/Services	42	정적 경로 확인	async
 8f73b28	AOMCore/Services/GlobalHotKeyManager.swift	AOMCore/Services	355	5차 변경·검수	async,io,state,permission
-8f73b28	AOMCore/Services/Input/AppKeys.swift	AOMCore/Services/Input	124	인벤토리/표식	
-8f73b28	AOMCore/Services/Input/QuickInputSwitch.swift	AOMCore/Services/Input	130	인벤토리/표식	
+8f73b28	AOMCore/Services/Input/AppKeys.swift	AOMCore/Services/Input	124	인벤토리/표식	-
+8f73b28	AOMCore/Services/Input/QuickInputSwitch.swift	AOMCore/Services/Input	130	인벤토리/표식	-
 8f73b28	AOMCore/Services/Island/AOMIslandModel.swift	AOMCore/Services/Island	344	인벤토리/표식	io,timer
-8f73b28	AOMCore/Services/Jobs/AOMJobState.swift	AOMCore/Services/Jobs	390	이전차 변경	
+8f73b28	AOMCore/Services/Jobs/AOMJobState.swift	AOMCore/Services/Jobs	390	이전차 변경	-
 8f73b28	AOMCore/Services/Jobs/AOMJobs.swift	AOMCore/Services/Jobs	517	이전차 변경	async,io,timer
 8f73b28	AOMCore/Services/LiveTouchState.swift	AOMCore/Services	158	인벤토리/표식	async,timer
 8f73b28	AOMCore/Services/LocalServers/ListeningSockets.swift	AOMCore/Services/LocalServers	63	인벤토리/표식	io,process
@@ -259,26 +259,26 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/MenuBar/MenuBarTokens.swift	AOMCore/Services/MenuBar	153	인벤토리/표식	state
 8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherCity.swift	AOMCore/Services/MenuBar	31	인벤토리/표식	state,permission
 8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherDay.swift	AOMCore/Services/MenuBar	15	인벤토리/표식	state
-8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherError.swift	AOMCore/Services/MenuBar	15	인벤토리/표식	
+8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherError.swift	AOMCore/Services/MenuBar	15	인벤토리/표식	-
 8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherHour.swift	AOMCore/Services/MenuBar	15	인벤토리/표식	state
 8f73b28	AOMCore/Services/MenuBar/MenuBarWeather/WeatherTimeline.swift	AOMCore/Services/MenuBar	84	인벤토리/표식	io
 8f73b28	AOMCore/Services/MicMute/MicMuteStateMachine.swift	AOMCore/Services/MicMute	182	인벤토리/표식	io,state,timer
 8f73b28	AOMCore/Services/MonitorControls.swift	AOMCore/Services	380	인벤토리/표식	async,io,timer
 8f73b28	AOMCore/Services/MonitorI2C.swift	AOMCore/Services	95	인벤토리/표식	io
-8f73b28	AOMCore/Services/MonitorVCP.swift	AOMCore/Services	102	인벤토리/표식	
+8f73b28	AOMCore/Services/MonitorVCP.swift	AOMCore/Services	102	인벤토리/표식	-
 8f73b28	AOMCore/Services/MouseSideButtonHID.swift	AOMCore/Services	191	인벤토리/표식	io,permission
 8f73b28	AOMCore/Services/MultitouchSource.swift	AOMCore/Services	344	인벤토리/표식	async,io,process
-8f73b28	AOMCore/Services/Network/ConnectFailureReason.swift	AOMCore/Services/Network	98	인벤토리/표식	
+8f73b28	AOMCore/Services/Network/ConnectFailureReason.swift	AOMCore/Services/Network	98	인벤토리/표식	-
 8f73b28	AOMCore/Services/Palette/AOMCalculator.swift	AOMCore/Services/Palette	196	인벤토리/표식	io
 8f73b28	AOMCore/Services/Palette/AOMCalculatorParser.swift	AOMCore/Services/Palette	855	인벤토리/표식	io
-8f73b28	AOMCore/Services/Palette/AOMCalculatorUnits.swift	AOMCore/Services/Palette	255	인벤토리/표식	
+8f73b28	AOMCore/Services/Palette/AOMCalculatorUnits.swift	AOMCore/Services/Palette	255	인벤토리/표식	-
 8f73b28	AOMCore/Services/Palette/AOMKoreanDays.swift	AOMCore/Services/Palette	129	인벤토리/표식	io
-8f73b28	AOMCore/Services/Palette/AOMWeekdayAnswer.swift	AOMCore/Services/Palette	113	인벤토리/표식	
+8f73b28	AOMCore/Services/Palette/AOMWeekdayAnswer.swift	AOMCore/Services/Palette	113	인벤토리/표식	-
 8f73b28	AOMCore/Services/Palette/AOMWorldAnswers.swift	AOMCore/Services/Palette	526	인벤토리/표식	io
 8f73b28	AOMCore/Services/Palette/AgentPipeReader.swift	AOMCore/Services/Palette	83	인벤토리/표식	io,process
 8f73b28	AOMCore/Services/Palette/BrowserProfileLauncher.swift	AOMCore/Services/Palette	93	인벤토리/표식	async,io
-8f73b28	AOMCore/Services/Palette/ExactTabGroups.swift	AOMCore/Services/Palette	69	인벤토리/표식	
-8f73b28	AOMCore/Services/Palette/KeepAwakeDurationQuery.swift	AOMCore/Services/Palette	140	인벤토리/표식	
+8f73b28	AOMCore/Services/Palette/ExactTabGroups.swift	AOMCore/Services/Palette	69	인벤토리/표식	-
+8f73b28	AOMCore/Services/Palette/KeepAwakeDurationQuery.swift	AOMCore/Services/Palette	140	인벤토리/표식	-
 8f73b28	AOMCore/Services/Palette/PaletteAI/AOMLatestWriter.swift	AOMCore/Services/Palette	56	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/Palette/PaletteBookmarks.swift	AOMCore/Services/Palette	366	인벤토리/표식	async,io
 8f73b28	AOMCore/Services/Palette/PaletteDeepLinks.swift	AOMCore/Services/Palette	310	인벤토리/표식	async,io
@@ -291,29 +291,29 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/Palette/PaletteQuicklinks.swift	AOMCore/Services/Palette	223	인벤토리/표식	state
 8f73b28	AOMCore/Services/Palette/PaletteRoutes/AOMDesktopNames.swift	AOMCore/Services/Palette	71	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Palette/PaletteRoutes/AOMDesktops.swift	AOMCore/Services/Palette	84	인벤토리/표식	io
-8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteConfirmation.swift	AOMCore/Services/Palette	30	인벤토리/표식	
-8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteKeepAwakeChoices.swift	AOMCore/Services/Palette	27	인벤토리/표식	
-8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteSendPayload.swift	AOMCore/Services/Palette	16	인벤토리/표식	
+8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteConfirmation.swift	AOMCore/Services/Palette	30	인벤토리/표식	-
+8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteKeepAwakeChoices.swift	AOMCore/Services/Palette	27	인벤토리/표식	-
+8f73b28	AOMCore/Services/Palette/PaletteRoutes/PaletteSendPayload.swift	AOMCore/Services/Palette	16	인벤토리/표식	-
 8f73b28	AOMCore/Services/Palette/PaletteSavedSearches.swift	AOMCore/Services/Palette	255	인벤토리/표식	state
 8f73b28	AOMCore/Services/Palette/PaletteSymbols.swift	AOMCore/Services/Palette	148	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/Palette/PaletteTextDiff+Linear.swift	AOMCore/Services/Palette	63	인벤토리/표식	
-8f73b28	AOMCore/Services/Palette/PaletteTextDiff.swift	AOMCore/Services/Palette	286	인벤토리/표식	
+8f73b28	AOMCore/Services/Palette/PaletteTextDiff+Linear.swift	AOMCore/Services/Palette	63	인벤토리/표식	-
+8f73b28	AOMCore/Services/Palette/PaletteTextDiff.swift	AOMCore/Services/Palette	286	인벤토리/표식	-
 8f73b28	AOMCore/Services/PermissionAudit.swift	AOMCore/Services	235	정적 경로 확인	async,io,permission
 8f73b28	AOMCore/Services/PermissionWatchdog.swift	AOMCore/Services	146	정적 경로 확인	async,io,timer,permission
-8f73b28	AOMCore/Services/PointerEngine/ButtonDragTracker.swift	AOMCore/Services/PointerEngine	125	인벤토리/표식	
-8f73b28	AOMCore/Services/PointerEngine/HorizontalScrollMode.swift	AOMCore/Services/PointerEngine	40	인벤토리/표식	
+8f73b28	AOMCore/Services/PointerEngine/ButtonDragTracker.swift	AOMCore/Services/PointerEngine	125	인벤토리/표식	-
+8f73b28	AOMCore/Services/PointerEngine/HorizontalScrollMode.swift	AOMCore/Services/PointerEngine	40	인벤토리/표식	-
 8f73b28	AOMCore/Services/PointerEngine/PointerAcceleration.swift	AOMCore/Services/PointerEngine	265	인벤토리/표식	async,io,state
 8f73b28	AOMCore/Services/PointerEngine/ScrollAppPolicy.swift	AOMCore/Services/PointerEngine	67	인벤토리/표식	process
 8f73b28	AOMCore/Services/PointerEngine/WheelFrameInterval.swift	AOMCore/Services/PointerEngine	29	인벤토리/표식	timer
-8f73b28	AOMCore/Services/PointerEngine/WheelSmoothing.swift	AOMCore/Services/PointerEngine	34	인벤토리/표식	
-8f73b28	AOMCore/Services/PointerKeyOrigin.swift	AOMCore/Services	122	인벤토리/표식	
+8f73b28	AOMCore/Services/PointerEngine/WheelSmoothing.swift	AOMCore/Services/PointerEngine	34	인벤토리/표식	-
+8f73b28	AOMCore/Services/PointerKeyOrigin.swift	AOMCore/Services	122	인벤토리/표식	-
 8f73b28	AOMCore/Services/QuickAccessDragInterop.swift	AOMCore/Services	14	인벤토리/표식	io
-8f73b28	AOMCore/Services/QuickAccessGeometry.swift	AOMCore/Services	61	인벤토리/표식	
+8f73b28	AOMCore/Services/QuickAccessGeometry.swift	AOMCore/Services	61	인벤토리/표식	-
 8f73b28	AOMCore/Services/QuickAccessImageTools.swift	AOMCore/Services	60	인벤토리/표식	async
-8f73b28	AOMCore/Services/QuickAccessPolicy.swift	AOMCore/Services	91	인벤토리/표식	
+8f73b28	AOMCore/Services/QuickAccessPolicy.swift	AOMCore/Services	91	인벤토리/표식	-
 8f73b28	AOMCore/Services/QuickEntry/QuickEntryParser.swift	AOMCore/Services/QuickEntry	340	인벤토리/표식	io
 8f73b28	AOMCore/Services/RecordingExportService.swift	AOMCore/Services	532	인벤토리/표식	async,io,process
-8f73b28	AOMCore/Services/RefreshThrottle.swift	AOMCore/Services	18	인벤토리/표식	
+8f73b28	AOMCore/Services/RefreshThrottle.swift	AOMCore/Services	18	인벤토리/표식	-
 8f73b28	AOMCore/Services/Repositories/AgentProjects.swift	AOMCore/Services/Repositories	47	인벤토리/표식	io
 8f73b28	AOMCore/Services/Repositories/RepositoryStatus.swift	AOMCore/Services/Repositories	150	정적 경로 확인	io
 8f73b28	AOMCore/Services/Repositories/RepositoryWatcher.swift	AOMCore/Services/Repositories	112	정적 경로 확인	async
@@ -322,19 +322,19 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/Scratch/ScratchpadStore.swift	AOMCore/Services/Scratch	322	인벤토리/표식	async,io,state
 8f73b28	AOMCore/Services/ScreenFindMatches.swift	AOMCore/Services	81	인벤토리/표식	io
 8f73b28	AOMCore/Services/ScreenRecordingService/RecordingInputDevice.swift	AOMCore/Services/ScreenRecordingService	27	인벤토리/표식	permission
-8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerBitmap.swift	AOMCore/Services/ScreenRuler	220	인벤토리/표식	
-8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerFormat.swift	AOMCore/Services/ScreenRuler	66	인벤토리/표식	
-8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerGeometry.swift	AOMCore/Services/ScreenRuler	157	인벤토리/표식	
-8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerSession.swift	AOMCore/Services/ScreenRuler	258	인벤토리/표식	
+8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerBitmap.swift	AOMCore/Services/ScreenRuler	220	인벤토리/표식	-
+8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerFormat.swift	AOMCore/Services/ScreenRuler	66	인벤토리/표식	-
+8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerGeometry.swift	AOMCore/Services/ScreenRuler	157	인벤토리/표식	-
+8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerSession.swift	AOMCore/Services/ScreenRuler	258	인벤토리/표식	-
 8f73b28	AOMCore/Services/ScreenRuler/ScreenRulerSettings.swift	AOMCore/Services/ScreenRuler	128	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/ScriptRunnerClient.swift	AOMCore/Services	70	정적 경로 확인	async
 8f73b28	AOMCore/Services/Secrets/TypeTextSecrets.swift	AOMCore/Services/Secrets	133	인벤토리/표식	io,state
 8f73b28	AOMCore/Services/Shared/PreferenceStorage.swift	AOMCore/Services/Shared	62	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/SharedOutputRenderer/AudioSeqCstStorage.swift	AOMCore/Services/SharedOutputRenderer	9	인벤토리/표식	
-8f73b28	AOMCore/Services/SharedOutputRenderer/AudioSeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	24	인벤토리/표식	
-8f73b28	AOMCore/Services/SharedOutputRenderer/LegacySeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	19	인벤토리/표식	
-8f73b28	AOMCore/Services/SharedOutputRenderer/ModernSeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	12	인벤토리/표식	
-8f73b28	AOMCore/Services/Sound/SoundOutputOrder.swift	AOMCore/Services/Sound	81	인벤토리/표식	
+8f73b28	AOMCore/Services/SharedOutputRenderer/AudioSeqCstStorage.swift	AOMCore/Services/SharedOutputRenderer	9	인벤토리/표식	-
+8f73b28	AOMCore/Services/SharedOutputRenderer/AudioSeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	24	인벤토리/표식	-
+8f73b28	AOMCore/Services/SharedOutputRenderer/LegacySeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	19	인벤토리/표식	-
+8f73b28	AOMCore/Services/SharedOutputRenderer/ModernSeqCstWord.swift	AOMCore/Services/SharedOutputRenderer	12	인벤토리/표식	-
+8f73b28	AOMCore/Services/Sound/SoundOutputOrder.swift	AOMCore/Services/Sound	81	인벤토리/표식	-
 8f73b28	AOMCore/Services/SystemTools/AOMMacHealth.swift	AOMCore/Services/SystemTools	130	인벤토리/표식	io
 8f73b28	AOMCore/Services/SystemTools/AOMRestLog.swift	AOMCore/Services/SystemTools	39	인벤토리/표식	state
 8f73b28	AOMCore/Services/SystemTools/AppUpdates.swift	AOMCore/Services/SystemTools	219	인벤토리/표식	io,state
@@ -356,89 +356,89 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AOMCore/Services/SystemTools/SystemToolsPDF.swift	AOMCore/Services/SystemTools	603	인벤토리/표식	io
 8f73b28	AOMCore/Services/SystemTools/SystemToolsStreamingCommand.swift	AOMCore/Services/SystemTools	325	인벤토리/표식	async,io,timer,process
 8f73b28	AOMCore/Services/SystemTools/UninstallSentinel.swift	AOMCore/Services/SystemTools	179	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/Tables/MarkdownCellTable.swift	AOMCore/Services/Tables	224	인벤토리/표식	
+8f73b28	AOMCore/Services/Tables/MarkdownCellTable.swift	AOMCore/Services/Tables	224	인벤토리/표식	-
 8f73b28	AOMCore/Services/Tables/ReceiptFields.swift	AOMCore/Services/Tables	301	인벤토리/표식	io
 8f73b28	AOMCore/Services/Tables/RecognizedTable.swift	AOMCore/Services/Tables	113	인벤토리/표식	io
-8f73b28	AOMCore/Services/Tables/TableLayout.swift	AOMCore/Services/Tables	186	인벤토리/표식	
+8f73b28	AOMCore/Services/Tables/TableLayout.swift	AOMCore/Services/Tables	186	인벤토리/표식	-
 8f73b28	AOMCore/Services/TextActions/QuoteFormatter.swift	AOMCore/Services/TextActions	74	인벤토리/표식	state
 8f73b28	AOMCore/Services/TextActions/SelectionTotal.swift	AOMCore/Services/TextActions	150	인벤토리/표식	io
 8f73b28	AOMCore/Services/TextActions/TextActionBarLifecycle.swift	AOMCore/Services/TextActions	97	인벤토리/표식	timer
-8f73b28	AOMCore/Services/TextActions/TextActionURLs.swift	AOMCore/Services/TextActions	156	인벤토리/표식	
+8f73b28	AOMCore/Services/TextActions/TextActionURLs.swift	AOMCore/Services/TextActions	156	인벤토리/표식	-
 8f73b28	AOMCore/Services/TextActions/TextActionsSettings.swift	AOMCore/Services/TextActions	369	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/TextActions/TextSelectionClassifier.swift	AOMCore/Services/TextActions	288	인벤토리/표식	
-8f73b28	AOMCore/Services/TextCaptureEngine/OCRPass.swift	AOMCore/Services/TextCaptureEngine	19	인벤토리/표식	
-8f73b28	AOMCore/Services/TextCaptureEngine/OCRPassObservation.swift	AOMCore/Services/TextCaptureEngine	17	인벤토리/표식	
-8f73b28	AOMCore/Services/TextCaptureEngine/OCRToken.swift	AOMCore/Services/TextCaptureEngine	18	인벤토리/표식	
-8f73b28	AOMCore/Services/TextCaptureEngine/TextCaptureBarcode.swift	AOMCore/Services/TextCaptureEngine	13	인벤토리/표식	
+8f73b28	AOMCore/Services/TextActions/TextSelectionClassifier.swift	AOMCore/Services/TextActions	288	인벤토리/표식	-
+8f73b28	AOMCore/Services/TextCaptureEngine/OCRPass.swift	AOMCore/Services/TextCaptureEngine	19	인벤토리/표식	-
+8f73b28	AOMCore/Services/TextCaptureEngine/OCRPassObservation.swift	AOMCore/Services/TextCaptureEngine	17	인벤토리/표식	-
+8f73b28	AOMCore/Services/TextCaptureEngine/OCRToken.swift	AOMCore/Services/TextCaptureEngine	18	인벤토리/표식	-
+8f73b28	AOMCore/Services/TextCaptureEngine/TextCaptureBarcode.swift	AOMCore/Services/TextCaptureEngine	13	인벤토리/표식	-
 8f73b28	AOMCore/Services/TextCaptureEngine/TextCaptureImageTools.swift	AOMCore/Services/TextCaptureEngine	68	인벤토리/표식	io
 8f73b28	AOMCore/Services/TextCaptureEngine/TextRecognitionFusion.swift	AOMCore/Services/TextCaptureEngine	382	인벤토리/표식	io
-8f73b28	AOMCore/Services/TextCaptureEngine/TextRecognitionResult.swift	AOMCore/Services/TextCaptureEngine	33	인벤토리/표식	
-8f73b28	AOMCore/Services/TextCaptureLanguages.swift	AOMCore/Services	168	인벤토리/표식	
+8f73b28	AOMCore/Services/TextCaptureEngine/TextRecognitionResult.swift	AOMCore/Services/TextCaptureEngine	33	인벤토리/표식	-
+8f73b28	AOMCore/Services/TextCaptureLanguages.swift	AOMCore/Services	168	인벤토리/표식	-
 8f73b28	AOMCore/Services/TextCaptureLayout.swift	AOMCore/Services	548	인벤토리/표식	io
 8f73b28	AOMCore/Services/TextTyping.swift	AOMCore/Services	158	인벤토리/표식	timer
 8f73b28	AOMCore/Services/Theme/AOMThemeEngine.swift	AOMCore/Services/Theme	304	인벤토리/표식	io,state
-8f73b28	AOMCore/Services/Today/AOMDayRulerModel.swift	AOMCore/Services/Today	156	인벤토리/표식	
-8f73b28	AOMCore/Services/Today/AOMDaySky.swift	AOMCore/Services/Today	147	인벤토리/표식	
+8f73b28	AOMCore/Services/Today/AOMDayRulerModel.swift	AOMCore/Services/Today	156	인벤토리/표식	-
+8f73b28	AOMCore/Services/Today/AOMDaySky.swift	AOMCore/Services/Today	147	인벤토리/표식	-
 8f73b28	AOMCore/Services/Today/AOMTodayModel.swift	AOMCore/Services/Today	424	인벤토리/표식	io
 8f73b28	AOMCore/Services/Today/AOMTodayWork.swift	AOMCore/Services/Today	85	인벤토리/표식	io
 8f73b28	AOMCore/Services/Today/FileReturnPlan.swift	AOMCore/Services/Today	98	인벤토리/표식	state
-8f73b28	AOMCore/Services/TrackpadMonitor/TouchPressureHistogram.swift	AOMCore/Services/TrackpadMonitor	33	인벤토리/표식	
-8f73b28	AOMCore/Services/TrackpadUtilityGestures/PoliteQuitTarget.swift	AOMCore/Services/TrackpadUtilityGestures	12	인벤토리/표식	
+8f73b28	AOMCore/Services/TrackpadMonitor/TouchPressureHistogram.swift	AOMCore/Services/TrackpadMonitor	33	인벤토리/표식	-
+8f73b28	AOMCore/Services/TrackpadUtilityGestures/PoliteQuitTarget.swift	AOMCore/Services/TrackpadUtilityGestures	12	인벤토리/표식	-
 8f73b28	AOMCore/Services/TriggerTimeWindow.swift	AOMCore/Services	29	인벤토리/표식	state
-8f73b28	AOMCore/Services/Utilities/AOMColorFormat.swift	AOMCore/Services/Utilities	83	인벤토리/표식	
+8f73b28	AOMCore/Services/Utilities/AOMColorFormat.swift	AOMCore/Services/Utilities	83	인벤토리/표식	-
 8f73b28	AOMCore/Services/Utilities/AOMMakers.swift	AOMCore/Services/Utilities	72	인벤토리/표식	io
 8f73b28	AOMCore/Services/Utilities/AOMQuickTimer.swift	AOMCore/Services/Utilities	178	인벤토리/표식	state,timer
 8f73b28	AOMCore/Services/Vault/TOTP.swift	AOMCore/Services/Vault	139	정적 경로 확인	state
 8f73b28	AOMCore/Services/WindowHitSnapshot.swift	AOMCore/Services	96	인벤토리/표식	io
-8f73b28	AOMCore/Services/WindowInfoQuery.swift	AOMCore/Services	15	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowManager/AOMDeskGeometry.swift	AOMCore/Services/WindowManager	95	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowManager/AOMZoneGrid.swift	AOMCore/Services/WindowManager	147	인벤토리/표식	
+8f73b28	AOMCore/Services/WindowInfoQuery.swift	AOMCore/Services	15	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowManager/AOMDeskGeometry.swift	AOMCore/Services/WindowManager	95	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowManager/AOMZoneGrid.swift	AOMCore/Services/WindowManager	147	인벤토리/표식	-
 8f73b28	AOMCore/Services/WindowManager/AXDeadline.swift	AOMCore/Services/WindowManager	36	인벤토리/표식	process
 8f73b28	AOMCore/Services/WindowManager/SavedWindowLayout.swift	AOMCore/Services/WindowManager	17	인벤토리/표식	state
 8f73b28	AOMCore/Services/WindowManager/SavedWindowPlacement.swift	AOMCore/Services/WindowManager	27	인벤토리/표식	state
-8f73b28	AOMCore/Services/WindowManager/SavedWindowRestorePlan.swift	AOMCore/Services/WindowManager	88	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowManager/WindowGeometry.swift	AOMCore/Services/WindowManager	89	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowManager/WindowReturnPlan.swift	AOMCore/Services/WindowManager	42	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowManager/WorkspacePlan.swift	AOMCore/Services/WindowManager	32	인벤토리/표식	
-8f73b28	AOMCore/Services/WindowParts.swift	AOMCore/Services	48	인벤토리/표식	
+8f73b28	AOMCore/Services/WindowManager/SavedWindowRestorePlan.swift	AOMCore/Services/WindowManager	88	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowManager/WindowGeometry.swift	AOMCore/Services/WindowManager	89	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowManager/WindowReturnPlan.swift	AOMCore/Services/WindowManager	42	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowManager/WorkspacePlan.swift	AOMCore/Services/WindowManager	32	인벤토리/표식	-
+8f73b28	AOMCore/Services/WindowParts.swift	AOMCore/Services	48	인벤토리/표식	-
 8f73b28	AOMCore/Services/Windows/ClosedThings.swift	AOMCore/Services/Windows	67	인벤토리/표식	io
-8f73b28	AOMCore/Services/Windows/NeighborWindow.swift	AOMCore/Services/Windows	109	인벤토리/표식	
-8f73b28	AOMCore/Services/Windows/SnapAssistPlan.swift	AOMCore/Services/Windows	62	인벤토리/표식	
+8f73b28	AOMCore/Services/Windows/NeighborWindow.swift	AOMCore/Services/Windows	109	인벤토리/표식	-
+8f73b28	AOMCore/Services/Windows/SnapAssistPlan.swift	AOMCore/Services/Windows	62	인벤토리/표식	-
 8f73b28	AOMCore/Services/Windows/WindowStashPlan.swift	AOMCore/Services/Windows	47	인벤토리/표식	state
 8f73b28	AOMCore/Services/WorkflowSupport/HoldRepeater.swift	AOMCore/Services/WorkflowSupport	82	인벤토리/표식	async,timer
 8f73b28	AOMCore/Services/WorkflowSupport/SingleInstanceLease.swift	AOMCore/Services/WorkflowSupport	14	인벤토리/표식	process
-8f73b28	AOMCore/Services/WorkflowSupport/TipTapClickShield.swift	AOMCore/Services/WorkflowSupport	29	인벤토리/표식	
+8f73b28	AOMCore/Services/WorkflowSupport/TipTapClickShield.swift	AOMCore/Services/WorkflowSupport	29	인벤토리/표식	-
 8f73b28	AOMCore/Views/AOMHUDWindow.swift	AOMCore/Views	140	인벤토리/표식	async,io
 8f73b28	AOMCore/Views/AOMPeriodic.swift	AOMCore/Views	49	인벤토리/표식	async,timer
 8f73b28	AOMCore/Views/CapturePrintView.swift	AOMCore/Views	230	인벤토리/표식	state
 8f73b28	AOMCore/Views/ClickHints/ClickHintsPillRenderer.swift	AOMCore/Views	159	인벤토리/표식	io
-8f73b28	AOMCore/Views/DependentSetting.swift	AOMCore/Views	23	인벤토리/표식	
+8f73b28	AOMCore/Views/DependentSetting.swift	AOMCore/Views	23	인벤토리/표식	-
 8f73b28	AOMCore/Views/Files/FilesFileDrag.swift	AOMCore/Views	166	인벤토리/표식	async,io
-8f73b28	AOMCore/Views/InputSources/InputSourceBadge+Views.swift	AOMCore/Views	20	인벤토리/표식	
-8f73b28	AOMCore/Views/KoreanWords.swift	AOMCore/Views	127	인벤토리/표식	
+8f73b28	AOMCore/Views/InputSources/InputSourceBadge+Views.swift	AOMCore/Views	20	인벤토리/표식	-
+8f73b28	AOMCore/Views/KoreanWords.swift	AOMCore/Views	127	인벤토리/표식	-
 8f73b28	AOMCore/Views/Launcher/AOMLauncherDensity.swift	AOMCore/Views	54	인벤토리/표식	state
 8f73b28	AOMCore/Views/Launcher/AOMLauncherScopes.swift	AOMCore/Views	86	인벤토리/표식	state
-8f73b28	AOMCore/Views/MissionControl/MissionControlOverlayService+Views.swift	AOMCore/Views	37	인벤토리/표식	
+8f73b28	AOMCore/Views/MissionControl/MissionControlOverlayService+Views.swift	AOMCore/Views	37	인벤토리/표식	-
 8f73b28	AOMCore/Views/ModernTabs.swift	AOMCore/Views	319	인벤토리/표식	async,state,timer
-8f73b28	AOMCore/Views/NSScreen+Pointer.swift	AOMCore/Views	14	인벤토리/표식	
-8f73b28	AOMCore/Views/RecordingCameraBubble.swift	AOMCore/Views	89	인벤토리/표식	
-8f73b28	AOMCore/Views/ScreenRuler/ScreenRulerLayout.swift	AOMCore/Views	129	인벤토리/표식	
+8f73b28	AOMCore/Views/NSScreen+Pointer.swift	AOMCore/Views	14	인벤토리/표식	-
+8f73b28	AOMCore/Views/RecordingCameraBubble.swift	AOMCore/Views	89	인벤토리/표식	-
+8f73b28	AOMCore/Views/ScreenRuler/ScreenRulerLayout.swift	AOMCore/Views	129	인벤토리/표식	-
 8f73b28	AOMCore/Views/Shared/AOMUIVisibility+Views.swift	AOMCore/Views	94	인벤토리/표식	async,timer
-8f73b28	AOMCore/Views/SystemTools/KeystrokeOverlay+Views.swift	AOMCore/Views	29	인벤토리/표식	
+8f73b28	AOMCore/Views/SystemTools/KeystrokeOverlay+Views.swift	AOMCore/Views	29	인벤토리/표식	-
 8f73b28	AOMCore/Views/SystemToolsCatalog.swift	AOMCore/Views	288	인벤토리/표식	timer
-8f73b28	AOMCore/Views/VisualEffectBackground.swift	AOMCore/Views	69	인벤토리/표식	
-8f73b28	AOMMain/main.swift	AOMMain/main.swift	3	인벤토리/표식	
+8f73b28	AOMCore/Views/VisualEffectBackground.swift	AOMCore/Views	69	인벤토리/표식	-
+8f73b28	AOMMain/main.swift	AOMMain/main.swift	3	인벤토리/표식	-
 8f73b28	AOMMenuBarNative/AOMLinkHTTP.m	AOMMenuBarNative/AOMLinkHTTP.m	124	인벤토리/표식	io
 8f73b28	AOMMenuBarNative/AOMMenuBarNative.m	AOMMenuBarNative/AOMMenuBarNative.m	80	인벤토리/표식	io
-8f73b28	AOMMenuBarNative/include/AOMArchive.h	AOMMenuBarNative/include	96	인벤토리/표식	
-8f73b28	AOMMenuBarNative/include/AOMAudioAtomic.h	AOMMenuBarNative/include	27	인벤토리/표식	
+8f73b28	AOMMenuBarNative/include/AOMArchive.h	AOMMenuBarNative/include	96	인벤토리/표식	-
+8f73b28	AOMMenuBarNative/include/AOMAudioAtomic.h	AOMMenuBarNative/include	27	인벤토리/표식	-
 8f73b28	AOMMenuBarNative/include/AOMLinkHTTP.h	AOMMenuBarNative/include	30	인벤토리/표식	io
-8f73b28	AOMMenuBarNative/include/AOMMenuBarNative.h	AOMMenuBarNative/include	29	인벤토리/표식	
+8f73b28	AOMMenuBarNative/include/AOMMenuBarNative.h	AOMMenuBarNative/include	29	인벤토리/표식	-
 8f73b28	AllOfMacOS/Models/Action.swift	AllOfMacOS/Models	899	인벤토리/표식	io,state,timer
 8f73b28	AllOfMacOS/Models/ActionMetadata.swift	AllOfMacOS/Models	567	인벤토리/표식	timer
 8f73b28	AllOfMacOS/Models/ContinuousValueBinding.swift	AllOfMacOS/Models	189	인벤토리/표식	state
 8f73b28	AllOfMacOS/Models/Preset.swift	AllOfMacOS/Models	370	인벤토리/표식	state
-8f73b28	AllOfMacOS/Models/TrackpadGestureSearch.swift	AllOfMacOS/Models	48	인벤토리/표식	
+8f73b28	AllOfMacOS/Models/TrackpadGestureSearch.swift	AllOfMacOS/Models	48	인벤토리/표식	-
 8f73b28	AllOfMacOS/Models/Trigger.swift	AllOfMacOS/Models	552	인벤토리/표식	io,state,permission
 8f73b28	AllOfMacOS/Models/TriggerType.swift	AllOfMacOS/Models	576	인벤토리/표식	state
 8f73b28	AllOfMacOS/Services/AI/AOMAI.swift	AllOfMacOS/Services/AI	1136	인벤토리/표식	async,io,state,permission,process
@@ -455,7 +455,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/ActionExecutor/ActionExecutor.swift	AllOfMacOS/Services/ActionExecutor	1360	이전차 변경	async,io,state,timer,permission,process
 8f73b28	AllOfMacOS/Services/ActionExecutor/ActionExtended.swift	AllOfMacOS/Services/ActionExecutor	620	인벤토리/표식	async,io,state,permission,process
 8f73b28	AllOfMacOS/Services/ActionExecutor/ActionInputSynthesis.swift	AllOfMacOS/Services/ActionExecutor	327	이전차 변경	async,io,permission
-8f73b28	AllOfMacOS/Services/ActionExecutor/ActionKoreanNames.swift	AllOfMacOS/Services/ActionExecutor	296	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/ActionExecutor/ActionKoreanNames.swift	AllOfMacOS/Services/ActionExecutor	296	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/ActionExecutor/ActionSequenceRunner.swift	AllOfMacOS/Services/ActionExecutor	189	인벤토리/표식	async,permission
 8f73b28	AllOfMacOS/Services/ActionExecutor/ActionWindowSupport.swift	AllOfMacOS/Services/ActionExecutor	235	인벤토리/표식	async,timer,process
 8f73b28	AllOfMacOS/Services/ActionExecutor/DeviceActionSupport.swift	AllOfMacOS/Services/ActionExecutor	184	인벤토리/표식	io,permission
@@ -497,16 +497,16 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/AudioDynamics/AudioLookaheadLeveler.swift	AllOfMacOS/Services/AudioDynamics	164	인벤토리/표식	process
 8f73b28	AllOfMacOS/Services/AudioDynamics/AudioLookaheadLimiter.swift	AllOfMacOS/Services/AudioDynamics	269	인벤토리/표식	process
 8f73b28	AllOfMacOS/Services/AudioDynamics/AudioMagicBoost.swift	AllOfMacOS/Services/AudioDynamics	177	인벤토리/표식	io,process
-8f73b28	AllOfMacOS/Services/AudioDynamics/AudioTruePeakDetector.swift	AllOfMacOS/Services/AudioDynamics	124	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/AudioDynamics/AudioTruePeakDetector.swift	AllOfMacOS/Services/AudioDynamics	124	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/AudioDynamics/AudioUnitEffectHost.swift	AllOfMacOS/Services/AudioDynamics	220	인벤토리/표식	io,process
 8f73b28	AllOfMacOS/Services/AudioDynamics/AudioVolumeOverdrive.swift	AllOfMacOS/Services/AudioDynamics	106	인벤토리/표식	process
-8f73b28	AllOfMacOS/Services/AudioHomePod/AudioCaptureTimeline.swift	AllOfMacOS/Services/AudioHomePod	32	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/AudioHomePod/AudioCaptureTimeline.swift	AllOfMacOS/Services/AudioHomePod	32	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/AudioHomePod/AudioDropoutSoftener.swift	AllOfMacOS/Services/AudioHomePod	157	인벤토리/표식	io,process
 8f73b28	AllOfMacOS/Services/AudioHomePod/AudioGapContext.swift	AllOfMacOS/Services/AudioHomePod	98	인벤토리/표식	io,process
 8f73b28	AllOfMacOS/Services/AudioHomePod/AudioRealtimeMemory.swift	AllOfMacOS/Services/AudioHomePod	207	인벤토리/표식	async,io,state,timer,process
 8f73b28	AllOfMacOS/Services/Automation/AOMAutomationLink.swift	AllOfMacOS/Services/Automation	206	인벤토리/표식	state,process
 8f73b28	AllOfMacOS/Services/Automation/AccessibilityAutomation.swift	AllOfMacOS/Services/Automation	82	인벤토리/표식	async,io,permission,process
-8f73b28	AllOfMacOS/Services/Automation/AppVolumeStep.swift	AllOfMacOS/Services/Automation	19	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Automation/AppVolumeStep.swift	AllOfMacOS/Services/Automation	19	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Automation/AutomationMCP.swift	AllOfMacOS/Services/Automation	282	인벤토리/표식	io,state
 8f73b28	AllOfMacOS/Services/Automation/AutomationRuns.swift	AllOfMacOS/Services/Automation	471	정적 경로 확인	async,io,state
 8f73b28	AllOfMacOS/Services/Automation/ConflictPalette.swift	AllOfMacOS/Services/Automation	155	인벤토리/표식	async,io
@@ -523,7 +523,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Automation/TriggerResolver.swift	AllOfMacOS/Services/Automation	77	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Automation/TriggerSuppression.swift	AllOfMacOS/Services/Automation	452	인벤토리/표식	async,io,state,timer,process
 8f73b28	AllOfMacOS/Services/Automation/TriggerSystemSignals.swift	AllOfMacOS/Services/Automation	685	인벤토리/표식	async,io,state,timer,permission,process
-8f73b28	AllOfMacOS/Services/Automation/TypedStringEngine.swift	AllOfMacOS/Services/Automation	119	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Automation/TypedStringEngine.swift	AllOfMacOS/Services/Automation	119	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Backup/BackupEngine.swift	AllOfMacOS/Services/Backup	1021	이전차 변경	async,io,state,timer
 8f73b28	AllOfMacOS/Services/Backup/PresetBackupFolder.swift	AllOfMacOS/Services/Backup	251	인벤토리/표식	io,state,permission
 8f73b28	AllOfMacOS/Services/BatteryCare/HardwareCareModel.swift	AllOfMacOS/Services/BatteryCare	728	인벤토리/표식	async,io,state,timer,process
@@ -549,7 +549,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/ClipboardMCP/ClipboardMCPHandler.swift	AllOfMacOS/Services/ClipboardMCP	416	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/ClipboardMCP/ClipboardMCPServer.swift	AllOfMacOS/Services/ClipboardMCP	421	인벤토리/표식	async,io,process
 8f73b28	AllOfMacOS/Services/ClipboardMCP/ClipboardMCPSettings.swift	AllOfMacOS/Services/ClipboardMCP	150	인벤토리/표식	async,io,state
-8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardAudioFeedback.swift	AllOfMacOS/Services/ClipboardStore	19	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardAudioFeedback.swift	AllOfMacOS/Services/ClipboardStore	19	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardBoardLock.swift	AllOfMacOS/Services/ClipboardStore	33	인벤토리/표식	async
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardClassification.swift	AllOfMacOS/Services/ClipboardStore	284	인벤토리/표식	io,state,permission,process
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardCodeAndMeaning.swift	AllOfMacOS/Services/ClipboardStore	259	인벤토리/표식	async,io
@@ -564,7 +564,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardStore+Models.swift	AllOfMacOS/Services/ClipboardStore	142	인벤토리/표식	io,state
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardStore+Retention.swift	AllOfMacOS/Services/ClipboardStore	103	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardStore.swift	AllOfMacOS/Services/ClipboardStore	2371	이전차 변경	async,io,state,timer,process
-8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardSuggestionRanker.swift	AllOfMacOS/Services/ClipboardStore	91	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardSuggestionRanker.swift	AllOfMacOS/Services/ClipboardStore	91	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardTextIndex.swift	AllOfMacOS/Services/ClipboardStore	211	인벤토리/표식	async
 8f73b28	AllOfMacOS/Services/ClipboardStore/ClipboardWritePayload.swift	AllOfMacOS/Services/ClipboardStore	169	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/ClipboardStore/CopyRuleStore.swift	AllOfMacOS/Services/ClipboardStore	54	인벤토리/표식	io,state
@@ -588,8 +588,8 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Displays/DisplayMediaKeys.swift	AllOfMacOS/Services/Displays	324	인벤토리/표식	async,io,state,permission
 8f73b28	AllOfMacOS/Services/Displays/DisplayPresetStore.swift	AllOfMacOS/Services/Displays	121	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Displays/DisplayWarmthController.swift	AllOfMacOS/Services/Displays	167	인벤토리/표식	io,state,timer
-8f73b28	AllOfMacOS/Services/Extras/AOMAudioWatch.swift	AllOfMacOS/Services/Extras	37	인벤토리/표식	
-8f73b28	AllOfMacOS/Services/Extras/AOMCameraWatch.swift	AllOfMacOS/Services/Extras	46	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Extras/AOMAudioWatch.swift	AllOfMacOS/Services/Extras	37	인벤토리/표식	-
+8f73b28	AllOfMacOS/Services/Extras/AOMCameraWatch.swift	AllOfMacOS/Services/Extras	46	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Extras/AOMExtraNotice.swift	AllOfMacOS/Services/Extras	23	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Extras/AOMExtras.swift	AllOfMacOS/Services/Extras	276	인벤토리/표식	async,state,timer
 8f73b28	AllOfMacOS/Services/Extras/AOMFrontAppKeys.swift	AllOfMacOS/Services/Extras	151	인벤토리/표식	async,io,permission
@@ -613,7 +613,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Extras/PortReader.swift	AllOfMacOS/Services/Extras	51	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Extras/VolumeLimit.swift	AllOfMacOS/Services/Extras	111	인벤토리/표식	async,io,state
 8f73b28	AllOfMacOS/Services/Extras/WindowGrab.swift	AllOfMacOS/Services/Extras	365	인벤토리/표식	async,io,state,permission,process
-8f73b28	AllOfMacOS/Services/Extras/WindowGrabMachine.swift	AllOfMacOS/Services/Extras	108	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Extras/WindowGrabMachine.swift	AllOfMacOS/Services/Extras	108	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Extras/WindowReturn.swift	AllOfMacOS/Services/Extras	186	인벤토리/표식	async,io,permission
 8f73b28	AllOfMacOS/Services/Extras/Workspaces.swift	AllOfMacOS/Services/Extras	563	인벤토리/표식	async,io,state,permission,process
 8f73b28	AllOfMacOS/Services/Files/ExcelCSV.swift	AllOfMacOS/Services/Files	75	인벤토리/표식	async,io
@@ -655,7 +655,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/MacMagic/MacMagicSystemToolService.swift	AllOfMacOS/Services/MacMagic	566	인벤토리/표식	async,io,state,timer,permission,process
 8f73b28	AllOfMacOS/Services/Meetings/MeetingAlerts.swift	AllOfMacOS/Services/Meetings	386	인벤토리/표식	async,io,state,timer
 8f73b28	AllOfMacOS/Services/MenuBar/AOMMenuShelf.swift	AllOfMacOS/Services/MenuBar	615	인벤토리/표식	async,io,state,permission,process
-8f73b28	AllOfMacOS/Services/MenuBar/AOMOpeningMenu.swift	AllOfMacOS/Services/MenuBar	22	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/MenuBar/AOMOpeningMenu.swift	AllOfMacOS/Services/MenuBar	22	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/MenuBar/AOMStatusMenuLayout.swift	AllOfMacOS/Services/MenuBar	417	인벤토리/표식	async,io,state
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarBackdrop.swift	AllOfMacOS/Services/MenuBar	183	인벤토리/표식	async,io,state
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarBehavior.swift	AllOfMacOS/Services/MenuBar	652	인벤토리/표식	async,io,state,timer,permission,process
@@ -670,12 +670,12 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarStatusClock.swift	AllOfMacOS/Services/MenuBar	118	인벤토리/표식	io,timer
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarStrip.swift	AllOfMacOS/Services/MenuBar	265	인벤토리/표식	async,io,timer,permission
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarWeather.swift	AllOfMacOS/Services/MenuBar	736	인벤토리/표식	async,io,state,timer
-8f73b28	AllOfMacOS/Services/MenuBar/MenuBarWeather/View+Weather.swift	AllOfMacOS/Services/MenuBar	6	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/MenuBar/MenuBarWeather/View+Weather.swift	AllOfMacOS/Services/MenuBar	6	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarWeather/WeatherProvider.swift	AllOfMacOS/Services/MenuBar	53	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/MenuBar/MenuBarWeather/WeatherReading.swift	AllOfMacOS/Services/MenuBar	58	인벤토리/표식	state
-8f73b28	AllOfMacOS/Services/MenuBar/StatsReadout.swift	AllOfMacOS/Services/MenuBar	170	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/MenuBar/StatsReadout.swift	AllOfMacOS/Services/MenuBar	170	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/MicMute/MicMuteController.swift	AllOfMacOS/Services/MicMute	564	인벤토리/표식	io,state,timer,process
-8f73b28	AllOfMacOS/Services/MicMute/MicMuteModule.swift	AllOfMacOS/Services/MicMute	35	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/MicMute/MicMuteModule.swift	AllOfMacOS/Services/MicMute	35	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/MissionControl/MissionControlHotKeyHandler.swift	AllOfMacOS/Services/MissionControl	94	인벤토리/표식	io,state,process
 8f73b28	AllOfMacOS/Services/MissionControl/MissionControlOverlayService.swift	AllOfMacOS/Services/MissionControl	262	인벤토리/표식	async,io,state,timer,process
 8f73b28	AllOfMacOS/Services/MissionControl/MissionControlWatch.swift	AllOfMacOS/Services/MissionControl	121	인벤토리/표식	async,state,timer
@@ -688,7 +688,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Palette/PaletteAI/AOMAIChatHistory.swift	AllOfMacOS/Services/Palette	113	인벤토리/표식	io,state
 8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAIChat.swift	AllOfMacOS/Services/Palette	711	인벤토리/표식	async,io,state,permission,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAICommand.swift	AllOfMacOS/Services/Palette	61	인벤토리/표식	async,io,permission
-8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAIEvent.swift	AllOfMacOS/Services/Palette	79	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAIEvent.swift	AllOfMacOS/Services/Palette	79	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAIProvider.swift	AllOfMacOS/Services/Palette	77	인벤토리/표식	io,permission
 8f73b28	AllOfMacOS/Services/Palette/PaletteAI/PaletteAgentSession.swift	AllOfMacOS/Services/Palette	220	인벤토리/표식	async,io,timer,permission,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteAppControl.swift	AllOfMacOS/Services/Palette	138	인벤토리/표식	io
@@ -703,14 +703,14 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Palette/PaletteProcesses.swift	AllOfMacOS/Services/Palette	318	정적 경로 확인	io,state,permission,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteRecentFiles.swift	AllOfMacOS/Services/Palette	226	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/Palette/PaletteRecentQueries.swift	AllOfMacOS/Services/Palette	93	인벤토리/표식	state
-8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteFrame.swift	AllOfMacOS/Services/Palette	11	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteFrame.swift	AllOfMacOS/Services/Palette	11	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteKillApps.swift	AllOfMacOS/Services/Palette	90	인벤토리/표식	io,permission,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteMenuBarItems.swift	AllOfMacOS/Services/Palette	76	인벤토리/표식	async,io,permission
-8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteNavigation.swift	AllOfMacOS/Services/Palette	28	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteNavigation.swift	AllOfMacOS/Services/Palette	28	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteRoute.swift	AllOfMacOS/Services/Palette	225	인벤토리/표식	io,timer,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteRouteModels.swift	AllOfMacOS/Services/Palette	360	인벤토리/표식	async,io,timer,process
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteSoundDevices.swift	AllOfMacOS/Services/Palette	24	인벤토리/표식	async,io
-8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteSystemCommand.swift	AllOfMacOS/Services/Palette	151	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteSystemCommand.swift	AllOfMacOS/Services/Palette	151	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteSystemSettings.swift	AllOfMacOS/Services/Palette	84	인벤토리/표식	io,permission
 8f73b28	AllOfMacOS/Services/Palette/PaletteRoutes/PaletteUninstallFlow.swift	AllOfMacOS/Services/Palette	278	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/Palette/PaletteScripts.swift	AllOfMacOS/Services/Palette	261	인벤토리/표식	async,io,state
@@ -728,7 +728,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/PointerEngine/PointerNavigationTarget.swift	AllOfMacOS/Services/PointerEngine	142	인벤토리/표식	async,io,permission,process
 8f73b28	AllOfMacOS/Services/PointerEngine/PointerScroll.swift	AllOfMacOS/Services/PointerEngine	317	인벤토리/표식	io,timer,permission,process
 8f73b28	AllOfMacOS/Services/PointerEngine/TriggerMouseRecognizer.swift	AllOfMacOS/Services/PointerEngine	225	인벤토리/표식	io,timer
-8f73b28	AllOfMacOS/Services/Present/DarkScreen.swift	AllOfMacOS/Services/Present	89	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Present/DarkScreen.swift	AllOfMacOS/Services/Present	89	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Present/PresenterOverlay.swift	AllOfMacOS/Services/Present	645	인벤토리/표식	async,io,state,timer
 8f73b28	AllOfMacOS/Services/PresetManager/PresetCodec.swift	AllOfMacOS/Services/PresetManager	12	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/PresetManager/PresetManager.swift	AllOfMacOS/Services/PresetManager	952	인벤토리/표식	async,io,state
@@ -749,7 +749,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/ScreenRecordingService/RecordingReadiness.swift	AllOfMacOS/Services/ScreenRecordingService	67	인벤토리/표식	state,permission
 8f73b28	AllOfMacOS/Services/ScreenRecordingService/RecordingRecovery.swift	AllOfMacOS/Services/ScreenRecordingService	87	인벤토리/표식	io,state
 8f73b28	AllOfMacOS/Services/ScreenRecordingService/RecordingSystemState.swift	AllOfMacOS/Services/ScreenRecordingService	38	인벤토리/표식	io,state
-8f73b28	AllOfMacOS/Services/ScreenRecordingService/ScreenRecordingBarController.swift	AllOfMacOS/Services/ScreenRecordingService	88	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/ScreenRecordingService/ScreenRecordingBarController.swift	AllOfMacOS/Services/ScreenRecordingService	88	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/ScreenRecordingService/ScreenRecordingService.swift	AllOfMacOS/Services/ScreenRecordingService	1042	인벤토리/표식	async,io,state,timer,permission
 8f73b28	AllOfMacOS/Services/ScreenRuler/ScreenRulerCapture.swift	AllOfMacOS/Services/ScreenRuler	86	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/ScreenRuler/ScreenRulerModule.swift	AllOfMacOS/Services/ScreenRuler	73	인벤토리/표식	async,timer
@@ -789,16 +789,16 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Tables/ReceiptReviewModel.swift	AllOfMacOS/Services/Tables	85	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/Tables/TableRecognizer.swift	AllOfMacOS/Services/Tables	57	5차 변경·검수	async,io
 8f73b28	AllOfMacOS/Services/TextActions/QuoteSourceResolver.swift	AllOfMacOS/Services/TextActions	90	인벤토리/표식	async,io,permission
-8f73b28	AllOfMacOS/Services/TextActions/TextActionApplicability.swift	AllOfMacOS/Services/TextActions	95	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TextActions/TextActionApplicability.swift	AllOfMacOS/Services/TextActions	95	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TextActions/TextActionBarController.swift	AllOfMacOS/Services/TextActions	381	인벤토리/표식	async,io,timer
 8f73b28	AllOfMacOS/Services/TextActions/TextActionBarItems.swift	AllOfMacOS/Services/TextActions	104	인벤토리/표식	io
-8f73b28	AllOfMacOS/Services/TextActions/TextActionBarPlacement.swift	AllOfMacOS/Services/TextActions	141	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TextActions/TextActionBarPlacement.swift	AllOfMacOS/Services/TextActions	141	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TextActions/TextActionPasteboard.swift	AllOfMacOS/Services/TextActions	297	이전차 변경	async,io,timer,permission,process
 8f73b28	AllOfMacOS/Services/TextActions/TextActionPerformer.swift	AllOfMacOS/Services/TextActions	270	인벤토리/표식	async,io
-8f73b28	AllOfMacOS/Services/TextActions/TextActionTransforms.swift	AllOfMacOS/Services/TextActions	210	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TextActions/TextActionTransforms.swift	AllOfMacOS/Services/TextActions	210	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TextActions/TextActionsController.swift	AllOfMacOS/Services/TextActions	492	이전차 변경	async,io,state,permission
 8f73b28	AllOfMacOS/Services/TextActions/TextActionsGate.swift	AllOfMacOS/Services/TextActions	277	인벤토리/표식	io
-8f73b28	AllOfMacOS/Services/TextActions/TextActionsModule.swift	AllOfMacOS/Services/TextActions	30	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TextActions/TextActionsModule.swift	AllOfMacOS/Services/TextActions	30	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TextActions/TextSelectionMonitor.swift	AllOfMacOS/Services/TextActions	148	인벤토리/표식	async
 8f73b28	AllOfMacOS/Services/TextActions/TextSelectionReader.swift	AllOfMacOS/Services/TextActions	414	인벤토리/표식	async,io,process
 8f73b28	AllOfMacOS/Services/TextActions/TextTransformAndSelection.swift	AllOfMacOS/Services/TextActions	214	이전차 변경	io
@@ -817,13 +817,13 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Today/AOMWorkToday.swift	AllOfMacOS/Services/Today	81	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/Today/FileReturnNotifications.swift	AllOfMacOS/Services/Today	129	인벤토리/표식	async
 8f73b28	AllOfMacOS/Services/Today/FileReturnStore.swift	AllOfMacOS/Services/Today	383	이전차 변경	async,io,state,permission
-8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/ContactGestureSession.swift	AllOfMacOS/Services/TrackpadUtilityGestures	500	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/ContactGestureSession.swift	AllOfMacOS/Services/TrackpadUtilityGestures	500	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwipeResolver.swift	AllOfMacOS/Services/TrackpadUtilityGestures	82	인벤토리/표식	state
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishCommitLanding.swift	AllOfMacOS/Services/TrackpadUtilityGestures	76	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishDockMenuBarGestures.swift	AllOfMacOS/Services/TrackpadUtilityGestures	945	인벤토리/표식	async,io,process
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishDockMenuBarSystem.swift	AllOfMacOS/Services/TrackpadUtilityGestures	235	인벤토리/표식	async,io,process
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishModifierRoles.swift	AllOfMacOS/Services/TrackpadUtilityGestures	350	인벤토리/표식	io,state
-8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishSnap.swift	AllOfMacOS/Services/TrackpadUtilityGestures	15	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishSnap.swift	AllOfMacOS/Services/TrackpadUtilityGestures	15	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishSnapGeometry.swift	AllOfMacOS/Services/TrackpadUtilityGestures	631	인벤토리/표식	process
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishSnapGrid.swift	AllOfMacOS/Services/TrackpadUtilityGestures	973	인벤토리/표식	async,io,timer
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/SwishTabs.swift	AllOfMacOS/Services/TrackpadUtilityGestures	819	인벤토리/표식	async,io,process
@@ -831,20 +831,20 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Gestures.swift	AllOfMacOS/Services/TrackpadUtilityGestures	884	인벤토리/표식	async,io,state,timer,process
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap+Settings.swift	AllOfMacOS/Services/TrackpadUtilityGestures	256	인벤토리/표식	io,state
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TitleBarWindowSnap.swift	AllOfMacOS/Services/TrackpadUtilityGestures	1540	인벤토리/표식	async,io,state,permission,process
-8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadMonitor+PathGeometry.swift	AllOfMacOS/Services/TrackpadUtilityGestures	113	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadMonitor+PathGeometry.swift	AllOfMacOS/Services/TrackpadUtilityGestures	113	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadMonitor.swift	AllOfMacOS/Services/TrackpadUtilityGestures	1497	인벤토리/표식	async,io,state,timer,permission
-8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures+Settings.swift	AllOfMacOS/Services/TrackpadUtilityGestures	69	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures+Settings.swift	AllOfMacOS/Services/TrackpadUtilityGestures	69	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures+System.swift	AllOfMacOS/Services/TrackpadUtilityGestures	90	인벤토리/표식	async,state,timer,process
 8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/TrackpadUtilityGestures.swift	AllOfMacOS/Services/TrackpadUtilityGestures	1367	인벤토리/표식	async,io,state,timer,permission
-8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/UtilityTouchClaim.swift	AllOfMacOS/Services/TrackpadUtilityGestures	101	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/TrackpadUtilityGestures/UtilityTouchClaim.swift	AllOfMacOS/Services/TrackpadUtilityGestures	101	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Utilities/AOMCleaningMode.swift	AllOfMacOS/Services/Utilities	140	인벤토리/표식	timer,permission
 8f73b28	AllOfMacOS/Services/Utilities/AOMFileOpening.swift	AllOfMacOS/Services/Utilities	40	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Utilities/AOMTimers.swift	AllOfMacOS/Services/Utilities	124	인벤토리/표식	io,state,timer
 8f73b28	AllOfMacOS/Services/Utilities/AppKeysService.swift	AllOfMacOS/Services/Utilities	270	인벤토리/표식	async,io,state
 8f73b28	AllOfMacOS/Services/Utilities/ClosedThingsWatcher.swift	AllOfMacOS/Services/Utilities	262	인벤토리/표식	async,io,timer,permission,process
-8f73b28	AllOfMacOS/Services/Utilities/EverydayCommand.swift	AllOfMacOS/Services/Utilities	77	인벤토리/표식	
-8f73b28	AllOfMacOS/Services/Utilities/EverydaySettings.swift	AllOfMacOS/Services/Utilities	25	인벤토리/표식	
-8f73b28	AllOfMacOS/Services/Utilities/EverydayUtilities.swift	AllOfMacOS/Services/Utilities	31	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/Utilities/EverydayCommand.swift	AllOfMacOS/Services/Utilities	77	인벤토리/표식	-
+8f73b28	AllOfMacOS/Services/Utilities/EverydaySettings.swift	AllOfMacOS/Services/Utilities	25	인벤토리/표식	-
+8f73b28	AllOfMacOS/Services/Utilities/EverydayUtilities.swift	AllOfMacOS/Services/Utilities	31	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/Utilities/FinderInFront.swift	AllOfMacOS/Services/Utilities	24	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/Utilities/FinderPictures.swift	AllOfMacOS/Services/Utilities	72	인벤토리/표식	async,io
 8f73b28	AllOfMacOS/Services/Utilities/SnapAssist.swift	AllOfMacOS/Services/Utilities	222	인벤토리/표식	async,io,permission
@@ -853,7 +853,7 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/Utilities/WindowStash.swift	AllOfMacOS/Services/Utilities	451	인벤토리/표식	async,io,state,permission,process
 8f73b28	AllOfMacOS/Services/Vault/TwoFactorVault.swift	AllOfMacOS/Services/Vault	393	5차 변경·검수	async,io,state,timer,permission
 8f73b28	AllOfMacOS/Services/WindowManager/AOMDesk.swift	AllOfMacOS/Services/WindowManager	393	이전차 변경	async,io,permission,process
-8f73b28	AllOfMacOS/Services/WindowManager/AOMZoneEditing.swift	AllOfMacOS/Services/WindowManager	131	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/WindowManager/AOMZoneEditing.swift	AllOfMacOS/Services/WindowManager	131	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/WindowManager/CustomSnapZoneMonitor.swift	AllOfMacOS/Services/WindowManager	375	인벤토리/표식	async,io,permission
 8f73b28	AllOfMacOS/Services/WindowManager/MenuAndWindowTargets.swift	AllOfMacOS/Services/WindowManager	209	인벤토리/표식	io,process
 8f73b28	AllOfMacOS/Services/WindowManager/PinnedWindowCapture.swift	AllOfMacOS/Services/WindowManager	392	인벤토리/표식	async,state
@@ -867,15 +867,15 @@ baseline	path	subsystem	physical_lines	review_class	lexical_risk_markers
 8f73b28	AllOfMacOS/Services/WindowManager/WindowPinningService.swift	AllOfMacOS/Services/WindowManager	717	인벤토리/표식	async,io,state,timer,permission,process
 8f73b28	AllOfMacOS/Services/WorkflowSupport/GenericHIDInput.swift	AllOfMacOS/Services/WorkflowSupport	103	인벤토리/표식	io
 8f73b28	AllOfMacOS/Services/WorkflowSupport/GestureHUD.swift	AllOfMacOS/Services/WorkflowSupport	119	인벤토리/표식	async
-8f73b28	AllOfMacOS/Services/WorkflowSupport/GestureHUDSignal.swift	AllOfMacOS/Services/WorkflowSupport	53	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/WorkflowSupport/GestureHUDSignal.swift	AllOfMacOS/Services/WorkflowSupport	53	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/WorkflowSupport/HUDPolicy.swift	AllOfMacOS/Services/WorkflowSupport	243	인벤토리/표식	io,state,permission
 8f73b28	AllOfMacOS/Services/WorkflowSupport/HUDPresenter.swift	AllOfMacOS/Services/WorkflowSupport	383	인벤토리/표식	async,io,timer
 8f73b28	AllOfMacOS/Services/WorkflowSupport/LocalDeviceInputs.swift	AllOfMacOS/Services/WorkflowSupport	301	인벤토리/표식	async,io
-8f73b28	AllOfMacOS/Services/WorkflowSupport/MonitorBindings.swift	AllOfMacOS/Services/WorkflowSupport	38	인벤토리/표식	
-8f73b28	AllOfMacOS/Services/WorkflowSupport/SnapMonitorSettings.swift	AllOfMacOS/Services/WorkflowSupport	10	인벤토리/표식	
-8f73b28	AllOfMacOS/Services/WorkflowSupport/SystemConditions.swift	AllOfMacOS/Services/WorkflowSupport	38	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/WorkflowSupport/MonitorBindings.swift	AllOfMacOS/Services/WorkflowSupport	38	인벤토리/표식	-
+8f73b28	AllOfMacOS/Services/WorkflowSupport/SnapMonitorSettings.swift	AllOfMacOS/Services/WorkflowSupport	10	인벤토리/표식	-
+8f73b28	AllOfMacOS/Services/WorkflowSupport/SystemConditions.swift	AllOfMacOS/Services/WorkflowSupport	38	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/WorkflowSupport/WorkflowBranchCondition.swift	AllOfMacOS/Services/WorkflowSupport	112	인벤토리/표식	io
-8f73b28	AllOfMacOS/Services/WorkflowSupport/WorkflowValues.swift	AllOfMacOS/Services/WorkflowSupport	83	인벤토리/표식	
+8f73b28	AllOfMacOS/Services/WorkflowSupport/WorkflowValues.swift	AllOfMacOS/Services/WorkflowSupport	83	인벤토리/표식	-
 8f73b28	AllOfMacOS/Services/WorkflowSupport/WorkflowVariables.swift	AllOfMacOS/Services/WorkflowSupport	138	인벤토리/표식	async,io
 8f73b28	Extensions/AnnotationPreview/PreviewViewController.swift	Extensions/AnnotationPreview	37	인벤토리/표식	io
 8f73b28	Extensions/AnnotationShare/ShareViewController.swift	Extensions/AnnotationShare	103	인벤토리/표식	async,io
