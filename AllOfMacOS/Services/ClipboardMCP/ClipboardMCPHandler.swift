@@ -340,7 +340,10 @@ enum ClipboardMCPHandler {
             guard let content = arguments["content"] as? String, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw ToolError("content must be non-empty text.")
             }
-            let target = arguments["pinboard_id"] == nil ? nil : try board(arguments, store: store)
+            let target: ClipboardPinboard?
+            if let raw = arguments["pinboard_id"], !(raw is NSNull) {
+                target = try board(arguments, store: store)
+            } else { target = nil }
             guard let created = store.createTextItem(content) else { throw ToolError(store.lastError ?? "Couldn't create the item.") }
             if let title = arguments["title"] as? String, !title.isEmpty { store.rename(entryID: created.id, title: title) }
             if let target { store.pin(entryID: created.id, boardID: target.id) }
@@ -423,7 +426,9 @@ enum ClipboardMCPHandler {
             await ClipboardIntelligence.shared.classifyInBackground(Array(matches.prefix(search.limit)))
             // 9.6.2: as it is now. What was deleted, edited or locked away while
             // it was looked for is neither told nor counted.
-            return found(stillShown(matches, asksForContent: search.asksForContent(boards: store.boards), store: store), search, store: store)
+            let current = stillShown(matches, asksForContent: search.asksForContent(boards: store.boards),
+                                     store: store, searchedBoards: boards)
+            return found(current, search, store: store)
         case "read_item":
             let item = try entry(arguments, store: store)
             await ClipboardIntelligence.shared.classifyInBackground([item])
@@ -450,10 +455,21 @@ enum ClipboardMCPHandler {
 
     /// The matches that are still to be seen, unchanged, in the order they were
     /// found. One that turned out to be a secret answers to metadata only.
-    static func stillShown(_ matches: [ClipboardEntry], asksForContent: Bool, store: ClipboardStore) -> [ClipboardEntry] {
+    static func stillShown(_ matches: [ClipboardEntry], asksForContent: Bool, store: ClipboardStore,
+                           searchedBoards: [ClipboardPinboard]? = nil) -> [ClipboardEntry] {
+        // Pinning, renaming, editing a note and copying again do not change
+        // contentVersion. All of them can invalidate a search predicate.
+        var changedBoards = Set<UUID>()
+        if let searchedBoards, searchedBoards != store.boards {
+            let names = Dictionary(store.boards.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            for board in searchedBoards where names[board.id] != board.name { changedBoards.insert(board.id) }
+        }
         let now = Dictionary(visible(in: store).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return matches.compactMap { match in
-            now[match.id].flatMap { $0.contentVersion == match.contentVersion && !(asksForContent && isSecret($0)) ? $0 : nil }
+            guard let item = now[match.id], item.looksLike(match),
+                  item.pinboardIDs.isDisjoint(with: changedBoards),
+                  !(asksForContent && isSecret(item)) else { return nil }
+            return item
         }
     }
 
