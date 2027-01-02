@@ -21,7 +21,7 @@ enum TableRecognizer {
             return Reading(tables: tables, isEstimate: false)
         }
         try Task.checkCancellation()
-        let result = try await TextRecognitionEngine.recognize(image, options: options)
+        let result = try await TextRecognitionService.recognize(image, options: options)
         let table = RecognizedTable(TableLayout.rows(result.lines))
         return Reading(tables: table.isEmpty ? [] : [table], isEstimate: true)
     }

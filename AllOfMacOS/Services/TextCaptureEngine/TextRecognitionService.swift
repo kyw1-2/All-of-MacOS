@@ -52,6 +52,19 @@ enum TextRecognitionService {
         return result
     }
 
+    /// Instant text uses a different pipeline (no per-token geometry), but
+    /// must share the same admission budget as detailed OCR.
+    static func recognizeInstant(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+        guard options.prefersSpeed else { return try await recognize(image, options: options) }
+        try Task.checkCancellation()
+        let key = OCRRequestKey(image: image, options: options, path: .instant)
+        let result = try await requests.value(for: key) {
+            try await TextCaptureInstant.recognizeUncached(image, options: options)
+        }
+        try Task.checkCancellation()
+        return result
+    }
+
     private static let requests = CoalescingRequests<OCRRequestKey, TextRecognitionResult>(maximumInFlight: 12)
 
     private static func recognizeUncached(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
@@ -112,20 +125,24 @@ enum TextRecognitionService {
 /// The table key retains CGImage until completion removes it, covering
 /// even the actor turn between task completion and slot cleanup.
 struct OCRRequestKey: Hashable {
+    enum Path: Hashable { case detailed, instant }
     private let image: CGImage
     let options: TextRecognitionOptions
+    let path: Path
 
-    init(image: CGImage, options: TextRecognitionOptions) {
+    init(image: CGImage, options: TextRecognitionOptions, path: Path = .detailed) {
         self.image = image
         self.options = options
+        self.path = path
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.image === rhs.image && lhs.options == rhs.options
+        lhs.image === rhs.image && lhs.options == rhs.options && lhs.path == rhs.path
     }
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(ObjectIdentifier(image))
         hasher.combine(options)
+        hasher.combine(path)
     }
 }

@@ -56,7 +56,7 @@ final class PhoneScanModel: ObservableObject {
             var texts: [String] = []
             do {
                 for page in pages {
-                    let text = try await TextRecognitionEngine.recognize(page, options: options).text
+                    let text = try await TextRecognitionService.recognize(page, options: options).text
                     if let text = TextCaptureController.worthCopying(text) { texts.append(text) }
                 }
                 if texts.isEmpty {
