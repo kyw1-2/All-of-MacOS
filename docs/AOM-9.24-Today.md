@@ -8,9 +8,9 @@ On the owner's Mac the page under the name Today was All Tools: the switch betwe
 
 | | Capsules | To press | Figures and lines to read |
 |---|---|---|---|
-| All Tools (9.21), what opened | one for each tool | every one of them | none |
-| Today (9.21) | 14 | 41 | 23 |
-| Today (this) | see the pictures in the report | | |
+| All Tools (9.21), what opened | one for each of 12 pages and 18 utilities | every one of them, 7 filters and the search | none |
+| Today (9.21) | 15 | 45 | the plan, the agents' figures, the Mac's |
+| Today (this) | 3: Start, Customize, and the answer Codex waits for | 21 | the same and more: the weather in words, when each limit begins anew |
 
 ## What was looked at
 

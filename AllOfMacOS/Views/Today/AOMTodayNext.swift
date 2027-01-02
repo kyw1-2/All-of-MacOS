@@ -38,7 +38,7 @@ struct AOMTodayNext<Live: View>: View {
                 // A line's own margin stands outside, so its words begin under the title.
                 .padding(.horizontal, -AOMSpace.x2)
             }
-            if ahead.count < 2 { hours }
+            if ahead.count < 2 { forecast(days: ahead.isEmpty && lead == nil) }
             footer(more: others.count - min(ahead.count, Self.limit))
         }
         .padding(AOMSpace.x4)
@@ -95,14 +95,38 @@ struct AOMTodayNext<Live: View>: View {
         return WeatherTimeline.outlook(AOMSkyNow(weather, at: now, hour: hour).hours, now: hour, code: reading.code)
     }
 
-    @ViewBuilder private var hours: some View {
+    /// The next hours, and on a free day the days after it as well.
+    @ViewBuilder private func forecast(days: Bool) -> some View {
         if let reading = weather.forToday {
-            let ahead = AOMSkyNow.ahead(reading, in: weather.city, at: now)
-            if ahead.count > 1 {
-                Spacer(minLength: 0)
-                AOMHourStrip(reading: reading, hours: ahead)
+            let hours = AOMSkyNow.ahead(reading, in: weather.city, at: now)
+            if hours.count > 1 { AOMHourStrip(reading: reading, hours: hours).padding(.top, AOMSpace.x1) }
+            let next = AOMSkyNow.days(reading.days ?? [], in: weather.city, at: now).days.dropFirst().prefix(Self.daysAhead)
+            if days, !next.isEmpty {
+                VStack(spacing: AOMSpace.x1) { ForEach(Array(next.enumerated()), id: \.element.date) { day($0.element, isTomorrow: $0.offset == 0) } }
+                    .padding(.top, AOMSpace.x1)
             }
         }
+    }
+
+    private static var daysAhead: Int { 3 }
+
+    private func day(_ day: WeatherDay, isTomorrow: Bool) -> some View {
+        let name = isTomorrow ? "Tomorrow" : AOMFormatters.date("yyyy-MM-dd", timeZone: .current).date(from: day.date)?
+            .formatted(.dateTime.weekday(.wide)) ?? day.date
+        let rain = day.rain ?? 0
+        return HStack(spacing: AOMSpace.x2) {
+            Text(name).aomText(AOMFont.body, AOMColor.text)
+            Spacer(minLength: AOMSpace.x2)
+            if rain >= AOMHourStrip.rainFrom { Text("\(rain)%").aomText(AOMFont.callout.monospacedDigit(), AOMColor.blueText) }
+            WeatherGlyph(code: day.code, isDay: true, size: AOMDisplaySize.hourGlyph).frame(width: AOMSpace.x6, height: AOMSpace.x5)
+            // Every line's figures stand under one another.
+            Text("\(AOMSkyNow.degrees(day.low)) to \(AOMSkyNow.degrees(day.high))").aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+                .frame(width: AOMSize.boardTime + AOMSpace.x3, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(MenuBarWeather.describe(code: day.code)), \(AOMSkyNow.degrees(day.low)) to \(AOMSkyNow.degrees(day.high))"
+            + (rain >= AOMHourStrip.rainFrom ? ", \(rain)% chance of rain" : ""))
     }
 
     @ViewBuilder private func footer(more: Int) -> some View {
