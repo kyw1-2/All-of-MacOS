@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 
 // 7.23 (DeepSeek design reference 2026-11-25 §2.6, Transmit's dual pane and
 // transfer queue, the reduced scope the report proposes): two folders side
@@ -461,7 +462,7 @@ public final class FilesTransferQueue: ObservableObject {
         guard let expectedFolder, FilesDualPanePlan.directoryIdentity(job.folder) == expectedFolder else {
             return (.failed("The destination folder changed or could not be verified. Choose it again."), nil, nil)
         }
-        let heldFolder = open(job.folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        let heldFolder = Darwin.open(job.folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard heldFolder >= 0 else { return (.failed("The destination folder could not be opened."), nil, nil) }
         defer { Darwin.close(heldFolder) }
         var heldInfo = stat()
