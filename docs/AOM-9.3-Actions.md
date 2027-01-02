@@ -21,7 +21,8 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Annotate | ⌘E | Double-click a capture | Captures, Clips, On the screen |
 | Edit Recording | ⌘E |  | Captures, On the screen |
 | Save | ⌘S |  | Captures, On the screen |
-| Save As… | ⇧⌘S |  | Captures, On the screen |
+| Save As… | ⇧⌘S |  | Captures, Clips (Save as File…), On the screen |
+| Drag as File… |  | Drag the explicit attachment handle | Clips |
 | Pin to Screen | ⌘P |  | Captures, On the screen |
 | Share… |  | Drag it out | Captures, Clips, Files, On the screen |
 | AirDrop… |  |  | Files |

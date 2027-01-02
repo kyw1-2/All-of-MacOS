@@ -55,12 +55,12 @@ final class AOM93ClipActionsTests: XCTestCase {
     func testEveryKindOfClipHasOneListInOneOrder() throws {
         let text = try XCTUnwrap(store.createTextItem("Fixture words"))
         let link = try XCTUnwrap(store.createTextItem("https://example.invalid/fixture"))
-        XCTAssertEqual(try verbs([text.id]), [.copy, .copyPlain, .addToStack, .edit, .share, .quickLook, .pinboards, .pinAsCard, .tags,
+        XCTAssertEqual(try verbs([text.id]), [.copy, .copyPlain, .addToStack, .edit, .saveAs, .dragAsFile, .share, .quickLook, .pinboards, .pinAsCard, .tags,
                                               .rename, .duplicate, .expire, .choose, .copyAs, .delete])
         XCTAssertTrue(try verbs([link.id]).contains(.openLink))
         // Of several: what is done to all of them, and nothing that is for one.
         let several = try verbs([text.id, link.id])
-        XCTAssertEqual(several, [.copy, .copyPlain, .addToStack, .share, .pinboards, .tags, .expire, .copyAs, .delete])
+        XCTAssertEqual(several, [.copy, .copyPlain, .addToStack, .saveAs, .dragAsFile, .share, .pinboards, .tags, .expire, .copyAs, .delete])
         XCTAssertEqual(try list([text.id, link.id]).actions.last?.title, "Delete 2 Items")
         // The shelf pastes, and rewrites what it pastes instead of what it copies.
         let shelf = try list([text.id], pastes: true).actions
