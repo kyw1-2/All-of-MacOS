@@ -143,17 +143,17 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             if agents.contains(.harness) { files.append(Self.harness.path) }
             var batch = reports(files)
             if agents.contains(.codex) {
-                for file in AOMAILocalTools.files(of: .codex_sessions, home: home).prefix(3) {
+                for file in AgentRecentFiles.listing(home: home, layout: .codex, limit: 3).entries.map(\.url) {
                     let limits = read(file.path)
                     batch.levels += limits
                     if !limits.isEmpty { break }
                 }
             }
             guard agents.contains(.claude) else { return batch }
-            for file in AOMAILocalTools.files(of: .claude_sessions, home: home).prefix(12) {
-                let changed = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-                guard Date().timeIntervalSince(changed) < 24 * 3600 else { break }
-                batch.levels += read(file.path)
+            let cutoff = Date().addingTimeInterval(-24 * 3600)
+            for entry in AgentRecentFiles.listing(home: home, layout: .claude, limit: 12).entries {
+                guard entry.date > cutoff else { break }
+                batch.levels += read(entry.url.path)
             }
             return batch
         }
