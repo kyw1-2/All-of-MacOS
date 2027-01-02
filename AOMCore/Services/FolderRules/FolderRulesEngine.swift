@@ -146,6 +146,7 @@ public final class FolderRulesEngine: ObservableObject {
     /// 7.23 (Hazel): the last pass's cloud-only files, by name.
     @Published public private(set) var cloudSkipped: [String] = []
     @Published public private(set) var cloudDownloading: [String] = []
+    @Published public private(set) var cloudFailed: [String] = []
 
     public let store: FolderRulesStore
     public let runner: FolderRulesRunner
@@ -566,6 +567,7 @@ public final class FolderRulesEngine: ObservableObject {
         addApprovals(output.approvals, now: now)
         if cloudSkipped != output.cloudSkipped { cloudSkipped = output.cloudSkipped }
         if cloudDownloading != output.cloudDownloading { cloudDownloading = output.cloudDownloading }
+        if cloudFailed != output.cloudFailed { cloudFailed = output.cloudFailed }
         for (ruleID, reason) in output.stoppedRules {
             guard let index = config.rules.firstIndex(where: { $0.id == ruleID }) else { continue }
             config.rules[index].isEnabled = false

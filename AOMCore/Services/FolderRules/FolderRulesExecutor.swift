@@ -134,7 +134,7 @@ public struct FolderRulesEnvironment: @unchecked Sendable {
     /// administrator prompt. Nil means success.
     var copyAsAdministrator: (_ source: URL, _ destination: URL) -> FolderRuleFailure?
     /// 7.23: asks iCloud or the file provider to bring a cloud-only file down.
-    public var download: (URL) -> Void = { url in try? FileManager.default.startDownloadingUbiquitousItem(at: url) }
+    public var download: (URL) throws -> Void = { url in try FileManager.default.startDownloadingUbiquitousItem(at: url) }
 }
 
 extension FolderRulesEnvironment {
