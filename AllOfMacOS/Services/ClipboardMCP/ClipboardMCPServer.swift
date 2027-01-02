@@ -263,9 +263,13 @@ final class ClipboardMCPServer {
             connection.close(); return
         }
         ClipboardMCPSettings.shared.markUsed(toolID)
-        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: tool.allowsAutomation),
-           !Task.isCancelled, connection.isOpen, connection.toolID == toolID, ClipboardMCPSettings.shared.enabled,
-           ClipboardMCPSettings.shared.tools.contains(where: { $0.id == toolID && $0.automationAccess == tool.automationAccess }) {
+        let authorized: @MainActor () -> Bool = {
+            !Task.isCancelled && connection.isOpen && connection.toolID == toolID && ClipboardMCPSettings.shared.enabled &&
+                ClipboardMCPSettings.shared.tools.contains { $0.id == toolID && $0.automationAccess == tool.automationAccess }
+        }
+        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: tool.allowsAutomation,
+                                                          shouldCommit: { authorized() && connection.peerIsPresent() }),
+           authorized() {
             connection.send(response)
         }
     }
@@ -319,6 +323,19 @@ final class ClipboardMCPServer {
         private var started = false
         private var closed = false
         var isOpen: Bool { !closed && lifetime.isActive }
+        // Reading is suspended while a batch runs, so EOF need not have
+        // reached the read source yet. Never consume the next queued request.
+        func peerIsPresent() -> Bool {
+            guard isOpen else { return false }
+            var event = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            if poll(&event, 1, 0) > 0 {
+                if event.revents & Int16(POLLHUP | POLLERR | POLLNVAL) != 0 { return false }
+                var byte: UInt8 = 0
+                if recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == 0 { return false }
+            }
+            return isOpen
+        }
+
         private var batch: Task<Void, Never>?
         var toolID: UUID?
         var onLine: (@MainActor (String) async -> Void)?
