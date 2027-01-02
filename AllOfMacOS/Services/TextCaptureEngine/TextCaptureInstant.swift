@@ -13,9 +13,12 @@ enum TextCaptureInstant {
     }
 
     static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
-        guard options.prefersSpeed else {
-            return try await TextRecognitionEngine.recognize(image, options: options)
-        }
+        try await TextRecognitionService.recognizeInstant(image, options: options)
+    }
+
+    /// Only the shared OCR service invokes this after acquiring a worker slot.
+    static func recognizeUncached(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
+        try Task.checkCancellation()
         let size = CGSize(width: image.width, height: image.height)
         guard image.width >= 2, image.height >= 2 else { return .empty(size) }
         let priority = TextCaptureLanguages.priorityList(selected: options.languages,
@@ -148,9 +151,10 @@ final class TextAnalysisDeadline<Value>: @unchecked Sendable {
                 guard state.install(continuation) else { return }
                 guard admission.acquire() else { state.finish(nil); return }
                 state.register(Task.detached(priority: .userInitiated) {
-                    defer { admission.release() }
-                    guard !Task.isCancelled, state.isWaiting else { return }
-                    state.finish(await operation())
+                    guard !Task.isCancelled, state.isWaiting else { admission.release(); return }
+                    let result = await operation()
+                    admission.release()
+                    state.finish(result)
                 })
                 state.register(Task.detached {
                     // The sole production caller uses 10 s. Avoid a trapping

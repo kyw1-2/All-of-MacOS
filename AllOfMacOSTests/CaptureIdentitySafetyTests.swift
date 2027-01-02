@@ -25,6 +25,8 @@ final class CaptureIdentitySafetyTests: XCTestCase {
         XCTAssertEqual(OCRRequestKey(image: left, options: options), OCRRequestKey(image: left, options: options))
         XCTAssertNotEqual(OCRRequestKey(image: left, options: options), OCRRequestKey(image: right, options: options))
         XCTAssertNotEqual(OCRRequestKey(image: left, options: options), OCRRequestKey(image: left, options: other))
+        XCTAssertNotEqual(OCRRequestKey(image: left, options: options), OCRRequestKey(image: left, options: options, path: .instant),
+                          "instant text cannot substitute for detailed geometry")
     }
 
     func testInFlightOnlyGateDoesNotKeepCompletedText() async throws {

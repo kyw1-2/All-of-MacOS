@@ -27,7 +27,8 @@ final class BackendLiveTextAdmissionTests: XCTestCase {
         XCTAssertNil(rejected)
         try XCTUnwrap(release.value).resume(returning: "old")
         // The release is in the losing task's defer, not the caller's.
-        for _ in 0..<1000 where admission.count != 0 { await Task.yield() }
+        let deadline = Date().addingTimeInterval(2)
+        while admission.count != 0 && Date() < deadline { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(admission.count, 0)
         let fresh = await TextAnalysisDeadline<String>.run(seconds: 1, admission: admission) { "fresh" }
         XCTAssertEqual(fresh, "fresh")
