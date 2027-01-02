@@ -32,6 +32,14 @@ final class MCPIngressBudgetTests: XCTestCase {
         withExtendedLifetime((adopted, next)) { XCTAssertNil(admission.reserve(bytes: 0)) }
     }
 
+    func testFinalDenialDrainDoesNotReopenRevokedEgressOrNewRequests() {
+        let denied = MCPConnectionLifetime()
+        denied.drainFinalDenial()
+        XCTAssertFalse(denied.isActive); XCTAssertTrue(denied.maySend)
+        denied.retire(); denied.drainFinalDenial()
+        XCTAssertFalse(denied.isActive); XCTAssertFalse(denied.maySend)
+    }
+
     func testRetiredIOCannotBeMadeLiveByAnotherQueuedAdmission() {
         let retired = MCPConnectionLifetime(), fresh = MCPConnectionLifetime()
         XCTAssertTrue(retired.isActive)

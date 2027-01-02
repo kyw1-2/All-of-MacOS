@@ -48,9 +48,16 @@ final class MCPIngressBudget: @unchecked Sendable {
 /// actor callbacks become runnable. Those callbacks must no longer act.
 final class MCPConnectionLifetime: @unchecked Sendable {
     private let lock = NSLock()
-    private var active = true
-    var isActive: Bool { lock.lock(); defer { lock.unlock() }; return active }
-    func retire() { lock.lock(); active = false; lock.unlock() }
+    private enum State { case active, finalDenial, retired }
+    private var state = State.active
+    var isActive: Bool { lock.lock(); defer { lock.unlock() }; return state == .active }
+    var maySend: Bool { lock.lock(); defer { lock.unlock() }; return state != .retired }
+    func retire() { lock.lock(); state = .retired; lock.unlock() }
+    /// An authentication denial can be flushed, but no new requests enter.
+    func drainFinalDenial() {
+        lock.lock(); defer { lock.unlock() }
+        if state == .active { state = .finalDenial }
+    }
 }
 
 @MainActor
@@ -184,9 +191,9 @@ final class ClipboardMCPServer {
         connection.start()
     }
 
-    private func handle(_ line: String, on connection: Connection, holding reservation: Connection.LineReservation) {
+    private func handle(_ line: String?, on connection: Connection, holding reservation: Connection.LineReservation) {
         guard connection.isOpen, ClipboardMCPSettings.shared.enabled else { return }
-        guard let data = line.data(using: .utf8),
+        guard let line, let data = line.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             // JSON-RPC 2.0: an unparseable request still gets an answer (with a
             // null id), so the client is never left waiting for a reply.
@@ -283,7 +290,7 @@ final class ClipboardMCPServer {
         /// The request that was taken last.
         var lastRequest: Task<Void, Never>?
         var toolID: UUID?
-        var onLine: (@MainActor (String, LineReservation) -> Void)?
+        var onLine: (@MainActor (String?, LineReservation) -> Void)?
         var onClose: (@MainActor () -> Void)?
 
         /// Output a peer has not read beyond this means it stopped reading;
@@ -321,7 +328,7 @@ final class ClipboardMCPServer {
             let remaining = CancelCountdown(2) {
                 // Both cancellation handlers have run. Only now may another
                 // accepted socket borrow this descriptor reservation.
-                withExtendedLifetime(permit) { Darwin.close(fd) }
+                _ = withExtendedLifetime(permit) { Darwin.close(fd) }
             }
             readSource.setEventHandler { [weak self] in self?.readAvailable() }
             readSource.setCancelHandler { remaining.tick() }
@@ -369,8 +376,9 @@ final class ClipboardMCPServer {
                     fail(); return
                 }
                 let reservation = LineReservation(local: local, global: global)
-                // Invalid UTF-8 is decoded lossily so JSON-RPC can answer.
-                let line = String(decoding: buffer[start..<newline], as: UTF8.self)
+                // Strict decoding: a malformed byte inside a quoted string
+                // cannot become a different, valid mutating tool argument.
+                let line = String(bytes: buffer[start..<newline], encoding: .utf8)
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { self?.onLine?(line, reservation) }
                 }
@@ -380,7 +388,7 @@ final class ClipboardMCPServer {
 
         /// Serialises on the caller's thread and queues the whole line.
         func send(_ object: [String: Any]) {
-            guard !closed, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
+            guard !closed, lifetime.maySend, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
             data.append(0x0A)
             guard let pending = unsentReplies.reserve(bytes: data.count) else { close(); return }
             queue.async { [self] in
@@ -389,7 +397,7 @@ final class ClipboardMCPServer {
         }
 
         private func enqueue(_ data: Data) {
-            guard !shutDown else { return }
+            guard !shutDown, lifetime.maySend else { return }
             // An idle connection's stall clock starts with its next reply.
             if outboxOffset >= outbox.count { lastProgress = .now() }
             if outboxOffset > 0, outboxOffset >= outbox.count / 2 {
@@ -410,6 +418,10 @@ final class ClipboardMCPServer {
         private func flush() {
             guard !shutDown else { return }
             while outboxOffset < outbox.count {
+                // Revocation retires egress synchronously on main, before
+                // the queued source shutdown. Already written bytes cannot
+                // be recalled, but no subsequent write is admitted.
+                guard lifetime.maySend else { fail(); return }
                 let written = outbox.withUnsafeBytes { raw -> Int in
                     write(fd, raw.baseAddress! + outboxOffset, raw.count - outboxOffset)
                 }
@@ -472,7 +484,7 @@ final class ClipboardMCPServer {
         /// deadline still applies, so a peer that never reads is dropped.
         func closeAfterFlush() {
             guard !closed else { return }
-            lifetime.retire()
+            lifetime.drainFinalDenial()
             queue.async { [self] in
                 guard !shutDown else { return }
                 if outboxOffset >= outbox.count { fail() } else { closeWhenDrained = true; armStallCheck() }
