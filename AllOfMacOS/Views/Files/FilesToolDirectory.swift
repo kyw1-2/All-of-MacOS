@@ -72,9 +72,13 @@ struct FilesToolDirectory: View {
     static func matching(_ query: String) -> [Group] {
         let words = query.split(whereSeparator: \.isWhitespace)
         return groups.compactMap { group in
+            let matchesGroup = words.allSatisfy { group.title.localizedStandardContains(String($0)) }
             let tools = group.tools.filter { entry in
-                let text = group.title + " " + entry.title + " " + entry.keywords
-                return words.allSatisfy { text.localizedStandardContains(String($0)) }
+                // A complete category query may show the whole category,
+                // but a task query must not borrow one word from the group
+                // and inadvertently match a different operation.
+                let text = entry.title + " " + entry.keywords
+                return matchesGroup || words.allSatisfy { text.localizedStandardContains(String($0)) }
             }
             return tools.isEmpty ? nil : Group(group.title, tools)
         }
