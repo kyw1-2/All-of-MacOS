@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.24
+        Item(version: "9.24.0", symbol: "point.3.connected.trianglepath.dotted", title: "Moved Files Are Found",
+             detail: "Move or rename a file with AOM, and the clipboard history, captures, the shelf and linked items follow it.",
+             note: "Improved"),
+        Item(version: "9.24.0", symbol: "arrow.triangle.branch", title: "Automations Keep Their Own Capture",
+             detail: "The steps after a capture or recording wait until it is saved and use that one.",
+             note: "Improved"),
         // 9.23
         Item(version: "9.23.0", symbol: "square.grid.2x2", title: "All Tools in the Sidebar",
              detail: "Every page and utility, listed by what you want to do, in a row of its own under Today.",

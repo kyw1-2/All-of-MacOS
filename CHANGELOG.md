@@ -1,3 +1,20 @@
+## [9.24.0] - 2027-01-02 — One part knows what another did
+
+Looked at AOM's parts together: what one of them changes, the others follow.
+
+- **Files you move** with AOM (also by a folder rule, and when you undo it) are found at their new place by the clipboard history, captures, the shelf, linked items and the task list. Pasting a file that is gone says so and leaves your clipboard as it was.
+- **Automations with a capture or recording** wait until it is taken and saved, and the next steps use that one, also when another capture comes in between. Copy Last Capture waits for a recording that is still being saved.
+- **Text read from a picture** is copied the same way from captures, iPhone scans and the clipboard history, and never over something you copied meanwhile.
+- **Menu bar layouts of a situation** go back to the layout you had before, and not over a change you made yourself.
+- **A pinned window** that you or a scene moved meanwhile stays where it is when you unpin it.
+- **Sound and microphone**: the panel, Today and the Audio page read one and the same level and mute state, also after sleep or another device. An automation for a changed output runs only when the output is really another one.
+- **Battery and power automations** go by one reading.
+- **Calendar**: a changed or removed event goes from the alert, the Island and Today together, and its old link no longer opens. Taking away calendar access clears all three.
+- **Automation history** counts Named Triggers however they are started, and notes one that was refused because it was still running.
+- **Connected agents**: a cut or malformed request changes nothing, and answers stop when you take access away.
+- **Archives, file name search, recent files, processor and memory readings, holding a mouse button, scripts**: each acts only on what it has just read, and a wrong reading is no longer shown as a value.
+- **@screen** in AI questions leaves out AOM's own windows, also one that opens at that moment.
+
 ## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
 
 The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.
