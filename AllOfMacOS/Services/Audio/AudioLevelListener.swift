@@ -1,6 +1,7 @@
 import AOMCore
 import Combine
 import CoreAudio
+import AudioToolbox
 import Foundation
 
 /// The default output's or input's volume and mute, told as they change: Core
@@ -62,13 +63,23 @@ final class AudioLevelListener {
         listen(system, AudioOutputService.address(side == .output ? kAudioHardwarePropertyDefaultOutputDevice
                                                                   : kAudioHardwarePropertyDefaultInputDevice), rebinds: true)
         guard let device = side == .output ? AudioOutputService.currentDeviceID() : AudioOutputService.defaultInputDeviceID() else { return }
-        for selector in [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar] {
-            for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
-                listen(device, AudioObjectPropertyAddress(mSelector: selector,
-                                                          mScope: side == .output ? kAudioDevicePropertyScopeOutput : kAudioDevicePropertyScopeInput,
-                                                          mElement: element))
+        for property in Self.levelProperties(side) { listen(device, property) }
+    }
+
+    /// Include the very same virtual master scalar used for output readback.
+    /// Devices need not expose a writable per-channel scalar.
+    static func levelProperties(_ side: Side) -> [AudioObjectPropertyAddress] {
+        let scope = side == .output ? kAudioDevicePropertyScopeOutput : kAudioDevicePropertyScopeInput
+        var properties = [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar].flatMap { selector in
+            [kAudioObjectPropertyElementMain, 1, 2].map { element in
+                AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
             }
         }
+        if side == .output {
+            properties.append(AudioObjectPropertyAddress(mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                                                         mScope: scope, mElement: kAudioObjectPropertyElementMain))
+        }
+        return properties
     }
 
     private func listen(_ device: AudioObjectID, _ property: AudioObjectPropertyAddress, rebinds: Bool = false) {
@@ -108,11 +119,13 @@ final class AOMOutputLevel: ObservableObject {
     private let listener = AudioLevelListener(.output)
     private var viewers = 0
     private var readsSoon = false
+    private var viewCycle = 0
 
     /// One more view shows the level.
     func follow() {
         viewers += 1
         guard viewers == 1 else { return }
+        viewCycle += 1
         read()
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
         listener.start { [weak self] in self?.readSoon() }
@@ -121,7 +134,11 @@ final class AOMOutputLevel: ObservableObject {
     /// The last view to go ends the listeners.
     func leave() {
         viewers = max(0, viewers - 1)
-        if viewers == 0 { listener.stop() }
+        if viewers == 0 {
+            viewCycle += 1
+            readsSoon = false
+            listener.stop()
+        }
     }
 
     func read() {
@@ -138,11 +155,13 @@ final class AOMOutputLevel: ObservableObject {
 
     /// One turn of the volume is told by the mute and by each channel.
     private func readSoon() {
-        guard !readsSoon else { return }
+        guard viewers > 0, !readsSoon else { return }
         readsSoon = true
+        let cycle = viewCycle
         AOMMain.async { [weak self] in
-            self?.readsSoon = false
-            self?.read()
+            guard let self, self.viewCycle == cycle, self.viewers > 0 else { return }
+            self.readsSoon = false
+            self.read()
         }
     }
 }

@@ -694,11 +694,16 @@ extension AudioOutputService {
         return currentMuteState(target.id) ?? (volume(of: target) == 0)
     }
 
-    static func defaultInputDeviceID() -> AudioDeviceID? {
+    private static func rawDefaultInputID() -> AudioDeviceID? {
         var property = address(kAudioHardwarePropertyDefaultInputDevice)
         var id: AudioDeviceID = 0; var size = UInt32(MemoryLayout.size(ofValue: id))
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &id) == noErr,
-              id != 0 else { return nil }
+              size == MemoryLayout<AudioDeviceID>.size else { return nil }
+        return id
+    }
+
+    static func defaultInputDeviceID() -> AudioDeviceID? {
+        guard let id = rawDefaultInputID(), id != 0 else { return nil }
         return id
     }
 
@@ -719,7 +724,7 @@ extension AudioOutputService {
     }
 
     private static var currentInputTarget: AudioOutputTarget? {
-        AudioOutputOrigin.read(defaultID: defaultInputDeviceID, uid: deviceUID)?.device
+        AudioOutputOrigin.read(defaultID: rawDefaultInputID, uid: deviceUID)?.device
     }
 
     /// Toggle only the input the user saw. If even one channel is live, the
@@ -779,12 +784,27 @@ extension AudioOutputService {
 
     @discardableResult
     static func selectInput(uid: String) -> Bool {
-        guard !uid.isEmpty, let device = readInputDevices().first(where: { $0.uid == uid }),
-              deviceUID(device.id) == uid else { return false }
-        var property = address(kAudioHardwarePropertyDefaultInputDevice)
-        var id = device.id
-        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil,
-                                          UInt32(MemoryLayout.size(ofValue: id)), &id) == noErr
+        applyInputSelection(uid: uid, current: {
+            AudioOutputOrigin.read(defaultID: rawDefaultInputID, uid: deviceUID)
+        }, discover: readInputDevices, lookup: deviceUID) { chosen in
+            var property = address(kAudioHardwarePropertyDefaultInputDevice)
+            var id = chosen
+            // Acceptance of a HAL request, not confirmation of an asynchronous
+            // route change; the default-input listener reads the actual route.
+            return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil,
+                                              UInt32(MemoryLayout.size(ofValue: id)), &id) == noErr
+        }
+    }
+
+    /// The input route can change while discovery is making HAL calls. As for
+    /// outputs, a successful read of zero is different from an unknown origin.
+    static func applyInputSelection(uid: String, current: () -> AudioOutputOrigin?,
+                                    discover: () -> [AudioOutputDevice], lookup: (AudioDeviceID) -> String?,
+                                    write: (AudioDeviceID) -> Bool) -> Bool {
+        guard !uid.isEmpty, let origin = current(),
+              let device = discover().first(where: { $0.uid == uid }),
+              let target = AudioOutputTarget(id: device.id, uid: device.uid) else { return false }
+        return target.apply(from: origin, current: current, lookup: lookup, write: write)
     }
 
     private static func inputVolumeProperties(_ device: AudioDeviceID) -> [AudioObjectPropertyAddress] {
@@ -814,7 +834,8 @@ extension AudioOutputService {
         guard !properties.isEmpty else { return nil }
         for var p in properties {
             var value: Float32 = 0, size: UInt32 = 4
-            guard AudioObjectGetPropertyData(device, &p, 0, nil, &size, &value) == noErr, value.isFinite else { return nil }
+            guard AudioObjectGetPropertyData(device, &p, 0, nil, &size, &value) == noErr,
+                  size == 4, value.isFinite, (0...1).contains(value) else { return nil }
             total += value
         }
         return total / Float(properties.count)
