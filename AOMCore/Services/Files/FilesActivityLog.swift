@@ -9,10 +9,7 @@ import Foundation
 /// written to disk: the list lives until AOM quits.
 @MainActor
 public final class FilesActivityLog: ObservableObject {
-    public static let shared = FilesActivityLog(jobs: .shared)
-    private let jobs: AOMJobs?
-
-    init(jobs: AOMJobs? = nil) { self.jobs = jobs }
+    public static let shared = FilesActivityLog()
 
     public struct Entry: Identifiable {
         public let id = UUID()
@@ -37,31 +34,19 @@ public final class FilesActivityLog: ObservableObject {
 
     public func record(_ title: String, tool: String, files: [URL], failures: [FilesTransfer.Failure],
                        undo: (() -> Void)? = nil, retry: (() -> Void)? = nil, date: Date = Date()) {
-        let entry = Entry(date: date, tool: tool, title: title, files: files, failures: failures, undo: undo, retry: retry)
-        entries.insert(entry, at: 0)
-        if entries.count > Self.limit {
-            let removed = entries.removeLast()
-            jobs?.removeActivities([removed.id])
-        }
-        guard undo != nil, let jobs else { return }
-        let id = entry.id
-        let reasons = failures.map { AOMJobFailure($0.url.lastPathComponent, $0.reason) }
-        jobs.recordActivity(id, kind: .transfer, title: "\(tool) — \(title)",
-                            end: AOMJobEnd(files.isEmpty ? .failed : .done, entry.summary, failures: reasons),
-                            undo: { [weak self] in self?.run(id, retry: false) })
+        entries.insert(Entry(date: date, tool: tool, title: title, files: files, failures: failures, undo: undo, retry: retry), at: 0)
+        if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
     }
 
+    /// The files of an entry are found where they were moved to since.
     public func follow(_ moves: [FilesTransfer.Move]) {
         var updated = entries
         var changed = false
         for index in updated.indices {
-            let files = updated[index].files.map { url in
-                moves.reduce(url) { $1.destination(for: $0) ?? $0 }
-            }
-            if files != updated[index].files {
-                updated[index].files = files
-                changed = true
-            }
+            let files = updated[index].files.map { url in moves.reduce(url) { $1.destination(for: $0) ?? $0 } }
+            guard files != updated[index].files else { continue }
+            updated[index].files = files
+            changed = true
         }
         if changed { entries = updated }
     }
@@ -72,7 +57,6 @@ public final class FilesActivityLog: ObservableObject {
         let action = retry ? entries[index].retry : entries[index].undo
         entries[index].undo = nil
         entries[index].retry = nil
-        jobs?.removeActivities([id])
         action?()
     }
 }
