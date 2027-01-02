@@ -144,7 +144,9 @@ struct PasteboardSnapshot: Equatable {
         let name = pasteboard.name, change = pasteboard.changeCount
         DispatchQueue.global(qos: .userInitiated).async {
             let board = NSPasteboard(name: name)
-            let copy = read(board, limit: limit, complete: true)
+            // Many apps offer a type that they then don't deliver (Office,
+            // some browsers): the rest is worth keeping, as before.
+            let copy = read(board, limit: limit)
             AOMMain.async { then(pasteboard.changeCount == change ? copy : nil) }
         }
     }
@@ -161,7 +163,7 @@ struct PasteboardSnapshot: Equatable {
         var left = limit
         var items: [[String: Data]] = []
         let contents = pasteboard.pasteboardItems
-        if complete, contents == nil, pasteboard.types?.isEmpty == false { return nil }
+        if contents == nil, pasteboard.types?.isEmpty == false { return nil }
         for item in contents ?? [] {
             var entry: [String: Data] = [:]
             for type in item.types {
@@ -184,7 +186,7 @@ struct PasteboardSnapshot: Equatable {
     ///
     /// 7.27: a clipboard over 16 MB (a large image or file) is not copied
     /// aside just to paste a snippet; the snippet is typed instead.
-    static func whole(_ pasteboard: NSPasteboard = .general, limit: Int = 16 << 20) -> PasteboardSnapshot? { read(pasteboard, limit: limit, complete: true) }
+    static func whole(_ pasteboard: NSPasteboard = .general) -> PasteboardSnapshot? { read(pasteboard, limit: 16 << 20, complete: true) }
     static let expiryType = "com.allofmacos.private-copy-expiry"
     static func privateText(_ text: String) -> [String: Data] {
         [NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8),

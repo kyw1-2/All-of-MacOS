@@ -399,8 +399,12 @@ enum ExtendedActions {
         let change = pasteboard.changeCount
         let board = ObjectIdentifier(pasteboard)
         let canType = pasteboard == .general && text.utf8.count <= 2_000
-        func paste(_ original: PasteboardSnapshot?) {
-            guard allowed(), pasteboard.changeCount == change else { completion(false); return }
+        func paste(_ copied: PasteboardSnapshot?) {
+            // Another paste may have put its own text there while this one read
+            // the clipboard: what was there before that one is what comes back.
+            let before = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
+            let original = before ?? copied
+            guard allowed(), before != nil || pasteboard.changeCount == change else { completion(false); return }
             guard let snapshot = original else {
                 guard canType else { completion(false); return }
                 ActionExecutor.typeReplacementText(text, into: target, isCancelled: isCancelled) { typed in DispatchQueue.main.async { completion(typed) } }
@@ -438,7 +442,7 @@ enum ExtendedActions {
             // Promised types can take time. Recheck focus and version after reading.
             PasteboardSnapshot.capture(pasteboard, limit: canType ? 16 << 20 : .max, then: paste)
         } else {
-            paste(PasteboardSnapshot.whole(pasteboard, limit: .max))
+            paste(PasteboardSnapshot.bounded(pasteboard, limit: .max))
         }
     }
 

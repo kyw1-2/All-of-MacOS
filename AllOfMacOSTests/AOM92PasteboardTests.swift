@@ -47,6 +47,27 @@ final class AOM92PasteboardTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "newer")
     }
 
+    /// Office and some browsers offer types they don't deliver.
+    func testATypeThatIsNotDeliveredDoesNotStopTheRest() async {
+        final class Empty: NSObject, NSPasteboardItemDataProvider {
+            func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {}
+        }
+        let board = board([]), item = NSPasteboardItem(), provider = Empty()
+        item.setString("kept", forType: .string)
+        item.setDataProvider(provider, forTypes: [NSPasteboard.PasteboardType("com.allofmacos.test.promised")])
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([item]))
+        let copy = PasteboardSnapshot.bounded(board, limit: .max)
+        XCTAssertEqual(copy?.items.first?[NSPasteboard.PasteboardType.string.rawValue], Data("kept".utf8))
+        XCTAssertNil(PasteboardSnapshot.whole(board))
+        var pressed = false
+        let pasted = await withCheckedContinuation { done in
+            ExtendedActions.pasteString("text", pasteboard: board, press: { pressed = true; return true }, restoreDelay: 0.05) { done.resume(returning: $0) }
+        }
+        XCTAssertTrue(pasted && pressed)
+        XCTAssertEqual(board.string(forType: .string), "kept")
+    }
+
     func testCancelledPasteRestoresWithoutPressing() async {
         let board = board([[NSPasteboard.PasteboardType.string.rawValue: Data("previous".utf8)]])
         var cancelled = false
