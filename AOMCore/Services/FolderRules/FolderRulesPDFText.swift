@@ -71,7 +71,8 @@ public enum FolderRulePDFText {
     public static let cacheLimit = (entries: 64, bytes: 4 << 20, seconds: 600.0)
 
     public static func read(_ info: FolderRuleFileInfo, recognizesScans: Bool) -> FolderRulePDFContent {
-        guard !info.isCloudOnly, let version = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) == version else {
+        let current = AOMFileSlot.stamp(info.url.path)
+        guard !info.isCloudOnly, let version = info.reviewedVersion ?? current, current == version else {
             return FolderRulePDFContent(state: .unreadable, mayBeTriedAgain: true)
         }
         let key = "\(version.device):\(version.file):\(version.seconds):\(version.nanoseconds):\(version.size):\(recognizesScans)"
