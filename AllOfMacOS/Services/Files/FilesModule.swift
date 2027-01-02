@@ -44,7 +44,7 @@ enum FilesModule {
         }
         _ = FilesShelfPanelController.shared
         applySettings()
-        if settings.defaults.bool(forKey: downloadsReadKey) { FilesRecentModel.shared.refresh() }
+        if settings.defaults.bool(forKey: downloadsReadKey) { FilesRecentModel.shared.refreshDownloads {} }
     }
 
     /// 7.3 (module switch, the Codex report's pilot): everything start()
