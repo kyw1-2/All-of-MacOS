@@ -102,12 +102,12 @@ enum ExtendedActions {
                     if there { completion(true) } else { postHotKey(SymbolicHotKeys.desktop(number), completion) }
                 }
             }
-        case .moveWindowToPreviousSpace: moveWindowToSpace(next: false, completion)
-        case .moveWindowToNextSpace: moveWindowToSpace(next: true, completion)
+        case .moveWindowToPreviousSpace: moveWindowToSpace(next: false, isCancelled: isCancelled, completion)
+        case .moveWindowToNextSpace: moveWindowToSpace(next: true, isCancelled: isCancelled, completion)
         case .moveWindowToDesktop:
             let number = p.desktopNumber ?? 1
             guard (1...9).contains(number) else { completion(false); return }
-            moveWindowToSpace(hotKey: SymbolicHotKeys.desktop(number), target: nil, grab: nil, completion)
+            moveWindowToSpace(hotKey: SymbolicHotKeys.desktop(number), target: nil, grab: nil, isCancelled: isCancelled, completion)
         case .missionControl: openSystemApp(["/System/Applications/Mission Control.app"], completion)
         case .appExpose: postHotKey(SymbolicHotKeys.appWindows, completion)
         case .showDesktop: postHotKey(SymbolicHotKeys.showDesktop, completion)
@@ -268,13 +268,10 @@ enum ExtendedActions {
 
     /// Grabs the window by its title bar, switches Space with the system shortcut,
     /// then lets go; macOS carries a held window along.
-    private static func moveWindowToSpace(next: Bool, _ completion: @escaping (Bool) -> Void) {
-        moveWindowToSpace(next: next, target: nil, grab: nil, completion)
-    }
-
-    static func moveWindowToSpace(next: Bool, target: WindowManager.Target?, grab: CGPoint?,
-                                  _ completion: @escaping (Bool) -> Void) {
-        moveWindowToSpace(hotKey: next ? SymbolicHotKeys.spaceRight : SymbolicHotKeys.spaceLeft, target: target, grab: grab, completion)
+    static func moveWindowToSpace(next: Bool, target: WindowManager.Target? = nil, grab: CGPoint? = nil,
+                                  isCancelled: @escaping () -> Bool = { false }, _ completion: @escaping (Bool) -> Void) {
+        moveWindowToSpace(hotKey: next ? SymbolicHotKeys.spaceRight : SymbolicHotKeys.spaceLeft,
+                          target: target, grab: grab, isCancelled: isCancelled, completion)
     }
 
     /// The same move for a given window (the title-bar gesture's), grabbed at
@@ -282,29 +279,47 @@ enum ExtendedActions {
     /// nil). Without a target it moves the front window. The pointer goes
     /// back to where it was.
     /// 7.4: any Space shortcut — left, right or Desktop N.
-    static func moveWindowToSpace(hotKey id: Int, target: WindowManager.Target?, grab: CGPoint?,
-                                  _ completion: @escaping (Bool) -> Void) {
+    static func moveWindowToSpace(hotKey id: Int, target supplied: WindowManager.Target?, grab: CGPoint?,
+                                  isCancelled: @escaping () -> Bool = { false }, _ completion: @escaping (Bool) -> Void) {
         // The move is a synthetic title-bar drag plus a Space shortcut; both
         // are dropped silently without the post-event permission.
         guard ActionPermissions.canPostEvents else { log(ActionPermissions.postEventsDenied); completion(false); return }
-        guard let target = target ?? WindowManager.shared.captureTarget(), let frame = WindowManager.shared.frame(of: target, within: WindowManager.patience),
+        guard let target = supplied ?? WindowManager.shared.captureTarget(), let frame = WindowManager.shared.frame(of: target, within: WindowManager.patience),
               frame.width > 120 else { log("No accessible window to move"); completion(false); return }
         let table = SymbolicHotKeys.load()
         guard let key = SymbolicHotKeys.hotKey(id: id, in: table), key.isEnabled else {
             postHotKey(id, table: table, completion); return
         }
+        // A title-bar gesture brings its specific window forward with the
+        // click. An automation must still be over its original front app.
+        guard !isCancelled(), !ScreenLock.isLocked, target.isCurrent,
+              supplied != nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else {
+            completion(false); return
+        }
         let origin = CGEvent(source: nil)?.location ?? .zero
         let grab = grab ?? CGPoint(x: frame.midX, y: frame.minY + 10)
         let source = CGEventSource(stateID: .hidSystemState)
-        SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: grab, mouseButton: .left), tap: .cghidEventTap)
-        SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: grab, mouseButton: .left), tap: .cghidEventTap)
+        guard let down = CGEvent(mouseEventSource: source, mouseType: .leftMouseDown, mouseCursorPosition: grab, mouseButton: .left),
+              let up = CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: grab, mouseButton: .left),
+              SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: grab, mouseButton: .left),
+                                  tap: .cghidEventTap) else { completion(false); return }
+        let release: (Bool) -> Void = { switched in
+            up.timestamp = DispatchTime.now().uptimeNanoseconds
+            let released = SyntheticInput.post(up, tap: .cghidEventTap)
+            guard !isCancelled(), !ScreenLock.isLocked else { completion(false); return }
+            SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: origin, mouseButton: .left), tap: .cghidEventTap)
+            completion(switched && released)
+        }
+        // post can report a permission failure even after sending the press.
+        down.timestamp = DispatchTime.now().uptimeNanoseconds
+        guard SyntheticInput.post(down, tap: .cghidEventTap) else { release(false); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            _ = SyntheticInput.key(key.keyCode, flags: key.flags, tap: .cghidEventTap)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .leftMouseUp, mouseCursorPosition: grab, mouseButton: .left), tap: .cghidEventTap)
-                SyntheticInput.post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: origin, mouseButton: .left), tap: .cghidEventTap)
-                completion(true)
+            guard !isCancelled(), !ScreenLock.isLocked, target.isCurrent,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid,
+                  SyntheticInput.key(key.keyCode, flags: key.flags, tap: .cghidEventTap) else {
+                release(false); return
             }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { release(true) }
         }
     }
 
