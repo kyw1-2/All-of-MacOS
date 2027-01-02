@@ -95,6 +95,9 @@ struct SharePreparationView: View {
             working = false
         }
         .onAppear { live = true }
+        .onChange(of: snapshot) { _, _ in
+            live = false; task?.cancel(); close()
+        }
         .onDisappear { live = false; task?.cancel() }
     }
 
