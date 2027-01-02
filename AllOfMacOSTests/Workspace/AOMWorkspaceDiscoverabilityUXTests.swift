@@ -52,6 +52,13 @@ final class AOMWorkspaceDiscoverabilityUXTests: XCTestCase {
         XCTAssertEqual(AOMDirectoryColumnPolicy.columns(width: 1700), 2)
     }
 
+    func testOnlyThePermissionAlreadyShownInTheTopBlockerIsOmittedFromAttention() {
+        let missing: [AOMPermission] = [.accessibility, .inputMonitoring, .screenRecording]
+        XCTAssertEqual(WorkspaceHeroState.blocked(.accessibility, count: 3).additionalPermissions(missing),
+                       [.inputMonitoring, .screenRecording])
+        XCTAssertEqual(WorkspaceHeroState.running.additionalPermissions(missing), missing)
+    }
+
     func testCriticalAttentionCannotBeHiddenByRoutineDisclosure() {
         XCTAssertEqual(AOMTodayAttentionPolicy.visibleCount(total: 9, critical: 7, expanded: false), 7)
         XCTAssertEqual(AOMTodayAttentionPolicy.visibleCount(total: 9, critical: 2, expanded: false), 4)

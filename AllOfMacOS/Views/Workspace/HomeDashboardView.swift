@@ -285,12 +285,10 @@ struct AOMHomeView: View {
                                retry: { Task { await clipboard.retrySavingNow() } })
             })
         }
-        if !hero.isBlocked {
-            for permission in access.missing {
-                found.append(AOMTodayNote(id: "permission.\(permission.rawValue)", symbol: "hand.raised.fill", tint: .orange,
-                                          title: "\(permission.shortTitle) is off", detail: permission.attentionReason,
-                                          button: "Allow…") { _ = permission.openSettings() })
-            }
+        for permission in hero.additionalPermissions(access.missing) {
+            found.append(AOMTodayNote(id: "permission.\(permission.rawValue)", symbol: "hand.raised.fill", tint: .orange,
+                                      title: "\(permission.shortTitle) is off", detail: permission.attentionReason,
+                                      button: "Allow…") { _ = permission.openSettings() })
         }
         for module in AOMModule.allCases {
             guard let text = state.attention[module] else { continue }
@@ -565,6 +563,13 @@ enum WorkspaceHeroState: Equatable {
 #endif
 
     var isBlocked: Bool { if case .blocked = self { return true }; return false }
+
+    /// The top blocker already exposes its own permission action. Other
+    /// missing permissions remain visible and actionable without another visit.
+    func additionalPermissions(_ missing: [AOMPermission]) -> [AOMPermission] {
+        if case .blocked(let first, _) = self { return missing.filter { $0 != first } }
+        return missing
+    }
 
     var sentence: String {
         switch self {
