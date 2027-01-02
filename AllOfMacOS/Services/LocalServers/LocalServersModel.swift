@@ -17,16 +17,53 @@ final class LocalServersModel: ObservableObject {
     @Published private(set) var ending: [String: Ending] = [:]
     @Published private(set) var hasRead = false
 
+    private struct Scan {
+        let number: Int
+        let revision: Int
+        let work: Task<[LocalServer], Never>
+    }
+    private var reading: Scan?
+    private var number = 0, revision = 0
+    private var delivered: (number: Int, revision: Int)?
+
     init(_ servers: [LocalServer] = []) { self.servers = servers; hasRead = !servers.isEmpty }
 
     var projects: [LocalServer] { servers.filter { !$0.isSystem } }
     var system: [LocalServer] { servers.filter(\.isSystem) }
 
-    func refresh() async {
+    func refresh(afterChange: Bool = false) async {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { return }
-        let apps = PaletteProcesses.runningApps()
-        let found = await Task.detached(priority: .userInitiated) { Self.read(apps: apps) }.value
-        take(found)
+        await refresh(afterChange: afterChange, scan: {
+            let apps = PaletteProcesses.runningApps()
+            return await Task.detached(priority: .userInitiated) { Self.read(apps: apps) }.value
+        })
+    }
+
+    /// A visible window shares a scan with other readers. After a process changes,
+    /// a scan which already started isn't an answer: wait for one fresh pass,
+    /// coalescing any number of changes made before it starts.
+    func refresh(afterChange: Bool, scan: @escaping @MainActor () async -> [LocalServer]) async {
+        guard !Task.isCancelled else { return }
+        if afterChange { revision += 1 }
+        let wanted = reading?.number ?? (number + 1)
+        while !Task.isCancelled {
+            if let delivered, delivered.number >= wanted, delivered.revision == revision { return }
+            let pass: Scan
+            if let reading { pass = reading } else {
+                number += 1
+                pass = Scan(number: number, revision: revision, work: Task { await scan() })
+                reading = pass
+            }
+            let rows = await pass.work.value
+            if reading?.number == pass.number { reading = nil }
+            guard !Task.isCancelled else { return }
+            guard pass.revision == revision, pass.number == number else { continue }
+            if delivered?.number != pass.number {
+                delivered = (pass.number, revision)
+                take(rows)
+            }
+            return
+        }
     }
 
     func take(_ found: [LocalServer]) {
@@ -103,7 +140,7 @@ final class LocalServersModel: ObservableObject {
     @discardableResult
     func end(_ server: LocalServer, with signal: Int32) -> Bool {
         guard !server.isProtected, PaletteProcesses.bsd(server.pid)?.started == server.started else {
-            Task { await refresh() }
+            Task { await refresh(afterChange: true) }
             return false
         }
         guard kill(server.pid, signal) == 0 else {
@@ -116,7 +153,7 @@ final class LocalServersModel: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(200))
                 if PaletteProcesses.bsd(server.pid).map({ $0.started != server.started || $0.zombie }) ?? true { break }
             }
-            await self?.refresh()
+            await self?.refresh(afterChange: true)
             if let self, self.servers.contains(where: { $0.id == server.id }) { self.ending[server.id] = .stayed }
         }
         return true

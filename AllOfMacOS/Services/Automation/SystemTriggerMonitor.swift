@@ -147,7 +147,7 @@ struct PowerSourceTurns {
 /// scheduled triggers therefore costs nothing.
 final class SystemTriggerMonitor {
 
-    private struct Entry {
+    private struct Entry: Equatable {
         let id: UUID
         let kind: SystemTriggerKind
         let actions: [TriggerAction]
@@ -159,6 +159,15 @@ final class SystemTriggerMonitor {
         var valueBinding: ContinuousValueBinding? = nil
     }
 
+    /// A missed time belongs to the rule which was registered when it was noticed.
+    /// Re-registering unchanged inputs is common; a change or a removal must cancel
+    /// the old delivery even if that same rule is put back a moment later.
+    private struct LateRun {
+        let token = UUID()
+        let entry: Entry
+        let group: ActivationGroup?
+    }
+    private var lateRuns: [UUID: LateRun] = [:]
     private var entries: [Entry] = []
     private var activationGroups: [ActivationGroup] = []
     /// Receives MIDI and Force Touch values of value-bound entries. Tests
@@ -171,6 +180,7 @@ final class SystemTriggerMonitor {
     private let provider: SystemSignalProvider
     private let screenFrames: () -> [CGRect]
     private let clock: () -> TimeInterval
+    private let execute: (UUID, [TriggerAction]) -> Void
     private let scheduler: (TimeInterval, @escaping () -> Void) -> Void
     private var tracker = SystemTransitionTracker()
     private var hover = ScreenHoverRecognizer(zones: [])
@@ -188,10 +198,11 @@ final class SystemTriggerMonitor {
          defaults: UserDefaults = .standard,
          screenFrames: @escaping () -> [CGRect] = { AOMScreenCoords.screenFrames },
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         execute: @escaping (UUID, [TriggerAction]) -> Void = { ActionExecutor.fire(triggerID: $0, fallbackActions: $1) },
          scheduler: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, work in
              DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }) {
         self.provider = provider; self.defaults = defaults; self.screenFrames = screenFrames
-        self.clock = clock; self.scheduler = scheduler
+        self.clock = clock; self.execute = execute; self.scheduler = scheduler
     }
 
     private var timer: Timer?
@@ -219,6 +230,12 @@ final class SystemTriggerMonitor {
                          activationGroupID: trigger.activationGroupID,
                          runsLate: trigger.runsWhenMissed && kind.isAtATime,
                          valueBinding: trigger.valueBinding)
+        }
+        if !lateRuns.isEmpty {
+            let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            lateRuns = lateRuns.filter { id, run in
+                byID[id] == run.entry && group(for: run.entry) == run.group
+            }
         }
         // Before the first tick, which would count from itself otherwise.
         schedule.adopt(Dictionary(entries.compactMap { entry -> (UUID, Int)? in
@@ -328,6 +345,7 @@ final class SystemTriggerMonitor {
     }
 
     func unregisterAll() {
+        lateRuns.removeAll()
         stopSources()
         followSchedule()
     }
@@ -437,10 +455,17 @@ final class SystemTriggerMonitor {
     /// 9.5: runs an automation whose time passed while nobody looked.
     private func makeUp(_ entry: Entry, now: Date) {
         guard entry.runsLate, let due = schedule.missed(entry.id, entry.kind, now: now) else { return }
+        let run = LateRun(entry: entry, group: group(for: entry))
+        lateRuns[entry.id] = run
         scheduler(Self.lateDelay) { [weak self] in
-            guard let self, let entry = self.entries.first(where: { $0.id == entry.id && $0.kind == entry.kind }) else { return }
+            guard let self, self.lateRuns[entry.id]?.token == run.token else { return }
+            self.lateRuns.removeValue(forKey: entry.id)
             self.fire(entry, reason: "late, it was due \(due.aomStamp)")
         }
+    }
+
+    private func group(for entry: Entry) -> ActivationGroup? {
+        entry.activationGroupID.flatMap { id in activationGroups.first { $0.id == id }?.unnamed }
     }
 
     private func saveSeen() {
@@ -601,6 +626,6 @@ final class SystemTriggerMonitor {
             return
         }
         GestureLog.shared.logFromAnyThread("System trigger fired: \(reason)", level: .action)
-        ActionExecutor.fire(triggerID: entry.id, fallbackActions: entry.actions)
+        execute(entry.id, entry.actions)
     }
 }
