@@ -298,7 +298,7 @@ final class AOM918CodexSwitchTests: XCTestCase {
         accounts.start()
         defer { accounts.stop() }
         var changes = 0
-        accounts.watchCodex { changes += 1 }
+        accounts.watchCodex { _ in changes += 1 }
         try await until("first owner") { accounts.owners[.codex] == "me@example.com" }
         let initial = changes
         try renewed.write(to: live, options: .atomic)
@@ -492,7 +492,7 @@ extension AOM918CodexSwitchTests {
         defer { accounts.stop() }
         var changes = 0
         queue.suspend()
-        accounts.watchCodex { changes += 1 }
+        accounts.watchCodex { _ in changes += 1 }
         for _ in 0..<20 { accounts.ask(ifOlderThan: 0) }
         queue.resume()
         try await until("latest owner from the coalesced refresh") { accounts.owners[.codex] == "first@example.com" }
@@ -525,5 +525,18 @@ extension AOM918CodexSwitchTests {
         XCTAssertEqual(owner(["account": NSNull()]), .signedOut)
         XCTAssertEqual(owner(["account": ["type": "chatgpt", "email": "Me@Example.com"]]), .named("me@example.com"))
         XCTAssertEqual(owner(["account": ["type": "apiKey"]]), .other)
+    }
+}
+
+extension AOM918CodexSwitchTests {
+    func testExternalOwnerAlertsFollowAliasesButNotOtherAgents() {
+        let before = ["codex.300": 90, "codex.#aa.300": 70, "codex.#bb.300": 100, "codex.#other.300": 42,
+                      "harness.300": 71, "claude.300": 75]
+        let next = AgentLimits.ownerChanged(before, leaving: "aa", arriving: "bb")
+        XCTAssertEqual(next, ["codex.300": 100, "codex.#aa.300": 90, "codex.#other.300": 42,
+                              "harness.300": 71, "claude.300": 75])
+        let unknown = AgentLimits.ownerChanged(before, leaving: nil, arriving: nil)
+        XCTAssertNil(unknown["codex.300"])
+        XCTAssertEqual(unknown.count, before.count - 1)
     }
 }

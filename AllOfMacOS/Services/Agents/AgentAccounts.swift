@@ -39,7 +39,13 @@ final class AgentAccounts: ObservableObject {
     private var asked: [String: Date] = [:]
     private var identified: Set<CodingAgent> = []
     private var codexWatcher: ResilientFileWatcher?
-    private var ownerChanged: (@MainActor () -> Void)?
+    enum OwnerChange {
+        /// First observation or alias membership only: keep delivered notifications.
+        case refreshed
+        /// A known owner changed; nil denotes a sign-in with no saved alias.
+        case switched(leaving: String?, arriving: String?)
+    }
+    private var ownerChanged: (@MainActor (OwnerChange) -> Void)?
     private var ownerRevision = 0
     private var ownerInFlight: Int?
     private var standaloneOwner: CodexWho.Owner?
@@ -247,7 +253,7 @@ final class AgentAccounts: ObservableObject {
         }
     }
 
-    func watchCodex(onChange: @escaping @MainActor () -> Void) {
+    func watchCodex(onChange: @escaping @MainActor (OwnerChange) -> Void) {
         ownerChanged = onChange
         refreshCodex()
     }
@@ -297,7 +303,7 @@ final class AgentAccounts: ObservableObject {
                     self.standaloneOwner = reported
                     if let previous, previous != reported {
                         self.externalSince = Date()
-                        self.ownerChanged?()
+                        self.ownerChanged?(.switched(leaving: nil, arriving: nil))
                     }
                     return
                 }
@@ -308,7 +314,11 @@ final class AgentAccounts: ObservableObject {
                     return
                 }
                 let wasKnown = self.readLogin
-                let changed = wasKnown ? self.lastLogin != login :
+                let oldAlias = self.inCodex?.id
+                let same: Bool
+                if let old = self.lastLogin, let login { same = old.isSame(as: login) }
+                else { same = self.lastLogin == nil && login == nil }
+                let changed = wasKnown ? !same :
                     !matches.isEmpty || self.inCodex?.email?.lowercased() != login?.email?.lowercased()
                 let prior = self.alsoCurrent
                 self.readLogin = true
@@ -332,7 +342,7 @@ final class AgentAccounts: ObservableObject {
                         self.change(id) { $0.problem = nil }
                     }
                 }
-                self.ownerChanged?()
+                self.ownerChanged?(wasKnown && changed ? .switched(leaving: oldAlias, arriving: self.inCodex?.id) : .refreshed)
                 self.askAdded(ifOlderThan: 0, Set(self.accounts(of: .codex).map(\.id)))
             }
         }
@@ -357,10 +367,11 @@ final class AgentAccounts: ObservableObject {
     /// the one AOM brought there is out, and its row says so with Sign In.
     private func heardOwner(_ email: String?, of agent: CodingAgent) {
         if agent == .codex, let email, !alsoCurrent.isEmpty, let prior = owners[agent], prior.lowercased() != email.lowercased() {
+            let oldAlias = inCodex?.id
             alsoCurrent = []
             readLogin = false
             externalSince = Date()
-            ownerChanged?()
+            ownerChanged?(.switched(leaving: oldAlias, arriving: nil))
         }
         owners[agent] = email ?? (agent == .codex ? inCodex?.email : nil)
         guard agent == .codex, held.isEmpty, let email, let known = inCodex?.email, known.lowercased() != email.lowercased(),

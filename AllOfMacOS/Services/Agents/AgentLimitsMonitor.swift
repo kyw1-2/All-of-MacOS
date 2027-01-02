@@ -167,7 +167,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let session = generation
         present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
         AgentAccounts.shared.start()
-        AgentAccounts.shared.watchCodex { [weak self] in self?.codexOwnerChanged() }
+        AgentAccounts.shared.watchCodex { [weak self] change in self?.codexOwnerChanged(change) }
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
         ClaudeAppLink.begin()
         claudeInstalled = ClaudeAppLink.isConnected()
@@ -369,8 +369,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         if let leaving { AgentAccounts.shared.ask(ifOlderThan: 0, [leaving.id]) }
     }
 
-    private func codexOwnerChanged() {
+    private func codexOwnerChanged(_ change: AgentAccounts.OwnerChange) {
         guard isOn else { return }
+        if case .switched(let old, let new) = change,
+           let told = UserDefaults.standard.decoded([String: AgentLimits.Told].self, forKey: Self.toldKey) {
+            let next = AgentLimits.ownerChanged(told, leaving: old, arriving: new)
+            if next != told { UserDefaults.standard.setEncoded(next, forKey: Self.toldKey) }
+        }
         let current = Set(AgentAccounts.shared.added.map(\.id))
         for limit in limits where limit.agent == .codex && !current.contains(limit.account ?? "") {
             (paces[limit.id], dismissed[limit.id]) = (nil, nil)
