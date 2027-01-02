@@ -37,7 +37,7 @@ struct AOMHomeView: View {
     @State private var focusDirectorySearch = false
     /// What the measured width of the content column allows.
     @State private var fit = AOMTodayLayout(width: 1000)
-    /// Today or All Tools; remembered.
+    /// Today or All Tools, until AOM starts anew (`AOMWorkspaceDestination.startOnToday`).
     @AppStorage(AOMWorkspaceDestination.key) private var savedToday = true
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     // A preview must not write its choice into the user's preferences or the
@@ -91,27 +91,19 @@ struct AOMHomeView: View {
         .aomScrollEdge()
         .aomPageGround()
         .aomPageToolbar {
-            // 7.21 (HIG Segmented controls: "use a segmented control to switch
-            // views in a toolbar"): where Finder keeps its own.
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Today view", selection: Binding(get: { showsToday }, set: { showsToday = $0 })) {
-                    Text("Today").tag(true)
-                    Text("All Tools").tag(false)
+            // 9.24 (HIG Toolbars: "choose items deliberately to avoid
+            // overcrowding"): two. All Tools is a row of the sidebar and of the
+            // View menu, and what can be started is one menu.
+            if showsToday {
+                ToolbarItem(placement: .primaryAction) { startMenu }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showsCustomize = true } label: {
+                        Label("Customize", systemImage: "slider.horizontal.3").aomToolbarName(true)
+                    }
+                    .help("Choose what Today shows and the order of its quick actions")
+                    .accessibilityLabel("Customize Today")
+                    .aomCoachAnchor("home.customize")
                 }
-                .aomToolbarSegments().labelsHidden().fixedSize()
-                .help("Today: what is on, next and waiting. All Tools: every page and utility.")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showsCustomize = true } label: {
-                    Label("Customize", systemImage: "slider.horizontal.3").aomToolbarName(true)
-                }
-                .help("Choose what Today shows and the order of its quick actions")
-                .accessibilityLabel("Customize Today")
-                .aomCoachAnchor("home.customize")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: newAutomation) { Label("New Automation", systemImage: "plus") }
-                    .help("New Automation (⌘N)")
             }
         }
         .onReceive(AOMGuideRequest.shared.$pending) { pending in
@@ -378,6 +370,62 @@ struct AOMHomeView: View {
         }
     }
 
+    // MARK: Start
+
+    /// Everything that can be started from here, in one place: a Focus round,
+    /// Keep Awake, the pinned automations, then the quick actions in their own
+    /// order with their keys.
+    private var startMenu: some View {
+        let pins = state.automations.pinned
+        return Menu {
+            Button { startFocus() } label: { Label("Focus for \(FocusSession.plan.focusMinutes) Minutes", systemImage: "timer") }
+            Button {
+                if keepAwake.isActive { keepAwake.stop() } else { keepAwake.start(minutes: nil, keepDisplay: false) }
+            } label: {
+                Label(keepAwake.isActive ? "Turn Off Keep Awake" : "Keep Awake", systemImage: "cup.and.saucer")
+            }
+            if !pins.isEmpty {
+                Section("Pinned Automations") {
+                    ForEach(pins) { trigger in
+                        let canRun = WorkspacePinnedCommand(trigger).canRun
+                        Button { if canRun { run(trigger) } else { open(trigger) } } label: {
+                            Label(canRun ? trigger.displayName : "Edit \(trigger.displayName)", systemImage: trigger.actions.first?.actionType.iconName ?? "bolt.fill")
+                        }
+                    }
+                }
+            }
+            Section("Quick Actions") {
+                ForEach(layout.visibleQuickActions) { kind in
+                    let command = WorkspaceCommand(kind, recording: stores.value.recording, muted: state.micMuted)
+                    Button { start(kind, as: command) } label: {
+                        Label([command.title, kind.shortcut].compactMap { $0 }.joined(separator: "   "), systemImage: command.symbol)
+                    }
+                }
+            }
+            Divider()
+            Button(action: newAutomation) { Label("New Automation…", systemImage: "plus") }
+        } label: {
+            Label("Start", systemImage: "play").aomToolbarName(true)
+        }
+        .help("Start a Focus round, a capture, an automation and more")
+        .accessibilityLabel("Start Something")
+    }
+
+    /// A round that runs is never begun anew: its page shows it.
+    private func startFocus() {
+        if FocusSession.shared.run == nil { FocusSession.shared.startPlan() } else { appState.selectedMainTab = .focus }
+    }
+
+    /// Never restart a session (or mute a mic) from a Stop or Unmute whose
+    /// state changed since it was drawn.
+    private func start(_ kind: WorkspaceQuickActionKind, as command: WorkspaceCommand) {
+        guard command.matches(recording: recording.isRecording, muted: MicMuteController.shared.isMuted) else {
+            toast.show("The state changed. Check the updated action and try again.")
+            return
+        }
+        if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
+    }
+
     // MARK: Quick actions
 
     /// The user's pinned automations, then the built-in actions in their
@@ -415,15 +463,7 @@ struct AOMHomeView: View {
 
     private func actionTile(_ kind: WorkspaceQuickActionKind) -> some View {
         let command = WorkspaceCommand(kind, recording: stores.value.recording, muted: state.micMuted)
-        let perform = {
-            // Never restart a session (or mute a mic) from a Stop or Unmute
-            // whose state changed under the pointer.
-            guard command.matches(recording: recording.isRecording, muted: MicMuteController.shared.isMuted) else {
-                toast.show("The state changed. Check the updated action and try again.")
-                return
-            }
-            if kind == .recordScreen && recording.isRecording { stopRecording() } else { kind.run() }
-        }
+        let perform = { start(kind, as: command) }
         return AOMTodayActionTile(title: command.title, symbol: command.symbol,
                                   tint: command.endsRecording ? AOMColor.recording : AOMColor.text,
                                   note: kind.shortcut ?? kind.module.title, help: command.help, action: perform)

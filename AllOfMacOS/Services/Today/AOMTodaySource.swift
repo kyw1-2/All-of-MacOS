@@ -105,6 +105,13 @@ final class AOMTodaySource: ObservableObject {
         }
     }
 
+    /// When each thing on the board is over, by the row's id (9.24).
+    var ends: [String: Date] {
+        var ends = Dictionary(events.map { ("event." + $0.id, $0.end) }) { first, _ in first }
+        if let run = FocusSession.shared.run, !FocusSession.shared.awaitsNextRound { ends["focus"] = run.phaseEnd }
+        return ends
+    }
+
     /// What pressing a row does, on Today and in the menu bar's Now (9.5.9:
     /// there an event, a D-day and an automation only led to Today). nil when
     /// there is nothing to open.
@@ -154,7 +161,7 @@ final class AOMTodaySource: ObservableObject {
         var agents = AgentAlerts.shared.board.lines.filter { $0.signal.state == .waiting }
             .map { (id: $0.id, name: $0.signal.agentName, detail: [$0.signal.state.words, $0.place].filter { !$0.isEmpty }
                 .joined(separator: AOMMeta.separator)) }
-        if PresetManager.isUIPreview { agents = [(id: "sample", name: "Codex", detail: "Needs approval · Terminal 2")] }
+        if PresetManager.isUIPreview { agents = Self.previewsEmptyDay ? [] : [(id: "sample", name: "Codex", detail: "Needs approval · Terminal 2")] }
         let pins = PresetManager.isUIPreview ? Self.samplePins(now: now) : MenuBarDDays.pins
         return AOMTodayBoard.rows(events: events, deadlines: pins.map { (id: $0.id.uuidString, title: $0.name, day: $0.day) },
                                   focus: focusRow, agents: agents,
@@ -210,7 +217,13 @@ final class AOMTodaySource: ObservableObject {
 
     // MARK: Preview samples (UI previews only; never the person's data)
 
+    /// A day without a plan or a question, for its picture.
+    static var previewsEmptyDay: Bool {
+        PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-today-empty")
+    }
+
     static func sampleEvents(now: Date) -> [AOMDayEvent] {
+        if previewsEmptyDay { return [] }
         let day = Calendar.current.startOfDay(for: now)
         func at(_ hour: Double) -> Date { day.addingTimeInterval(hour * 3600) }
         return [
@@ -231,6 +244,7 @@ final class AOMTodaySource: ObservableObject {
     }
 
     static func samplePins(now: Date) -> [DDayPin] {
+        if previewsEmptyDay { return [] }
         let day = Calendar.current.startOfDay(for: now)
         return [DDayPin(name: "Final video", day: Calendar.current.date(byAdding: .day, value: 19, to: day) ?? day)]
     }

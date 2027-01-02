@@ -13,6 +13,8 @@ struct AOMBoardLine<End: View>: View {
     /// The menu bar's Now page.
     var compact = false
     var agendaKind: AOMBoardItem.Kind?
+    /// 9.24: Today's lines under its lead: the kind's dot, and name and place on one line.
+    var dense = false
     @ViewBuilder let end: End
 
     var body: some View {
@@ -29,12 +31,12 @@ struct AOMBoardLine<End: View>: View {
                             .accessibilityHidden(true)
                     }
                 }
-            let words = agendaKind == nil
+            let words = agendaKind == nil || dense
                 ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: AOMSpace.x2))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x0_5))
             words {
                 Text(title)
-                    .aomText(compact ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold), past ? AOMColor.textGuide : AOMColor.text)
+                    .aomText(compact || dense ? AOMFont.body.weight(.medium) : AOMFont.headline.weight(.semibold), past ? AOMColor.textGuide : AOMColor.text)
                     .layoutPriority(1)
                 if !detail.isEmpty { Text(detail).aomText(AOMFont.callout, AOMColor.textGuide) }
             }
@@ -43,7 +45,7 @@ struct AOMBoardLine<End: View>: View {
         }
         .lineLimit(1)
         .padding(.horizontal, AOMSpace.x2)
-        .frame(minHeight: compact ? AOMSize.boardRowCompact : agendaKind == nil ? AOMSize.boardRow : AOMSize.rowDouble + AOMSpace.x3)
+        .frame(minHeight: compact || dense ? AOMSize.boardRowCompact : agendaKind == nil ? AOMSize.boardRow : AOMSize.rowDouble + AOMSpace.x3)
         .contentShape(Rectangle())
     }
 }
@@ -54,6 +56,8 @@ struct AOMBoardRow: View {
     var now = Date()
     /// The menu bar's Now page: smaller, with where or how in the tip.
     var compact = false
+    /// 9.24: under Today's lead.
+    var dense = false
     var open: (() -> Void)?
     /// 9.8: a file to come back to is done or moved on from its row. The first
     /// has a button of its own.
@@ -76,7 +80,7 @@ struct AOMBoardRow: View {
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
         let line = AOMBoardLine(time: item.timeLabel(now: now), title: item.title, detail: compact ? "" : detail,
-                                past: item.status == .past, compact: compact, agendaKind: compact ? nil : item.kind) {
+                                past: item.status == .past, compact: compact, agendaKind: compact ? nil : item.kind, dense: dense) {
             switch item.status {
             case .now, .waiting, .due: AOMBoardStatus(status: item.status)
             case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()

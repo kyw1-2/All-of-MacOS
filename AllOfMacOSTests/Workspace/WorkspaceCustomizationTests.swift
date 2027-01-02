@@ -11,8 +11,7 @@ final class WorkspaceCustomizationTests: XCTestCase {
         try body(defaults)
     }
 
-    /// 9.4: Today opens on the Mac, what can be started, what AOM did and the
-    /// day for everyone (with the Day alone it was a page about the weather);
+    /// 9.4: Today opens on the Mac, what AOM did and the day for everyone (with the Day alone it was a page about the weather);
     /// another card stays on once it is turned on, and what someone hid among
     /// the actions and the suggestions of the former page stays hidden.
     func testTodayStartsWithWhatTheMacAndAOMDo() throws {
@@ -20,18 +19,18 @@ final class WorkspaceCustomizationTests: XCTestCase {
             let action = WorkspaceQuickActionKind.copyText.layoutID
             defaults.set([action, "suggest.tiling", "thisMac"], forKey: AOMWorkspaceLayout.formerHiddenKey)
             let layout = AOMWorkspaceLayout(defaults: defaults)
-            XCTAssertEqual(AOMWorkspaceLayout.Part.allCases.filter(layout.shows), [.thisMac, .quickActions, .work, .day])
+            XCTAssertEqual(AOMWorkspaceLayout.Part.allCases.filter(layout.shows), [.thisMac, .work, .day])
             XCTAssertEqual(layout.customizeTitle, "Customize Today…")
             XCTAssertFalse(layout.visibleQuickActions.contains(.copyText))
             XCTAssertTrue(layout.hasHiddenSuggestions)
             layout.setHidden(AOMWorkspaceLayout.Part.recent.rawValue, false)
             XCTAssertNil(defaults.object(forKey: AOMWorkspaceLayout.formerHiddenKey))
             let next = AOMWorkspaceLayout(defaults: defaults)
-            XCTAssertEqual(AOMWorkspaceLayout.Part.allCases.filter(next.shows), [.thisMac, .quickActions, .work, .day, .recent])
+            XCTAssertEqual(AOMWorkspaceLayout.Part.allCases.filter(next.shows), [.thisMac, .work, .day, .recent])
             XCTAssertEqual(next.customizeTitle, "Customize Today…")
             XCTAssertTrue(next.hasHiddenSuggestions)
             next.setHidden(AOMWorkspaceLayout.Part.recent.rawValue, true)
-            for part in [AOMWorkspaceLayout.Part.thisMac, .quickActions, .work, .day] { next.setHidden(part.rawValue, true) }
+            for part in [AOMWorkspaceLayout.Part.thisMac, .work, .day] { next.setHidden(part.rawValue, true) }
             XCTAssertEqual(next.customizeTitle, "Add This Mac, Quick Actions and More…")
             XCTAssertFalse(AOMWorkspaceLayout(defaults: defaults).shows(.day), "hiding the Day is kept")
             next.reset()

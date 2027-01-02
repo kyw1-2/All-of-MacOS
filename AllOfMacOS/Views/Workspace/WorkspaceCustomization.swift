@@ -107,7 +107,7 @@ final class AOMWorkspaceLayout: ObservableObject {
             case .work: return ("What AOM Did", "Automations, sorted files, captures and copies of the day", "checklist")
             case .day: return ("The Day", "What you made, over a ruler of the day with your plans", "calendar.day.timeline.left")
             case .weather: return ("Weather", "Every hour's weather on the day's own sky", "cloud.sun")
-            case .quickActions: return ("Quick Actions", "Your pinned automations and the actions below", "bolt")
+            case .quickActions: return ("Quick Actions", "On the page too, beside the toolbar's Start menu", "bolt")
             case .focus: return ("Focus", "The Focus clock with Start", "timer")
             case .thisMac: return ("This Mac", "Processor, memory, storage, battery and network", "gauge.with.dots.needle.33percent")
             case .recent: return ("Recent", "The last captures and copies", "clock")
@@ -118,11 +118,11 @@ final class AOMWorkspaceLayout: ObservableObject {
     }
 
     struct State: Equatable {
-        /// How the Mac is, what can be started, what AOM did and the day show
-        /// from the start (9.4: with the day alone, on a Mac without a
-        /// calendar, the page was the weather); every other card is folded
-        /// until it is turned on.
-        static let standard: Set<String> = [Part.weather, .focus, .recent, .suggestions, .ready].reduce(into: []) { $0.insert($1.rawValue) }
+        /// How the Mac is, what AOM did and the day show from the start (9.4:
+        /// with the day alone, on a Mac without a calendar, the page was the
+        /// weather); every other card is folded until it is turned on.
+        /// 9.24: so are the quick actions, which the toolbar's Start has.
+        static let standard: Set<String> = [Part.quickActions, .weather, .focus, .recent, .suggestions, .ready].reduce(into: []) { $0.insert($1.rawValue) }
         var hidden = State.standard
         var order = WorkspaceQuickActionKind.allCases
     }
@@ -290,6 +290,9 @@ struct WorkspaceCustomizeSheet: View {
     @ObservedObject var layout: AOMWorkspaceLayout
     @Environment(\.dismiss) private var dismiss
     @Environment(\.undoManager) private var undoManager
+    @AppStorage(AOMTodayDetails.hidesPreviews) private var hidesPreviews = false
+    @AppStorage(AOMTodayDetails.showsAgents) private var showsAgents = true
+    @AppStorage(AOMTodayMacStrip.chartsKey) private var showsCharts = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -320,8 +323,14 @@ struct WorkspaceCustomizeSheet: View {
                             }
                         }
                     }
-                    AOMSection("Quick Actions", footer: layout.shows(.quickActions) ? "You can also drag one onto another on Today."
-                                                                                    : "Turn on the Quick Actions card above to choose and arrange these.") {
+                    AOMSection("Details") {
+                        AOMToggleRow("Agent Usage", detail: "How much each coding agent has used, beside what is next", symbol: "terminal", isOn: $showsAgents)
+                        AOMToggleRow("Previews of What You Made", detail: "Captures and copies as themselves under Made Today", symbol: "eye",
+                                     isOn: Binding(get: { !hidesPreviews }, set: { hidesPreviews = !$0 }))
+                        AOMToggleRow("Charts for This Mac", detail: "The last minute and each share as a row of ticks", symbol: "chart.bar", isOn: $showsCharts)
+                    }
+                    AOMSection("Quick Actions", footer: layout.shows(.quickActions) ? "In the Start menu and on Today, where you can also drag one onto another."
+                                                                                    : "In the Start menu, in this order.") {
                         AOMReorderStack(items: layout.order, name: \.title, move: { from, to in
                             let kind = layout.order[from], next = AOMReorderPlan.moved(layout.order, from: from, to: to)
                             layout.change("Move Quick Action", undoManager: undoManager) {
@@ -329,7 +338,6 @@ struct WorkspaceCustomizeSheet: View {
                             }
                         }) { kind, _, handle in quickActionRow(kind, handle) }
                     }
-                    .disabled(!layout.shows(.quickActions))
                 }
                 .padding(AOMSpace.x5)
             }

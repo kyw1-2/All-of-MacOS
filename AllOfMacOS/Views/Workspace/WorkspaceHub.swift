@@ -45,6 +45,11 @@ enum AOMWorkspaceDestination: String, CaseIterable, Hashable {
         return Self(showingToday: showingToday)
     }
 
+    /// 9.24: once as AOM starts. All Tools was remembered for good, so a person
+    /// who had looked something up there met a page of thirty tools under the
+    /// name Today every day after.
+    static func startOnToday(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+
     /// The menu, the panel and a link name one of the two places; only the page's own switch remembers.
     @MainActor static func open(_ place: Self, in navigation: AOMNavigation) {
         UserDefaults.standard.set(place == .today, forKey: key)
