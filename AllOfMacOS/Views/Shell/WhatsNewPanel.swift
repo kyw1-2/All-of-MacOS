@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.21
+        Item(version: "9.21.0", symbol: "eye.slash", title: "Private Stays Private",
+             detail: "What you copied as private stays so through every kind of paste, and connected agents no longer see hidden or expired items.",
+             note: "Improved"),
+        Item(version: "9.21.0", symbol: "checkmark.shield", title: "It Looks Again Before It Acts",
+             detail: "Folder rules, folder copies and passwords from the Keychain stop when the file, folder or field is another one by then.",
+             note: "Improved"),
         // 9.20
         Item(version: "9.20.0", symbol: "externaldrive.badge.checkmark", title: "Moves and Backups Check Twice",
              detail: "Moving to another disk removes the original only when everything in the copy is there. A backup leaves alone what changed meanwhile.",

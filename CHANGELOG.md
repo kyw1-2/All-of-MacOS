@@ -1,3 +1,21 @@
+## [9.21.0] - 2027-01-02 — What you looked at is what it acts on
+
+Looked through the parts of AOM that act a moment after you asked: the file, app or account may have changed by then.
+
+- **Clipboard**: what you copied as private, or to be forgotten, stays so through a paste that changes it or puts the old clipboard back. An item that expired meanwhile isn't pasted. Agents connected to AOM no longer see hidden or expired items, and words that look like passwords are covered in what they read.
+- **Typing a password from the Keychain** stops when the cursor went to another field of the same app while you confirmed with Touch ID.
+- **Codex with a single account**: signing in to another one outside AOM is noticed here as well, and warnings about limits stay with the account they are about.
+- **Backup**: a folder that couldn't be read for a moment is tried again an hour later instead of at the next turn, and files marked for another check keep that mark until they are checked. A link and a file with the same contents are no longer taken for each other.
+- **Server files and sync**: in a one-way sync, a file edited on both sides in the same minute is sent again. A folder the server lists only in part says so, and uploading into it asks before it replaces anything.
+- **Folder Rules**: a file changed after you approved it is shown again first. Files still in iCloud are asked for less often, and a failed download says why. Undoing Optimize Image makes sure that it is your original in the Trash.
+- **Compare Folders** stops copying when the folder it copies into was replaced meanwhile.
+- **Archives**: names that differ only in capitals, or in how Hangul is written, stay apart for Windows in folders too. Quick Look shows the part it could read of a large or damaged archive and says so.
+- **Searching file names**: files in a folder that was deleted or moved no longer take places in the results.
+- **Jobs**: Try Again starts one job however often it is pressed, and an answer goes only to the question it was shown for.
+- **Quitting idle apps**: an app you quit yourself isn't reported as quit by AOM, and one you used again meanwhile is left alone.
+- **Sound**: the volume shown follows outputs that have only one main volume.
+- **Waiting less**: recent agent sessions, file reminders, running servers, the window list and the search for app updates read once where they read several times at the same moment.
+
 ## [9.20.0] - 2027-01-02 — Nothing lost on the way
 
 Looked through everything in AOM that moves, replaces or removes a file.
