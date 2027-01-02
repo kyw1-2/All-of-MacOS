@@ -229,6 +229,8 @@ final class AutomationRuns {
     /// app took the input, none is missed.
     nonisolated static func missedScope(_ triggers: [(id: UUID, app: String?, group: UUID?)]) {
         guard !triggers.isEmpty else { return }
+        let diagnostic = ShortcutDiagnosticSession.shared
+        for trigger in triggers { diagnostic.note(diagnostic.forAutomation(trigger.id), .wrongScope) }
         AOMMain.async {
             let app = NSWorkspace.shared.frontmostApplication?.localizedName
             for trigger in triggers {

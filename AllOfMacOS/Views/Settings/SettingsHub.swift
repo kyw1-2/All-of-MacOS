@@ -33,10 +33,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .capture: return ("Capture", "camera.viewfinder")
         case .clipboard: return ("Clipboard", "doc.on.clipboard")
         case .automation: return ("Automation", "hand.draw")
-        case .ai: return ("AI", AOMSymbol.ask)
+        case .ai: return ("AI & Agents", AOMSymbol.ask)
         case .shortcuts: return ("Shortcuts", "command")
         case .permissions: return ("Privacy", "checkmark.shield")
-        case .data: return ("Advanced", "externaldrive")
+        case .data: return ("Data & Backup", "externaldrive")
         case .about: return ("About", "info.circle")
         }
     }
@@ -49,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         switch self {
         case .windows: "Windows"
         case .input: "Typing"
+        case .data: "Backup"
         default: title
         }
     }
@@ -142,9 +143,8 @@ struct SettingsPaneHistory {
     }
 }
 
-/// 9.0-g (System Settings, Raycast 2.0's own window): General, Appearance,
-/// Shortcuts, Contexts; Modules with each tool's pane under it; then
-/// Privacy, AI, Advanced and About.
+/// Everyday settings first; AI and account management are directly visible.
+/// Keep the tool group and stable raw category identifiers for links/history.
 enum SettingsPaneGroup: String, CaseIterable {
     case essentials = "Essentials"
     case modules = "Modules"
@@ -152,9 +152,9 @@ enum SettingsPaneGroup: String, CaseIterable {
 
     var categories: [SettingsCategory] {
         switch self {
-        case .essentials: [.changed, .general, .appearance, .shortcuts, .contexts]
+        case .essentials: [.general, .appearance, .shortcuts, .ai, .contexts, .changed]
         case .modules: [.modules, .menuBar, .windows, .input, .capture, .clipboard, .automation]
-        case .system: [.permissions, .ai, .data, .about]
+        case .system: [.permissions, .data, .about]
         }
     }
 
@@ -654,6 +654,17 @@ struct SettingsHubView: View {
         }
     }
 
+    private func aiHelpers(_ helpers: [SettingItem], in area: AOMAISettingsArea) -> some View {
+        let matching = helpers.filter {
+            AOMAISettingsArea.destination(for: $0.id) == area
+        }
+        return VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            ForEach(Array(groups(matching).enumerated()), id: \.offset) { _, group in
+                groupView(group.title, rows: group.rows)
+            }
+        }
+    }
+
     @ViewBuilder
     private func content(_ results: SettingsSearch.Results, from displayed: SettingsSearchNavigation.Context) -> some View {
         let sections = results.sections
@@ -665,11 +676,10 @@ struct SettingsHubView: View {
                     ShortcutsSettingsView(showsBanner: false,
                                           visit: ShortcutSettingsDestination.Visit(rowID: revealedRowID, token: revealFocusToken))
                 case .ai:
-                    AOMAISettingsView(visit: revealedRowID, helpers: AnyView(VStack(alignment: .leading, spacing: AOMSpace.x6) {
-                        ForEach(Array(groups(SettingsCatalog.helperItems(on: .ai)).enumerated()), id: \.offset) { _, group in
-                            groupView(group.title, rows: group.rows)
-                        }
-                    }))
+                    let helpers = SettingsCatalog.helperItems(on: .ai)
+                    AOMAISettingsView(visit: revealedRowID, visitToken: revealFocusToken,
+                                      agentHelpers: AnyView(aiHelpers(helpers, in: .agents)),
+                                      toolHelpers: AnyView(aiHelpers(helpers, in: .askAI)))
                 case .changed:
                     SettingsChangedPane(changed: changed, show: { go(to: $0) }) {
                         ForEach(SettingsCategory.allCases) { pane in
@@ -889,9 +899,15 @@ struct SettingsHubView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     Group {
-                        if let revealCategory, row.navigationOnly {
+                        if let revealCategory, row.navigationOnly || AOMAISettingsArea.showsSearchDestination(row.id) {
                             Button { reveal(row, from: displayed) } label: {
-                                row.content.contentShape(Rectangle())
+                                if AOMAISettingsArea.showsSearchDestination(row.id) {
+                                    SettingsDashboardResult(id: row.id, title: row.title, detail: row.subtitle,
+                                                            symbol: "person.crop.circle")
+                                        .contentShape(Rectangle())
+                                } else {
+                                    row.content.contentShape(Rectangle())
+                                }
                             }
                             .buttonStyle(.plain)
                             .disabled(sheet != nil)
@@ -936,7 +952,9 @@ struct SettingsHubView: View {
                                 .background(revealedRowID == row.id ? AOMColor.accent.opacity(0.12) : Color.clear)
                                 // D31: the revealed row's control takes keyboard focus.
                                 .background {
-                                    if revealedRowID == row.id { AOMFocusFirstControl(token: revealFocusToken) }
+                                    if revealedRowID == row.id && !AOMAISettingsArea.showsSearchDestination(row.id) {
+                                        AOMFocusFirstControl(token: revealFocusToken)
+                                    }
                                 }
                         }
                     }
@@ -970,7 +988,7 @@ struct SettingsHubView: View {
         }
     }
 
-    /// Settings › Advanced › Reset Preferences (3.3.3, N333-07): every preference
+    /// Settings › Data & Backup › Reset Preferences (3.3.3, N333-07): every preference
     /// `PreferenceResetRegistry` names, not nine fixed keys; the alert says
     /// what is kept before anything changes. The title-bar snap and the Dock
     /// and menu-bar gestures read their settings when they act, and the

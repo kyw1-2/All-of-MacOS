@@ -4,7 +4,10 @@ import SwiftUI
 /// 9.5: how worn the SSD is and how much was written to it, on the Mac page's
 /// disk and in the Startup Disk sheet.
 struct DiskHealthCard: View {
+    /// Only the main System Tools page folds the raw counters; the dedicated disk sheet keeps its layout.
+    var compactDetails = false
     @State private var reading: DiskHealthReader.Reading?
+    @State private var expanded: Set<String> = []
 
     var body: some View {
         AOMSection("SSD Health",
@@ -38,11 +41,28 @@ struct DiskHealthCard: View {
             Self.pill(disk.verdict)
         }
         value("Life left", detail: nil, "\(disk.lifeLeft)%")
+        if compactDetails {
+            // The verdict and unreadable-data warning stay visible even while
+            // the lifetime counters are folded.
+            if disk.mediaErrors > 0 { value("Data it couldn’t read back", detail: "Keep a backup", disk.mediaErrors.formatted()) }
+            AOMSettingRow("Drive Details", detail: "Writing, reads, temperature and uptime", indent: true) {
+                AOMFoldButton("Details", isExpanded: Binding(get: { expanded.contains(disk.id) }, set: { shown in
+                    if shown { expanded.insert(disk.id) } else { expanded.remove(disk.id) }
+                }))
+                .accessibilityLabel("Details for \(disk.name)")
+            }
+            if expanded.contains(disk.id) { counters(disk, showErrors: disk.mediaErrors == 0) }
+        } else {
+            counters(disk, showErrors: true)
+        }
+    }
+
+    @ViewBuilder private func counters(_ disk: DiskHealth, showErrors: Bool) -> some View {
         value("Written", detail: "Since the disk was new", Self.amount(disk.bytesWritten))
         value("Read", detail: nil, Self.amount(disk.bytesRead))
         if let celsius = disk.celsius { value("Temperature", detail: nil, "\(celsius) °C") }
         value("In use", detail: "Switched on \(disk.timesOn.formatted()) times", "\(disk.hoursOn.formatted()) hours")
-        value("Data it couldn’t read back", detail: nil, disk.mediaErrors == 0 ? "None" : disk.mediaErrors.formatted())
+        if showErrors { value("Data it couldn’t read back", detail: nil, disk.mediaErrors == 0 ? "None" : disk.mediaErrors.formatted()) }
     }
 
     private func value(_ title: String, detail: String?, _ text: String) -> some View {

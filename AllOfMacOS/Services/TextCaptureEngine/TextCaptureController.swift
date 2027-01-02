@@ -109,6 +109,17 @@ final class TextCaptureController {
         return outcome
     }
 
+    /// Explicit review uses full local line geometry and never delivers,
+    /// speaks, logs, or copies the result. The fast OCR command is unchanged.
+    func recognizeForReview(image: CGImage) async throws -> TextRecognitionResult {
+        var options = TextRecognitionOptions.fromSettings(settings)
+        options.prefersSpeed = false
+        let hud = TextCaptureHUDController.shared
+        hud.beginRecognition()
+        defer { hud.endRecognition() }
+        return try await TextRecognitionService.recognize(image, options: options)
+    }
+
     /// 7.61 (line audit W21): whether nothing was copied while the image was
     /// read. If something was, it stays on the clipboard — the result
     /// neither replaces it nor adds to it — and the HUD says so.

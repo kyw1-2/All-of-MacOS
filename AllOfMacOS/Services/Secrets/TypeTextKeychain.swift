@@ -238,7 +238,7 @@ struct TypeTextKeychainEditor: View {
             }
             if outcome.backupsUnread > 0 { words += " Some preset backups couldn’t be read and may still hold it." }
             if outcome.backupsFailed > 0 {
-                words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Advanced."
+                words += " \(outcome.backupsFailed) backup\(outcome.backupsFailed == 1 ? "" : "s") couldn't be rewritten; delete them in Settings › Data & Backup."
             }
             status = words
         }

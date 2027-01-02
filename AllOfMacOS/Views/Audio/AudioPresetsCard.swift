@@ -101,6 +101,10 @@ struct HeadphoneEQCard: View {
     static let help = "Give each output its own EQ curve. It switches in when that output plays and out when another does. Import an AutoEQ ParametricEQ.txt to fit a measured curve to the 10 bands."
 
     var style: Style
+    // Main page receives its already-observed app routing snapshot. The
+    // floating panel keeps its presentation and no extra subscription.
+    var mainPlayback: [AppAudioState]?
+    var mainMixing: Bool?
     @State private var devices: [AudioOutputDevice] = []
     @State private var deviceUID = ""
     @State private var names: [String] = []
@@ -112,8 +116,10 @@ struct HeadphoneEQCard: View {
     @Environment(\.undoManager) private var undoManager
     @EnvironmentObject private var toast: AOMToastModel
 
-    init(style: Style = .section) {
+    init(style: Style = .section, mainPlayback: [AppAudioState]? = nil, mainMixing: Bool? = nil) {
         self.style = style
+        self.mainPlayback = mainPlayback
+        self.mainMixing = mainMixing
     }
 
     var body: some View {
@@ -232,8 +238,28 @@ struct HeadphoneEQCard: View {
     /// shows any output's curve, and only the playing output's is in use.
     private var appliedStatus: String {
         let name = devices.first(where: { $0.uid == deviceUID })?.name ?? "this output"
+        if let mainPlayback, let mainMixing {
+            return Self.confirmedStatus(curve: assigned, output: name, uid: deviceUID, mixing: mainMixing, apps: mainPlayback)
+        }
         return Self.appliedStatus(curve: assigned, output: name, playing: !deviceUID.isEmpty && deviceUID == playingUID,
                                   mixing: AppAudioMixerService.shared.soundEnabled)
+    }
+
+    /// Selecting the default device is not proof that its EQ has reached any
+    /// sound. The main page describes only playing, unmuted, confirmed routes.
+    nonisolated static func confirmedStatus(curve: String, output: String, uid: String,
+                                            mixing: Bool, apps: [AppAudioState]) -> String {
+        guard !curve.isEmpty else { return "No curve assigned to \(output)" }
+        guard mixing else { return "“\(curve)” is saved for \(output). App mixing is off." }
+        guard !uid.isEmpty else { return "“\(curve)” is saved; the output isn’t known." }
+        let playing = apps.filter { $0.isPlaying && !$0.muted && $0.error == nil }
+        let confirmed = playing.filter { $0.processing == .applied(uid) }.count
+        if confirmed == 1 { return "“\(curve)” is in the confirmed mix for one playing app on \(output)." }
+        if confirmed > 1 { return "“\(curve)” is in the confirmed mixes for \(confirmed) playing apps on \(output)." }
+        if playing.contains(where: { $0.processing == .overloaded(uid) }) {
+            return "“\(curve)” is saved for \(output); that output may crackle. Check the output."
+        }
+        return "“\(curve)” is saved for \(output); waiting for a confirmed app mix on that device."
     }
 
     nonisolated static func appliedStatus(curve: String, output: String, playing: Bool, mixing: Bool = true) -> String {

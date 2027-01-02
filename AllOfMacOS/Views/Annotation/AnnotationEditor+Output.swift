@@ -117,7 +117,7 @@ extension AnnotationEditorView {
     }
 
     func handleEditorKey(_ event: NSEvent) -> Bool {
-        guard !cropMode, !showingResize, !showingSmartHighlight, placementRequest == nil,
+        guard !cropMode, !showingResize, !showingSmartHighlight, !showingSharePreparation, placementRequest == nil,
               !colorPopover, !optionsPopover, !layersPopover else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
         // Object clipboard. The key monitor never sees keys while a text field

@@ -201,6 +201,12 @@ struct ClipboardStudioView: View {
     @FocusState private var galleryFocused: Bool
     @FocusState private var listFocused: Bool
     @State private var boardCounts: [UUID: Int] = [:]
+    @State private var headerWidth: CGFloat = 0
+
+    /// Use one persistent view hierarchy for search and pinboards; adapting
+    /// its layout must not replace a focused text field or a drag target.
+    static func wideSearchHeader(_ width: CGFloat) -> Bool { width >= 660 }
+    static func wideBoardHeader(_ width: CGFloat) -> Bool { width >= 1040 }
     @State private var pinnedCount = 0
     @State private var sources: [ClipboardStore.AppSource] = []
     @Environment(\.layoutDirection) private var layoutDirection
@@ -375,8 +381,6 @@ struct ClipboardStudioView: View {
             AOMStatusPill(state.status == .loading ? "Loading" : "Not saving",
                           tone: state.status.tone ?? .neutral, symbol: state.status == .loading ? "hourglass" : "lock")
         case .saving, .paused:
-            // A toolbar shows no switch's own label.
-            Text("Save History").aomText(AOMFont.callout, AOMColor.text).padding(.leading, AOMSpace.x2).accessibilityHidden(true)
             Toggle("Save History", isOn: Binding(get: { saving.status.isSaving }, set: { setSaving($0) }))
                 .toggleStyle(.switch)
                 .controlSize(.small)
@@ -398,38 +402,83 @@ struct ClipboardStudioView: View {
         Button { ClipboardPanelController.shared.show() } label: {
             Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").labelStyle(.titleAndIcon)
         }
+        .aomPrimaryButton()
         .accessibilityLabel("Open Shelf")
         .aomCoachAnchor("clipboard.openShelf")
         .help("Browse and paste recent copies without leaving your app")
     }
 
-    /// A query and its scope belong together. The field stays mounted when
-    /// type labels collapse to a picker, including during IME composition.
-    private func header(count: Int?, shortMeaning: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            headerLine(count: count, shortMeaning: shortMeaning)
-            if preferences.hidesContents { ClipboardVeilLine() }
+    /// Stable text-field identity across responsive layout changes. Keep the
+    /// search and its facets together; no alternate field hidden in another
+    /// ViewThatFits branch while keyboard focus or IME composition is active.
+    private func header(count: Int?) -> some View {
+        let layout = Self.wideSearchHeader(headerWidth)
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: AOMSpace.x2))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
+        return layout {
+            searchBar(count: count)
+                .frame(minWidth: 180, maxWidth: .infinity)
+                .layoutPriority(1)
+            HStack(spacing: AOMSpace.x2) {
+                meaningSwitch(short: false)
+                ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
+                                     sources: sources, onClear: { search.clear(.filters) })
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+                    .aomPreviewSection("clipboard.facets", [
+                        "typeActive": search.kind != nil, "appActive": search.source != nil,
+                        "dateActive": search.recentDays != 0,
+                        "selected": selection.single.map { search.displayedIDs.contains($0) } ?? false,
+                        "matches": count ?? -1,
+                    ])
+#endif
+            }
         }
     }
 
-    private func headerLine(count: Int?, shortMeaning: Bool) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            searchBar(count: count)
-                .frame(minWidth: 220, maxWidth: .infinity)
-            meaningSwitch(short: shortMeaning)
-            ClipboardFilterMenus(kind: $search.kind, source: $search.source, recentDays: $search.recentDays,
-                                 sources: sources, onClear: { search.clear(.filters) })
-                .layoutPriority(1)
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                .aomPreviewSection("clipboard.facets", [
-                    "typeActive": search.kind != nil, "appActive": search.source != nil,
-                    "dateActive": search.recentDays != 0,
-                    "selected": selection.single.map { search.displayedIDs.contains($0) } ?? false,
-                    "matches": count ?? -1,
-                ])
-#endif
+    private var clipboardTools: some View {
+        Menu {
+            PasteRecipesButton()
+            CopyRulesButton()
+            PasteRunbooksMenu()
+            ClipTagsMenu(store: store, search: { search.query = $0 }, toast: toast)
+        } label: {
+            Label("Clipboard Tools", systemImage: "book")
         }
-        .frame(minHeight: ClipboardSearchBar.height)
+        .menuStyle(.aomSoft)
+        .accessibilityLabel("Clipboard Tools: Paste Recipes, Copy Rules, Runbooks and Tags")
+        .help("Paste recipes, Copy Rules, saved Paste Stacks, and your tags and notes")
+        .aomCoachAnchor("clipboard.recipes")
+        .aomCoachAnchor("clipboard.runbooks")
+        .aomCoachAnchor("clipboard.tags")
+    }
+
+    private var clipboardControls: some View {
+        AOMFlowLayout(spacing: AOMSpace.x2) {
+            shelfButton
+            HStack(spacing: AOMSpace.x1) { historyControl }.help(headerHelp)
+            if !preferences.hidesContents {
+                ClipboardVeilSwitch()
+                    .buttonStyle(AOMSoftButtonStyle())
+            }
+            clipboardTools
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Clipboard controls")
+    }
+
+    private func collectionHeader(_ count: Int?) -> some View {
+        let layout = Self.wideBoardHeader(headerWidth)
+            ? AnyLayout(HStackLayout(alignment: .center, spacing: AOMSpace.x3))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: AOMSpace.x2))
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            layout {
+                boardBar
+                clipboardControls
+            }
+            header(count: count)
+            if preferences.hidesContents { ClipboardVeilLine() }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { headerWidth = $0 }
     }
 
     /// A pinboard is a place, not a filter. Changing facets above never
@@ -465,20 +514,7 @@ struct ClipboardStudioView: View {
     // took 0.23 s to type-check.
     private func pageColumn(_ snapshot: ClipboardResultSnapshot?, state: ClipboardEmptyContent) -> some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x4) {
-                    boardBar
-                    header(count: snapshot?.entries.count).frame(minWidth: 460, idealWidth: 500, maxWidth: 560)
-                }
-                HStack(spacing: AOMSpace.x3) {
-                    boardBar
-                    header(count: snapshot?.entries.count, shortMeaning: true).frame(minWidth: 420, idealWidth: 430, maxWidth: 500)
-                }
-                VStack(spacing: AOMSpace.x2) {
-                    header(count: snapshot?.entries.count)
-                    boardBar
-                }
-            }
+            collectionHeader(snapshot?.entries.count)
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
             // Copies made while storage is blocked are listed but not saved:
@@ -1514,90 +1550,91 @@ struct ClipboardStudioView: View {
         let title = ClipboardCardTitle.reader(entry)
         let unavailable = liveEntry(entry.id)?.contentVersion != entry.contentVersion
         let kind = title == entry.kind.displayName ? nil : entry.kind.displayName
-        return HStack(alignment: .center, spacing: AOMSpace.x3) {
-            Group {
-                if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
-                    Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                } else {
-                    AOMTitleMark(entry.kind.symbol, font: .title.weight(.medium))
-                }
-            }
-            .frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                if renamingID == entry.id {
-                    TextField("Title", text: $renameText)
-                        .textFieldStyle(.plain).focusEffectDisabled()
-                        .font(AOMFont.title)
-                        .focused($renameFocused)
-                        .task(id: renameGeneration.token) { [token = renameGeneration.token] in
-                            await Task.yield()
-                            guard !Task.isCancelled, renameGeneration.matches(token), renamingID == entry.id,
-                                  liveEntry(entry.id) != nil else { return }
-                            renameFocused = true
-                        }
-                        .onSubmit { commitRename(entry.id) }
-                        .onExitCommand { cancelRename() }
-                        .onChange(of: renameFocused) { _, focused in if !focused { commitRename(entry.id) } }
-                        .accessibilityLabel("Title")
-                } else {
-                    Button { beginRename(entry) } label: {
-                        HStack(spacing: AOMSpace.x1) {
-                            Text(title)
-                                .aomText(AOMFont.cardTitle, AOMColor.text)
-                                .lineLimit(2)
-                                .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
-                                .multilineTextAlignment(.leading)
-                            Image(systemName: "pencil")
-                                .aomText(AOMFont.callout, AOMColor.textGuide)
-                        }
-                        .frame(minHeight: AOMIcon.hitArea)
-                        .contentShape(Rectangle())
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(alignment: .center, spacing: AOMSpace.x3) {
+                Group {
+                    if let icon = AppMetadataCache.shared.icon(for: entry.sourceBundleID) {
+                        Image(nsImage: icon).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    } else {
+                        AOMTitleMark(entry.kind.symbol, font: .title.weight(.medium))
                     }
-                    .buttonStyle(.plain)
-                    .disabled(unavailable)
-                    .help("Rename “\(title)”")
-                    .accessibilityLabel("Rename title, \(title)")
-                }
-                Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
-                        .compactMap { $0 }.aomMetaLine())
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .lineLimit(1)
             }
-            .layoutPriority(1)
-            Spacer(minLength: AOMSpace.x2)
-            // An automatic preview is not a selection; these explicit controls
-            // name just that visible row. Once selected, Copy and Stack live in
-            // the action bar and the reader exposes Pinboards instead.
-            if selection.single != entry.id {
+                .frame(width: AOMIcon.actionTile, height: AOMIcon.actionTile)
+                .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    if renamingID == entry.id {
+                        TextField("Title", text: $renameText)
+                            .textFieldStyle(.plain).focusEffectDisabled()
+                            .font(AOMFont.title)
+                            .focused($renameFocused)
+                            .task(id: renameGeneration.token) { [token = renameGeneration.token] in
+                                await Task.yield()
+                                guard !Task.isCancelled, renameGeneration.matches(token), renamingID == entry.id,
+                                      liveEntry(entry.id) != nil else { return }
+                                renameFocused = true
+                            }
+                            .onSubmit { commitRename(entry.id) }
+                            .onExitCommand { cancelRename() }
+                            .onChange(of: renameFocused) { _, focused in if !focused { commitRename(entry.id) } }
+                            .accessibilityLabel("Title")
+                    } else {
+                        Button { beginRename(entry) } label: {
+                            HStack(spacing: AOMSpace.x1) {
+                                Text(title)
+                                    .aomText(AOMFont.cardTitle, AOMColor.text)
+                                    .lineLimit(2)
+                                    .truncationMode(entry.kind == .link || entry.kind == .file ? .middle : .tail)
+                                    .multilineTextAlignment(.leading)
+                                Image(systemName: "pencil")
+                                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                            }
+                            .frame(minHeight: AOMIcon.hitArea)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(unavailable)
+                        .help("Rename “\(title)”")
+                        .accessibilityLabel("Rename title, \(title)")
+                    }
+                    Text([kind, entry.sourceName, AOMRelativeTime.string(entry.lastCopiedAt)]
+                            .compactMap { $0 }.aomMetaLine())
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .lineLimit(1)
+            }
+                .layoutPriority(1)
+            }
+            // The preview and its primary action stay together; a fall-back
+            // preview still never becomes an implicit selection for keys.
+            AOMFlowLayout(spacing: AOMSpace.x2) {
                 Button { perform(.copy, on: entry) } label: {
                     Label("Copy", systemImage: "doc.on.doc")
                 }
-                .buttonStyle(AOMSoftButtonStyle())
-                .fixedSize()
-                .disabled(unavailable)
+                .aomPrimaryButton()
+                .disabled(unavailable || own(entry, [.copy]).first?.isEnabled != true)
                 .aomShortcut("c", modifiers: [.command, .shift])
-                .help("Copy this item (⇧⌘C, or press Return in the list)")
-                AOMIconButton("square.stack", label: "Add to Paste Stack") { perform(.addToStack, on: entry) }
-                .help("Add to Paste Stack without starting collection")
-                .disabled(unavailable)
-            } else {
+                .help("Copy this item (⇧⌘C)")
+                Button("Add to Stack", systemImage: "square.stack") { perform(.addToStack, on: entry) }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .disabled(unavailable || own(entry, [.addToStack]).first?.isEnabled != true)
+                    .help("Add to Paste Stack without starting collection")
                 Menu {
                     AOMActionLines(actions: own(entry, [.pinboards]).first?.choices ?? [])
                 } label: {
-                    Label(entry.pinboardIDs.isEmpty ? "Pin" : "Pinned",
-                          systemImage: entry.pinboardIDs.isEmpty ? "pin" : "pin.fill")
+                    Label("Pinboards", systemImage: entry.pinboardIDs.isEmpty ? "pin" : "pin.fill")
                 }
                 .menuStyle(.aomSoft)
-                .fixedSize()
                 .disabled(unavailable)
                 .help("Choose pinboards for this item")
-                .accessibilityLabel("Pinboards for this item")
                 .accessibilityValue(pinboardNames(entry) ?? "Not pinned")
+                Menu {
+                    AOMActionLines(actions: actions(on: entry))
+                } label: { Label("More Actions", systemImage: "ellipsis.circle") }
+                    .menuStyle(.aomSoft)
+                    .disabled(unavailable)
+                    .accessibilityLabel("All actions for this clip")
             }
-            AOMActionsButton("Clip Actions") { actions(on: entry) }
-                .disabled(unavailable)
         }
+        .accessibilityElement(children: .contain)
     }
 
     private func beginRename(_ entry: ClipboardEntry) {
@@ -1730,26 +1767,26 @@ struct ClipboardStudioView: View {
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .automatic) {
-            HStack(spacing: AOMSpace.x2) { historyControl }.help(headerHelp)
-        }
-        ToolbarItem(placement: .automatic) { shelfButton }
-        ToolbarItem(placement: .automatic) { ClipboardVeilSwitch() }
-        ToolbarItem(placement: .automatic) {
             Picker("Layout", selection: $gridLayout) {
                 Label("List", systemImage: "list.bullet").tag(false)
                 Label("Gallery", systemImage: "square.grid.2x2").tag(true)
             }
-            .aomToolbarSegments().labelStyle(.iconOnly).labelsHidden().fixedSize()
+            .aomToolbarSegments().labelStyle(.titleAndIcon).labelsHidden().fixedSize()
             .help("Show a list with the item beside it, or cards")
             .accessibilityIdentifier("ClipboardLibraryLayout")
+        }
+        if !gridLayout {
+            ToolbarItem(placement: .automatic) {
+                Button(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
+                    withAnimation(AOMMotion.panel) { showsInspector.toggle() }
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Show or hide the selected item's details")
+            }
         }
         ToolbarItem(placement: .automatic) {
             Menu {
                 if !gridLayout {
-                    Button(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing") {
-                        withAnimation(AOMMotion.panel) { showsInspector.toggle() }
-                    }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
                     Picker("Group History by Age", selection: $historyGrouping) {
                         ForEach(ClipboardLibraryAge.allCases) { Text($0.label).tag($0) }
                     }
@@ -1778,24 +1815,9 @@ struct ClipboardStudioView: View {
                 Divider()
                 Button("Clipboard Settings…") { showingSettings = true }
             } label: {
-                Label("View", systemImage: "slider.horizontal.3")
+                Label("History Options", systemImage: "slider.horizontal.3")
             }
             .help("Clipboard inspector and history options")
-        }
-        // 9.0: one menu with names, where three unlabelled icons stood.
-        ToolbarItem(placement: .automatic) {
-            Menu {
-                PasteRecipesButton()
-                CopyRulesButton()
-                PasteRunbooksMenu()
-                ClipTagsMenu(store: store, search: { search.query = $0 }, toast: toast)
-            } label: {
-                Label("Recipes, Runbooks and Tags", systemImage: "book")
-            }
-            .help("Paste recipes, Copy Rules, saved Paste Stacks, and your tags and notes")
-            .aomCoachAnchor("clipboard.recipes")
-            .aomCoachAnchor("clipboard.runbooks")
-            .aomCoachAnchor("clipboard.tags")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button("New Text Item…", systemImage: "plus") {
@@ -1803,10 +1825,8 @@ struct ClipboardStudioView: View {
                 showingNewTextSheet = true
             }
             .help("New text item")
-            AOMToolbarMoreMenu("More to Add") {
-                Button("New Text Item…") { newText = ""; showingNewTextSheet = true }
-                Button("New Pinboard…") { presentNewBoard() }
-            }
+            Button("New Pinboard…", systemImage: "folder.badge.plus") { presentNewBoard() }
+                .help("Create a pinboard")
         }
     }
 

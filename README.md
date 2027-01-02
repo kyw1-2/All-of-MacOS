@@ -58,7 +58,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 | **Files & Drop Shelf** | Open/Save sidebar, Drop Shelf, two-pane browser, PDF/folder compare | Faster file dialogs and drag-and-drop | Sidebar |
 | **Focus & Keep Awake** | Idle-app rules, memory saver, break reminders, Keep Awake timer | Less clutter and memory pressure, regular breaks | Sidebar |
 | **Menu Bar Manager** | Shown / Hidden / Always Hidden lanes, secondary bar, weather | A clean menu bar that still has everything | Sidebar |
-| **MCP Server & `aom://`** | Local Unix-socket MCP server (`--mcp`) and URL triggers | Let AI agents and scripts use AOM safely | Settings › AI / Clipboard |
+| **MCP Server & `aom://`** | Local Unix-socket MCP server (`--mcp`) and URL triggers | Let AI agents and scripts use AOM safely | Settings › AI & Agents / Clipboard |
 
 ---
 

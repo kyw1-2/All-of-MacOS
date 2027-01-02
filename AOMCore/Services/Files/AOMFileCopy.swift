@@ -106,6 +106,18 @@ public enum AOMFileCopy {
         return COPYFILE_QUIT
     }
 
+    /// The one regular file that was looked at, opened without following a link.
+    static func openedRegular(_ file: URL, _ expected: AOMFileSlot.Stamp) throws -> FileHandle {
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw error(errno, file.path) }
+        var actual = stat()
+        guard fstat(fd, &actual) == 0, actual.st_mode & S_IFMT == S_IFREG, AOMFileSlot.Stamp(actual) == expected else {
+            Darwin.close(fd)
+            throw CocoaError(.fileReadUnknown)
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     /// Gives an item a name nothing has. False: the name is on another disk, so
     /// the item has to be copied there.
     static func rename(_ source: URL, to destination: URL) throws -> Bool {

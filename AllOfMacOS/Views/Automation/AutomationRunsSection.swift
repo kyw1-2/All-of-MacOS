@@ -54,43 +54,91 @@ struct AutomationRunsSection: View {
     @State private var pointed: UUID?
     @State private var chosen: UUID?
     @State private var running = [ActionExecutor.VisibleRun]()
+    @State private var showAll = false
+    @State private var showTimeline = false
 
     private static let mostRows = 10
 
     var body: some View {
         let runs = Self.runs(of: trigger)
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ForEach(running) { run in
-                HStack {
-                    let time = run.started.aomTimeSeconds
-                    Text("Started at \(time)").monospacedDigit()
-                    Spacer()
-                    Button("Stop This Run") { ActionExecutor.stopRun(run.id, of: trigger.id) }
-                        .accessibilityLabel("Stop run started at \(time)")
-                        .help("Stop this invocation and the steps it called. Completed actions stay applied.")
+        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+            if !running.isEmpty {
+                AOMSection("Running Now", detail: "\(running.count)") {
+                    ForEach(running) { run in
+                        let time = run.started.aomTimeSeconds
+                        AOMSettingRow("Started at \(time)", detail: "Completed actions stay applied if you stop this run.", symbol: "clock") {
+                            Button("Stop This Run") { ActionExecutor.stopRun(run.id, of: trigger.id) }
+                                .accessibilityLabel("Stop run started at \(time)")
+                                .help("Stop only this invocation and the steps it called.")
+                        }
+                    }
                 }
             }
-            if let newest = runs.first {
-                let shown = runs.first { $0.id == (chosen ?? pointed) } ?? newest
-                AOMSection("Last Runs", detail: runs.count == 1 ? nil : "\(runs.count)",
-                           help: "One column for each time its input came, the newest on the right. Point at one to read what happened.") {
-                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                        HStack {
-                            line(shown)
-                            Menu("Choose a Run") {
-                                ForEach(runs, id: \.id) { run in
-                                    Button("\(run.at.aomStampSeconds) · \(run.outcome.title)") { chosen = run.id }
-                                }
-                            }
-                            .fixedSize()
-                        }
-                        if let chosen, chosen == shown.id { detail(shown) }
-                        ViewThatFits(in: .horizontal) {
-                            ForEach([25, 15, 8], id: \.self) { grid(Array(runs.prefix($0).reversed()), columns: $0) }
-                        }
-                        legend(runs)
+            AOMSection("Recent Runs", detail: runs.isEmpty ? nil : "\(runs.count)") {
+                if runs.count > 8 {
+                    Button(showAll ? "Show Recent 8" : "Show All \(runs.count)") { showAll.toggle() }
+                        .buttonStyle(AOMSoftButtonStyle())
+                }
+            } content: {
+                if runs.isEmpty {
+                    if !PresetManager.isUIPreview && !AutomationRuns.shared.isReady {
+                        ProgressView("Reading run history…").controlSize(.small).padding(AOMSpace.rowInset)
+                    } else {
+                        AOMInlineEmpty(symbol: "clock.arrow.circlepath", message: "No run history for this automation yet.")
                     }
-                    .padding(AOMSpace.x4)
+                } else {
+                    ForEach(Array((showAll ? runs : Array(runs.prefix(8))).enumerated()), id: \.element.id) { index, run in
+                        Button {
+                            chosen = chosen == run.id ? nil : run.id
+                        } label: {
+                            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                                Image(systemName: run.outcome.symbol)
+                                    .foregroundStyle(run.outcome.color)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                                    Text(run.outcome.title).aomText(AOMFont.headline, AOMColor.text)
+                                    Text(run.line).aomText(AOMFont.body, AOMColor.textGuide)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(run.at.aomStampSeconds).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: chosen == run.id ? "chevron.down" : "chevron.right")
+                                    .aomText(AOMFont.callout, AOMColor.textGuide).accessibilityHidden(true)
+                            }
+                            .padding(AOMSpace.rowInset)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(AOMRowButtonStyle())
+                        .accessibilityLabel("\(run.at.aomStampSeconds), \(run.outcome.title), \(run.line)")
+                        .accessibilityValue(chosen == run.id ? "Details expanded" : "Details collapsed")
+                        .overlay(alignment: .top) { if index > 0 { AOMRowDivider() } }
+                        if chosen == run.id {
+                            detail(run).padding(AOMSpace.rowInset)
+                        }
+                    }
+                    // The richer step-history matrix remains available, but
+                    // it is not the only way to see outcomes or select a run.
+                    AOMDisclosureRows("Step Timeline", detail: "Compare outcomes across runs", isExpanded: $showTimeline) {
+                        if let newest = runs.first {
+                            let shown = runs.first { $0.id == (chosen ?? pointed) } ?? newest
+                            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                                line(shown)
+                                Menu("Choose a Run") {
+                                    ForEach(runs, id: \.id) { run in
+                                        Button("\(run.at.aomStampSeconds) · \(run.outcome.title)") {
+                                            showAll = true
+                                            chosen = run.id
+                                        }
+                                    }
+                                }
+                                .accessibilityLabel("Choose a historical run to inspect")
+                                ViewThatFits(in: .horizontal) {
+                                    ForEach([25, 15, 8], id: \.self) { grid(Array(runs.prefix($0).reversed()), columns: $0) }
+                                }
+                                legend(runs)
+                                if chosen == shown.id { detail(shown) }
+                            }.padding(AOMSpace.x3)
+                        }
+                    }
                 }
             }
         }
@@ -100,6 +148,8 @@ struct AutomationRunsSection: View {
         }
         .onChange(of: trigger.id, initial: true) { _, id in
             chosen = nil
+            showAll = false
+            showTimeline = false
             running = ActionExecutor.runningRuns(for: id)
         }
         .onReceive(NotificationCenter.default.publisher(for: ActionExecutor.runsChanged)) { note in
@@ -117,14 +167,17 @@ struct AutomationRunsSection: View {
             HStack {
                 Text(matches == nil ? "Historical steps · version unknown" : matches == true ? "Recorded steps" : "Edited since this run · current step names")
                     .aomText(AOMFont.headline, AOMColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Done") { chosen = nil }
             }
             ForEach(rows) { row in
                 HStack {
-                    Text(row.action.displayName).padding(.leading, CGFloat(min(row.depth, 3)) * AOMSpace.x3)
-                    Spacer()
+                    Text(row.action.displayName).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, CGFloat(min(row.depth, 3)) * AOMSpace.x3)
+                    Spacer(minLength: AOMSpace.x2)
                     Text(known[row.id]?.title ?? "Not recorded")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -180,7 +233,7 @@ struct AutomationRunsSection: View {
             .contentShape(Rectangle())
             .onTapGesture { point in
                 let index = Int(point.x / side) - first
-                if runs.indices.contains(index) { chosen = runs[index].id }
+                if runs.indices.contains(index) { showAll = true; chosen = runs[index].id }
             }
             .onContinuousHover { phase in
                 guard case .active(let point) = phase else { pointed = nil; return }

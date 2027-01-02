@@ -525,9 +525,9 @@ enum AOMAISSE {
         }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         switch status {
-        case 401: return "The API key was rejected (401). Check it in Settings › AI."
+        case 401: return "The API key was rejected (401). Check it in Settings › AI & Agents."
         case 403: return "Access denied (403)."
-        case 404: return "Not found (404) — check the model name and address in Settings › AI."
+        case 404: return "Not found (404) — check the model name and address in Settings › AI & Agents."
         case 429: return "Rate limited (429). Try again in a moment."
         default: return trimmed.isEmpty ? "HTTP \(status)" : String(trimmed.prefix(300))
         }
@@ -601,7 +601,7 @@ enum AOMAIClient {
             let key: String?
             do { key = try AOMAIKeychain.requestKey(for: provider, url: url) }
             catch { return failing(error.localizedDescription) }
-            if provider == .anthropic, key == nil { return failing("Add your Anthropic API key in Settings › AI.") }
+            if provider == .anthropic, key == nil { return failing("Add your Anthropic API key in Settings › AI & Agents.") }
             let firstParty = URL(string: base)?.host == "api.anthropic.com"
             let (body, betas) = anthropicBody(model: ref.model, system: system, turns: turns, effort: AOMAIConfig.effort,
                                               firstParty: firstParty)
@@ -625,7 +625,7 @@ enum AOMAIClient {
             let key: String?
             do { key = try AOMAIKeychain.requestKey(for: provider, url: url) }
             catch { return failing(error.localizedDescription) }
-            if provider.needsKey, key == nil { return failing("Add your \(provider.title) API key in Settings › AI.") }
+            if provider.needsKey, key == nil { return failing("Add your \(provider.title) API key in Settings › AI & Agents.") }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             if let key { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }

@@ -33,9 +33,9 @@ final class AOM93FileActionsTests: XCTestCase {
     }
 
     func testAFileHasOneListInOneOrder() {
-        XCTAssertEqual(list([url("a.txt")]).map(\.verb), [.open, .copy, .share, .airDrop, .makeZip, .forWindows, .quickLook, .showInFinder, .pin,
+        XCTAssertEqual(list([url("a.txt")]).map(\.verb), [.open, .copy, .share, .airDrop, .makeZip, .forWindows, .quickLook, .downloadSource, .showInFinder, .pin,
                                                           .copyPath, .copyPathAs, .moveTo, .copyTo, .removeFromShelf])
-        XCTAssertEqual(list([url("a.txt")], isShelf: false).map(\.verb), [.open, .copy, .share, .forWindows, .quickLook, .showInFinder,
+        XCTAssertEqual(list([url("a.txt")], isShelf: false).map(\.verb), [.open, .copy, .share, .forWindows, .quickLook, .downloadSource, .showInFinder,
                                                                           .copyPath, .copyPathAs, .moveToTrash])
         XCTAssertEqual(list([url("a.txt")], isPinned: true).first { $0.verb == .pin }?.title, "Unpin")
         XCTAssertEqual(list([url("a.txt"), url("b.txt")]).first { $0.verb == .copyPath }?.title, "Copy Paths")
@@ -57,6 +57,9 @@ final class AOM93FileActionsTests: XCTestCase {
         XCTAssertNil(title(.compare, [url("a.txt"), folder], folders: [folder]))
         XCTAssertNil(title(.compare, [url("a.txt"), url("b.pdf")]))
         XCTAssertNil(title(.compare, [url("a.txt")]))
+        XCTAssertNotNil(title(.downloadSource, [url("a.txt")]))
+        XCTAssertNil(title(.downloadSource, [url("a.txt"), url("b.txt")]))
+        XCTAssertNil(title(.downloadSource, [folder], folders: [folder]))
         XCTAssertNotNil(title(.convert, [url("clip.mov")]))
         XCTAssertNotNil(title(.asMarkdown, [url("plan.hwp"), url("notes.HWPX")]))
         XCTAssertNil(title(.asMarkdown, [url("plan.hwp"), url("a.txt")]))

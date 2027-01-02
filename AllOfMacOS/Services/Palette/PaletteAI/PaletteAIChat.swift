@@ -340,7 +340,7 @@ final class PaletteAIChat: ObservableObject {
             receipt.allowed = "Nothing"
         }
         if AOMAIRecordsMode.current == .never, !asked.isEmpty {
-            receipt.note = [receipt.note, "Records are off in Settings › AI"].compactMap { $0 }.joined(separator: " · ")
+            receipt.note = [receipt.note, "Records are off in Settings › AI & Agents"].compactMap { $0 }.joined(separator: " · ")
         }
         messages.append(Message(role: .assistant, text: "", model: ref.title, provider: ref.provider, receipt: receipt))
         // Counted with the answer in place: everything before the question.

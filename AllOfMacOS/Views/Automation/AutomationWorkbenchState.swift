@@ -20,7 +20,17 @@ struct AutomationEditorID: Hashable {
     }
 }
 
+/// 9.23: the steps, what came of them, and how they run. Which one is open
+/// belongs to the automation, not to the page.
+enum AutomationEditorArea: String, CaseIterable, Hashable {
+    case workflow = "Steps", runs = "Runs", options = "Options"
+
+    /// The step whose settings stand beside the list: only while the steps do.
+    func visibleStep(_ inspected: UUID?) -> UUID? { self == .workflow ? inspected : nil }
+}
+
 struct AutomationEditorDraft {
+    var area: AutomationEditorArea = .workflow
     var expandedSteps: Set<UUID> = []
     var showsInput = false
     var showsOptions = false

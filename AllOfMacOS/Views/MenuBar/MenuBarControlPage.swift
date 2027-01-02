@@ -3,12 +3,38 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// Four work areas. Less frequent preferences stay in one named menu.
+/// All work areas remain directly selectable, organized by the task they configure.
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats, scripts
     static let key = "AOMMenuBarSettingsTab"
     static let quickPanes: [Self] = [.layout, .items, .aomMenu, .stats]
     static let otherPanes = allCases.filter { !quickPanes.contains($0) }
+
+    struct NavigationGroup: Identifiable {
+        let title: String
+        let panes: [MenuBarSettingsTab]
+        var id: String { title }
+    }
+
+    static let navigationGroups = [
+        NavigationGroup(title: "Manage Menu Bar Icons", panes: [.layout, .items, .general, .bar, .hotkeys]),
+        NavigationGroup(title: "Customize AOM", panes: [.aomMenu, .stats, .weather, .scripts, .advanced])
+    ]
+
+    var navigationTitle: String {
+        switch self {
+        case .layout: "Arrange Icons"
+        case .items: "Apps and Icons"
+        case .general: "Hiding and Reveal"
+        case .bar: "Hidden Icons Bar"
+        case .hotkeys: "Keyboard Shortcuts"
+        case .aomMenu: "Panel and Menu"
+        case .stats: "System Stats"
+        case .weather: "Weather"
+        case .scripts: "Scripts"
+        case .advanced: "Advanced"
+        }
+    }
 
     var shortTitle: String {
         switch self {
@@ -99,13 +125,6 @@ struct MenuBarControlPage: View {
         tab == .layout || tab == .items || tab == .general
     }
 
-    // A healthy layout needs only the pane switcher and its two actions.
-    // Keep the full heading whenever it carries a status or a recovery action.
-    private var compactLayout: Bool {
-        tab == .layout && headline == nil && summary == nil && !showsReadAgain
-            && (layout.isSample || modules.isOn(.menuBarHider))
-    }
-
     private var guideButton: some View {
         Button { setup = true } label: {
             Label(setupDone || PresetManager.isUIPreview ? "Icon Guide" : "Set Up Icons…",
@@ -116,7 +135,7 @@ struct MenuBarControlPage: View {
 
     @ViewBuilder private var pageHeader: some View {
         if usesIconLayout {
-            AOMPageHeader(tab == .layout ? "Menu Bar Layout" : tab.shortTitle, subtitle: summary,
+            AOMPageHeader(tab.navigationTitle, subtitle: summary ?? tab.instructions,
                           status: headline.map { AOMStatus($0, tone: headerTone) }) {
                 if showsReadAgain { readAgainButton }
                 if tab == .layout, !layout.isSample, !modules.isOn(.menuBarHider), trusted {
@@ -127,7 +146,7 @@ struct MenuBarControlPage: View {
                 guideButton
             }
         } else {
-            AOMPageHeader(tab.shortTitle, subtitle: tab.instructions)
+            AOMPageHeader(tab.navigationTitle, subtitle: tab.instructions)
         }
     }
 
@@ -160,24 +179,23 @@ struct MenuBarControlPage: View {
     }
 
     var body: some View {
-        AOMPage(spacing: AOMSpace.x4) {
-            if !compactLayout { pageHeader }
-            moveFailure
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    sections
-                    Spacer(minLength: AOMSpace.x2)
-                    pageActions
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    sections
-                    HStack(spacing: AOMSpace.x2) { pageActions }
-                }
+        VStack(spacing: 0) {
+            // Keep the work areas visible while a long settings pane scrolls.
+            sections
+                .frame(maxWidth: AOMMainTab.menuBar.archetype.maxWidth, alignment: .leading)
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.vertical, AOMSpace.x2)
+                .frame(maxWidth: .infinity)
+            AOMRowDivider()
+            AOMPage(spacing: AOMSpace.x4) {
+                pageHeader
+                moveFailure
+                pane
             }
-            pane
+            .id(tab)
         }
+        .aomPageGround()
         .background { escapeToLayout }
-        .id(tab)
         .aomPage("Menu Bar")
         .aomToast(feedback)
         .aomSheet(isPresented: $setup) { MenuBarSetupGuide { setup = false } }
@@ -201,19 +219,49 @@ struct MenuBarControlPage: View {
     }
 
     private var sections: some View {
-        AOMWorkTabs("Menu bar section", selection: $tabRaw, MenuBarSettingsTab.quickPanes.map { ($0.rawValue, $0.shortTitle, $0.symbol) })
-    }
-
-    @ViewBuilder private var pageActions: some View {
-        if compactLayout { guideButton.fixedSize() }
-        settingsMenu.fixedSize()
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            ForEach(MenuBarSettingsTab.navigationGroups) { group in
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    Text(group.title).aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
+                        .accessibilityAddTraits(.isHeader)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: AOMSpace.x1)], spacing: AOMSpace.x1) {
+                        ForEach(group.panes) { area in
+                            let chosen = area == tab
+                            Button { tabRaw = area.rawValue } label: {
+                                HStack(spacing: AOMSpace.x2) {
+                                    Image(systemName: area.symbol)
+                                        .foregroundStyle(chosen ? AOMColor.accent : AOMColor.textGuide)
+                                        .accessibilityHidden(true)
+                                    Text(area.navigationTitle)
+                                        .font(AOMFont.callout.weight(chosen ? .semibold : .regular))
+                                        .foregroundStyle(chosen ? AOMColor.text : AOMColor.textGuide)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 0)
+                                    if chosen { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
+                                .padding(.horizontal, AOMSpace.x2)
+                                .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+                                .background { if chosen { AOMRowPlate(selected: true) } }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(AOMRowButtonStyle())
+                            .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
+                            .accessibilityHint(area.instructions)
+                            .help(area.instructions)
+                        }
+                    }
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Menu Bar management sections")
     }
 
     /// Esc goes back to Layout. 9.15: only the key; the Layout tab is in sight
     /// on every pane, and an arrow after the last control pointed at nothing.
     @ViewBuilder private var escapeToLayout: some View {
         if tab != .layout {
-            Button("Menu Bar Layout") { tabRaw = MenuBarSettingsTab.layout.rawValue }
+            Button(MenuBarSettingsTab.layout.navigationTitle) { tabRaw = MenuBarSettingsTab.layout.rawValue }
                 .keyboardShortcut(.cancelAction)
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -252,25 +300,6 @@ struct MenuBarControlPage: View {
         }
         .disabled(layout.busy)
         .help("Retries reading menu bar icons without moving them")
-    }
-
-    /// Only less common choices live in the menu.
-    private var settingsMenu: some View {
-        Menu {
-            ForEach(MenuBarSettingsTab.otherPanes) { pane in
-                Toggle(isOn: Binding(get: { tab == pane }, set: { _ in tabRaw = pane.rawValue })) {
-                    Label(pane.title, systemImage: pane.symbol)
-                }
-            }
-        } label: {
-            if MenuBarSettingsTab.quickPanes.contains(tab) {
-                Label("Settings", systemImage: "gearshape")
-            } else {
-                Label(tab.title, systemImage: tab.symbol)
-            }
-        }
-        .fixedSize()
-        .help("General, Bar, Hotkeys, Advanced, Weather and Scripts")
     }
 
     /// One line under the title: is hiding on, and how many apps are where.

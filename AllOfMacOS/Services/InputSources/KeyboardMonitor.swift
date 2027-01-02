@@ -311,6 +311,12 @@ class KeyboardMonitor: ObservableObject {
     /// One look into the index; most keys belong to none.
     private func noteMiss(_ shortcut: KeyboardShortcut, pausedBy reason: String?) {
         guard systemMonitoringEnabled, let candidates = shortcutIndex[shortcut], !candidates.isEmpty else { return }
+        if reason != nil {
+            for candidate in candidates {
+                let diagnostic = ShortcutDiagnosticSession.shared
+                diagnostic.note(diagnostic.forAutomation(candidate.id), .suppressed)
+            }
+        }
         if let reason { AutomationRuns.missed(candidates.map(\.id), .paused, note: reason) } else {
             AutomationRuns.missedScope(candidates.map { ($0.id, $0.appBundleID, $0.activationGroupID) })
         }

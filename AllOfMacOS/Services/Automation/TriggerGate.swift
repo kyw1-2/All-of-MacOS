@@ -1,4 +1,5 @@
 import Foundation
+import AOMCore
 
 /// The single choke point every physical or system trigger passes before its
 /// actions run (called from `ActionExecutor.fire`). Applies, in order:
@@ -25,10 +26,13 @@ enum TriggerGate {
     /// it returns false the trigger was either blocked or deferred;
     /// `redispatch` is invoked after the delay and goes through the gate again,
     /// so suppression is re-checked at the moment the actions would really run.
-    static func admit(triggerID: UUID, trigger: Trigger?, redispatch: @escaping () -> Void) -> Bool {
-        guard !ActionExecutor.inactiveTriggerIDs.contains(triggerID) else { return false }
+    static func admit(triggerID: UUID, trigger: Trigger?, diagnostic: ShortcutDiagnosticSession.Ticket? = nil,
+                      redispatch: @escaping () -> Void) -> Bool {
+        let recorder = ShortcutDiagnosticSession.shared
+        guard !ActionExecutor.inactiveTriggerIDs.contains(triggerID) else { recorder.note(diagnostic, .changed); return false }
         if let trigger = trigger ?? ActionExecutor.triggersByID[triggerID] {
             guard suppression().allows(trigger) else {
+                recorder.note(diagnostic, .suppressed)
                 AutomationRuns.missed([triggerID], .paused, note: suppression().reason(for: TriggerSuppressionKind(trigger.input))?.inHistory)
                 return false
             }
@@ -37,20 +41,21 @@ enum TriggerGate {
             let waiting = pending[triggerID] ?? []
             if !waiting.isEmpty {
                 switch trigger.executionPolicy {
-                case .ignoreWhileRunning: return false
+                case .ignoreWhileRunning: recorder.note(diagnostic, .busy); return false
                 case .restart: pending[triggerID] = []
-                case .parallel: guard waiting.count < 4 else { return false }
+                case .parallel: guard waiting.count < 4 else { recorder.note(diagnostic, .busy); return false }
                 }
             }
+            recorder.note(diagnostic, .waiting)
             let token = UUID()
             pending[triggerID, default: []].insert(token)
             schedule(Double(min(delay, 600_000)) / 1000) {
-                guard pending[triggerID]?.remove(token) != nil else { return }
+                guard pending[triggerID]?.remove(token) != nil else { recorder.note(diagnostic, .changed); return }
                 if pending[triggerID]?.isEmpty == true { pending.removeValue(forKey: triggerID) }
                 // A changed binding or an app/group that no longer matches cannot
                 // send a delayed action into the new foreground application.
-                guard ActionExecutor.triggersByID[triggerID] == trigger,
-                      ActionExecutor.isTriggerActive(trigger) else { return }
+                guard ActionExecutor.triggersByID[triggerID] == trigger else { recorder.note(diagnostic, .changed); return }
+                guard ActionExecutor.isTriggerActive(trigger) else { recorder.note(diagnostic, .wrongScope); return }
                 delayElapsed.insert(triggerID)
                 defer { delayElapsed.remove(triggerID) }
                 redispatch()

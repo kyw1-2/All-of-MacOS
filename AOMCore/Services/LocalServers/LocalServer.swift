@@ -9,6 +9,7 @@ public struct LocalServer: Identifiable, Equatable, Sendable {
     public var started: UInt64
     public var name: String
     public var ports: [ListeningPort]
+    public var endpoints: [ListeningEndpoint]
     /// The project's folder: the nearest one over the working folder with a
     /// project file in it, else the working folder.
     public var folder: String?
@@ -18,9 +19,9 @@ public struct LocalServer: Identifiable, Equatable, Sendable {
 
     public var id: String { "\(pid).\(started)" }
 
-    public init(pid: pid_t, started: UInt64, name: String, ports: [ListeningPort], folder: String?, isSystem: Bool, isProtected: Bool) {
+    public init(pid: pid_t, started: UInt64, name: String, ports: [ListeningPort], folder: String?, isSystem: Bool, isProtected: Bool, endpoints: [ListeningEndpoint] = []) {
         self.pid = pid; self.started = started; self.name = name; self.ports = ports
-        self.folder = folder; self.isSystem = isSystem; self.isProtected = isProtected
+        self.folder = folder; self.isSystem = isSystem; self.isProtected = isProtected; self.endpoints = endpoints
     }
 
     public var startDate: Date { Date(timeIntervalSince1970: Double(started) / 1_000_000) }

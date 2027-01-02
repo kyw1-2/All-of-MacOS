@@ -597,7 +597,7 @@ final class AOMMenuShelfController: ObservableObject {
         }
     }
 
-    private static let keptItemRetry = "Check it in Menu Bar › Layout."
+    private static let keptItemRetry = "Check it in Menu Bar › Arrange Icons."
     private var pendingOpen: String?
 
     private func finishPendingOpen() {

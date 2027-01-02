@@ -1687,24 +1687,7 @@ final class SystemToolsModel: ObservableObject {
     }
 
     func ejectMenu() {
-        let volumes = DiskTools.volumes().filter(\.isEjectable)
-        let menu = NSMenu()
-        menu.addItem(SystemToolMenuItem(title: "Eject All Disks") {
-            self.runAction(.eject, .ejectAllDisks, success: "Disks ejected (or none to eject)", failure: "A disk could not be ejected; a file on it may be open.")
-        })
-        if !volumes.isEmpty {
-            menu.addItem(.separator())
-            for volume in volumes {
-                let item = SystemToolMenuItem(title: "\(volume.name) — \(SystemStatus.size(volume.available)) free of \(SystemStatus.size(volume.total))") {
-                    self.runInBackground(.eject, { try NSWorkspace.shared.unmountAndEjectDevice(at: volume.url) }) { _ in
-                        self.succeed(.eject, "Ejected \(volume.name)")
-                    }
-                }
-                item.image = (NSWorkspace.shared.icon(forFile: volume.url.path).copy() as? NSImage).map { $0.size = NSSize(width: 16, height: 16); return $0 }
-                menu.addItem(item)
-            }
-        }
-        popUp(menu)
+        AOMEjectDiagnosticsWindow.show()
     }
 
 

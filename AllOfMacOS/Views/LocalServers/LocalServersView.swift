@@ -103,7 +103,7 @@ struct LocalServerRow: View {
     private var isOpenToNetwork: Bool { server.ports.contains(where: \.isOpenToNetwork) }
 
     private var place: String {
-        guard let folder = server.folder else { return isOpenToNetwork ? "Open to your network" : "This Mac only" }
+        guard let folder = server.folder else { return isOpenToNetwork ? "Non-loopback bind" : "Loopback or unknown bind" }
         return (folder as NSString).abbreviatingWithTildeInPath
     }
 
@@ -119,8 +119,8 @@ struct LocalServerRow: View {
                     Text(server.name).aomText(AOMFont.headline, AOMColor.text).lineLimit(1).truncationMode(.middle)
                     if isOpenToNetwork {
                         Image(systemName: "wifi").aomText(AOMFont.caption, AOMColor.textSecondary)
-                            .help("Other devices on your network can reach it")
-                            .accessibilityLabel("Open to your network")
+                            .help("Non-loopback bind observed. Reachability has not been tested.")
+                            .accessibilityLabel("Non-loopback bind observed; reachability unverified")
                     }
                 }
                 Text(place).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).truncationMode(.middle).help(server.folder ?? place)

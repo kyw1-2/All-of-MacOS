@@ -74,6 +74,12 @@ final class DownloadNotice: AOMExtraService {
         else { NSWorkspace.shared.activateFileViewerSelecting(files.filter { FileManager.default.fileExists(atPath: $0.path) }) }
     }
 
+    func openSource() {
+        guard let done, done.words == Self.downloaded, done.files.count == 1, let file = done.files.first else { return }
+        dismiss()
+        DownloadSourceWindow.show(file)
+    }
+
     func putOnShelf() {
         guard let files = done?.files.filter({ FileManager.default.fileExists(atPath: $0.path) }) else { return }
         dismiss()
@@ -90,6 +96,7 @@ final class DownloadNotice: AOMExtraService {
             AOMLiveActivity(id: done.activityID, kind: .transfer, symbol: done.words == Self.downloaded ? "arrow.down.circle.fill" : "waveform", leading: MenuBarTokenLine.cut(Self.name(done.files), to: 22),
                             trailing: "Done", detail: done.words, tone: .done,
                             actions: [.init(id: "open", title: done.files.count == 1 ? "Open" : "Show")]
+                                + (done.words == Self.downloaded && done.files.count == 1 ? [.init(id: "source", title: "Download Source")] : [])
                                 + (AOMModuleSwitches.shared.isOn(.files) ? [.init(id: "shelf", title: "Put on Shelf")] : []), since: done.at)
         }
     }
