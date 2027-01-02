@@ -8,6 +8,22 @@ import XCTest
 final class BackendPermissionDemand20270102Tests: XCTestCase {
     private struct Counts { var calls = 0; var active = 0; var peak = 0 }
 
+    func testUnlockStartsAnIdlePermissionClockUsingThePublishedValue() async {
+        let session = NotificationCenter()
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: session, locked: true)
+        let started = expectation(description: "permission read after unlock")
+        let watch = AOMAccessWatch(screen: screen, interval: 30) {
+            started.fulfill()
+            return []
+        }
+        let follower = Task { await watch.follow() }
+        await Task.yield()
+        session.post(name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        await fulfillment(of: [started], timeout: 3)
+        follower.cancel()
+        await follower.value
+    }
+
     func testVisibilityChangesWaitForUninterruptiblePermissionRead() async {
         let session = NotificationCenter()
         let screen = AOMScreenUse(workspace: NotificationCenter(), session: session)
