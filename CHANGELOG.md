@@ -1,3 +1,13 @@
+## [9.29.0] - 2027-01-02 — What belongs together ends together
+
+- **Automations stop whole.** Stopping an automation also stops the script it started, and a late result no longer changes a variable. A wait ends at its own time limit even when a disk doesn't answer. Up to 32 scripts run side by side, as the helper always allowed; AOM refused the third.
+- **Typing stays where it began.** A Type Text or Paste step that repeats or retries stops when another app comes to the front.
+- **Move Window to Desktop lets go.** The held window is released when the automation is stopped or the Mac is locked, and the shortcut isn't pressed in another app.
+- **Schedules keep their time** through sleep, a change of time zone and daylight saving: a daily automation runs once that day, and an interval goes on from where it was.
+- **Window layouts** saved in a backup show at once after Restore, and the next edit no longer writes the old list over them. Putting many windows back leaves the rest of AOM free to answer.
+- **Backups:** only a settings file this version knows can clear a setting. A preset is read back in its saved form before it replaces the one in use.
+- **Ask AI and AOM's tools for agents** hide a whole credential, not only its beginning, and AOM's own access tokens too. Provider errors that repeat an API key are not shown or logged. An agent's answer is complete as soon as the agent ends.
+
 ## [9.28.0] - 2027-01-02 — One thing leads each page
 
 - **DeepSeek Harness usage is gone from AOM.** Agent Limits, the menu bar rings, Settings, samples and the usage reader no longer include the DSH add-on or its `dsh-codex.json` file. Claude Code, Codex and Antigravity remain.

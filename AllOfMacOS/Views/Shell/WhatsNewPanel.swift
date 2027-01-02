@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.29
+        Item(version: "9.29.0", symbol: "stop.circle", title: "Automations Stop Whole",
+             detail: "Stopping one also stops the script it started and lets go of the window it was moving. Repeated typing stays in the app where it began.",
+             note: "Improved"),
+        Item(version: "9.29.0", symbol: "calendar.badge.clock", title: "Schedules Keep Their Time",
+             detail: "Sleep, another time zone and daylight saving no longer make a daily automation run twice or not at all.",
+             note: "Improved"),
         // 9.28
         Item(version: "9.28.0", symbol: "macwindow", title: "One Thing Leads Each Page",
              detail: "Pictures, lists and readings start higher, with fewer buttons over them. In Capture the other ways to capture are in More; in Menu Bar six settings are in All Settings; in Recap two actions are in the ··· menu.",
