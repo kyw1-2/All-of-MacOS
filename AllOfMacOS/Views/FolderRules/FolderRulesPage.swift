@@ -505,7 +505,7 @@ struct FolderRulesListColumn: View {
         AOMListColumn(header: {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 HStack {
-                    Text("Folders & Rules").font(AOMFont.section).accessibilityAddTraits(.isHeader)
+                    Text("Folders").font(AOMFont.section).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Add Folder…", systemImage: "folder.badge.plus") { model.addFolder() }
                         .buttonStyle(AOMSoftButtonStyle())
@@ -648,9 +648,7 @@ struct FolderRulesListColumn: View {
 
     private func ruleRow(_ rule: FolderRule, position: Int) -> some View {
         let name = rule.name.isEmpty ? "Untitled rule" : rule.name
-        let scope = rule.includeSubfolders ? "Includes subfolders" : "This folder only"
-        let state = rule.isEnabled ? "Automatic on" : "Automatic off"
-        return AOMListRow(name, detail: FolderRulesText.summary(rule) + "\n" + state + " · " + scope, detailLines: 3) {
+        return AOMListRow(name, detail: FolderRulesText.summary(rule), detailLines: 2) {
             if rule.problems.isEmpty {
                 Text(position.formatted()).font(AOMFont.metric.monospacedDigit())
                     .accessibilityLabel("Priority \(position)")

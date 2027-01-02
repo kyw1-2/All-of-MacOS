@@ -320,14 +320,14 @@ struct AOMTodayWorkCard: View {
     private var starters: [AOMTodayNote] {
         let keys = ClipboardShortcuts.shared.shortcut(for: .history)?.displayString
         return [
-            AOMTodayNote(id: "start.automation", symbol: "bolt.fill", tint: .amber, title: "New Automation",
-                         detail: "Choose a trigger and one or more actions", button: "New…", run: newAutomation),
-            AOMTodayNote(id: "start.clipboard", symbol: AOMModule.clipboard.identity.symbol, tint: AOMModule.clipboard.tint, title: "Clipboard History",
-                         detail: keys.map { "Open with \($0)" } ?? "Find earlier saved copies", button: "Open") {
+            AOMTodayNote(id: "start.automation", symbol: "bolt.fill", tint: .amber, title: "Give a gesture or a key something to do",
+                         detail: "Swipe or press, and AOM runs it", button: "New…", run: newAutomation),
+            AOMTodayNote(id: "start.clipboard", symbol: AOMModule.clipboard.identity.symbol, tint: AOMModule.clipboard.tint, title: "What you copy is kept",
+                         detail: keys.map { "\($0) brings any of it back" } ?? "Clipboard History brings any of it back", button: "Open") {
                 ClipboardPanelController.shared.show()
             },
-            AOMTodayNote(id: "start.rules", symbol: AOMModule.folderRules.identity.symbol, tint: AOMModule.folderRules.tint, title: "Folder Rules",
-                         detail: "Set conditions and actions for selected folders", button: "Set Up") { openPage(.folderRules) },
+            AOMTodayNote(id: "start.rules", symbol: AOMModule.folderRules.identity.symbol, tint: AOMModule.folderRules.tint, title: "Let a folder sort itself",
+                         detail: "New files go where your rule says", button: "Set Up") { openPage(.folderRules) },
         ]
     }
 }
@@ -451,19 +451,15 @@ struct AOMTodayRecordingLine: View {
 
 /// How many quick actions sit side by side, and how many before Show All.
 enum AOMTodayActionGrid {
-    /// Comfortable row labels/shortcut text, not a wall of six equal cards.
+    /// Reserve the disclosure even before deciding how many actions to fold.
+    /// The grid itself has x2 gaps, and the disclosure sits x1 away from it.
     static func columns(width: CGFloat) -> Int {
-        switch width {
-        case 1050...: 4
-        case 744...: 3
-        case 496...: 2
-        default: 1
-        }
+        let available = max(0, width - AOMIcon.hitArea - AOMSpace.x1)
+        return min(6, max(2, Int((available + AOMSpace.x2) / (AOMSize.todayChip + AOMSpace.x2))))
     }
 
-    /// Four to six immediately visible commands; the rest stay one explicit
-    /// Show All action away regardless of window width.
-    static func foldedCount(columns: Int) -> Int { min(6, max(4, columns * 2)) }
+    /// Pure: one row, or two where a row holds few.
+    static func foldedCount(columns: Int) -> Int { columns >= 5 ? columns : columns * 2 }
 }
 
 /// Ways to start something, one row of buttons under the Mac's instruments;
@@ -478,12 +474,7 @@ struct AOMTodayActions<Tiles: View>: View {
 
     var body: some View {
         if total > 0 {
-            VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Quick Actions").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Text("\(total) available").aomText(AOMFont.callout, AOMColor.textGuide)
-                    Spacer(minLength: 0)
-                }
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2 + AOMSpace.x0_5), count: columns),
                           alignment: .leading, spacing: AOMSpace.x2 + AOMSpace.x0_5) { tiles }
                 // 9.16: three dots at the end of the row didn't say that more
@@ -495,8 +486,6 @@ struct AOMTodayActions<Tiles: View>: View {
                     }
                 }
             }
-            .padding(AOMSpace.x3)
-            .aomCardBackground()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Quick Actions")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -512,7 +501,6 @@ struct AOMTodayActionTile: View {
     let symbol: String
     let tint: Color
     var active = true
-    var verb: String? = nil
     let note: String
     var state: AOMRunState = .idle
     let help: String
@@ -523,36 +511,15 @@ struct AOMTodayActionTile: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AOMSpace.x3) {
-                if state == .running {
-                    ProgressView().controlSize(.small).frame(width: AOMIcon.hitArea)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: failed ? AOMTone.danger.symbol : symbol)
-                        .font(AOMFont.section.weight(.medium))
-                        .foregroundStyle(failed ? AOMColor.danger : active ? tint : AOMColor.textGuide)
-                        .frame(width: AOMIcon.hitArea).accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                    Text(title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(words).aomText(AOMFont.callout, failed ? AOMColor.dangerText : AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                if let verb { Text(verb).aomText(AOMFont.callout.weight(.medium), AOMColor.text) }
-            }
-            .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x2)
-            .frame(maxWidth: .infinity, minHeight: AOMSize.rowDouble, alignment: .leading)
-            .contentShape(Rectangle())
+            AOMModuleFace(title: title, detail: words, symbol: failed ? AOMTone.danger.symbol : symbol,
+                          tint: failed ? AOMColor.danger : active ? tint : AOMColor.textSecondary, isBusy: state == .running,
+                          detailInk: failed ? AOMColor.dangerText : nil)
         }
-        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+        .buttonStyle(AOMModuleButtonStyle())
         .help(help)
-        .accessibilityLabel(verb.map { "\($0) \(title)" } ?? title)
+        .accessibilityLabel(title)
         .accessibilityValue(words)
     }
-
 }
 
 /// Drag a built-in action onto another to put it in front of it.
@@ -563,7 +530,7 @@ struct AOMQuickActionReorder: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .aomDropTarget(targeted, radius: AOMRadius.control)
+            .aomDropTarget(targeted, radius: AOMSize.module / 2)
             .draggable(kind.rawValue)
             .dropDestination(for: String.self) { items, _ in
                 guard let dragged = items.first.flatMap(WorkspaceQuickActionKind.init(rawValue:)), dragged != kind else { return false }

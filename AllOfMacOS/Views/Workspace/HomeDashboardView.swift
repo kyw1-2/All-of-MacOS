@@ -191,7 +191,7 @@ struct AOMHomeView: View {
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
         return AOMTodaySection(fit: fit, shows: layout.shows, hasLive: stores.value.recording || !running.isEmpty,
-                               blocker: blocker(hero), statusText: hero.sentence, fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
+                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
                                openPage: { appState.selectedMainTab = $0 }, newAutomation: newAutomation,
                                customize: { showsCustomize = true }, say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
@@ -398,7 +398,7 @@ struct AOMHomeView: View {
     private func pinTile(_ trigger: Trigger) -> some View {
         let command = WorkspacePinnedCommand(trigger)
         return AOMTodayActionTile(title: trigger.displayName, symbol: trigger.actions.first?.actionType.iconName ?? "bolt.fill",
-                                  tint: AOMColor.text, active: command.canRun, verb: command.canRun ? "Run" : "Open",
+                                  tint: AOMColor.text, active: command.canRun,
                                   note: command.shortcut ?? (command.canRun ? "Run" : "Open to edit"),
                                   state: runStates[trigger.id] ?? .idle,
                                   // A long name takes the line the keys stand on: they are here as well.

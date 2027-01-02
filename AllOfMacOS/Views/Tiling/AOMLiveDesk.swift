@@ -25,7 +25,6 @@ struct AOMLiveDesk: View {
     /// 9.16.0: the list's search, the display the places are on, and what
     /// didn't go where it was sent.
     @State private var query = ""
-    @AppStorage("AOMTilingShowsDesktopMap") private var showsDesktopMap = true
     @State private var goal: Int?
     @State private var failure: Failure?
     @Environment(\.aomReduceMotion) private var reduceMotion
@@ -48,43 +47,16 @@ struct AOMLiveDesk: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            canvas
             if !desk.isAllowed {
                 notice("AOM can't see your windows", "Allow Accessibility to move them from here.", button: "Allow…") { _ = AOMPermission.accessibility.openSettings() }
-            } else if !desk.isRead {
-                HStack(spacing: AOMSpace.x2) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading the open windows…").aomText(AOMFont.callout, AOMColor.textGuide)
-                }
-                .accessibilityElement(children: .combine)
-            } else if desk.windows.isEmpty {
+            } else if desk.isRead, desk.windows.isEmpty {
                 notice("No window to place on this Space", "Open one, or come back from another app.", button: nil) {}
             } else {
-                // Choose by title even when several windows overlap on the map.
-                // The bounded, searchable list and its action area stay adjacent.
-                list
                 places
-                if chosen == nil {
-                    Text("Select a window above to choose its position or display.")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                }
+                if desk.isRead { list }
             }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                Button {
-                    showsDesktopMap.toggle()
-                    if !showsDesktopMap { focused = false; held = nil }
-                } label: {
-                    Label(showsDesktopMap ? "Hide Desktop Map" : "Show Desktop Map and Drag Windows",
-                          systemImage: showsDesktopMap ? "chevron.down" : "rectangle.on.rectangle")
-                }
-                .accessibilityValue(showsDesktopMap ? "Expanded" : "Collapsed")
-                .help("The map shows real displays and lets you drag a window to another position.")
-                if showsDesktopMap {
-                    canvas
-                    if chosen != nil { Text(Self.keys(displays: desk.displays.count)).aomText(AOMFont.callout, AOMColor.textGuide) }
-                }
-            }
-            AOMDeskLayouts(say: say, manage: manageLayouts, save: keep,
-                           saveAllowed: desk.isAllowed && desk.isRead && !desk.windows.isEmpty) { desk.look() }
+            AOMDeskLayouts(say: say, manage: manageLayouts) { desk.look() }
         }
         .aomOnPageVisibilityChange { desk.follow($0) }
         .onChange(of: desk.chosen) { _, _ in goal = nil }
@@ -234,7 +206,7 @@ struct AOMLiveDesk: View {
         AOMDeskWindowList(groups: AOMDeskWindowList.groups(desk.windows, displays: desk.displays.map { ($0.id, $0.info.name) }, query: query,
                                                            home: { desk.display(of: $0)?.id }, place: { place(of: $0)?.rawValue }),
                           total: desk.windows.count, showsDisplays: desk.displays.count > 1, query: $query,
-                          chosen: $desk.chosen, place: { keyed = .leftHalf })
+                          chosen: $desk.chosen, place: { focused = true })
     }
 
     /// Where the places put the window: the display that was picked, or the one
@@ -287,20 +259,19 @@ struct AOMLiveDesk: View {
         if let window = chosen {
             let now = place(of: window)
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                AOMSectionTitle("Place Selected Window")
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x3) {
-                        name(window)
-                        Spacer(minLength: AOMSpace.x2)
-                        targetDisplay(window)
-                    }
+                    HStack(spacing: AOMSpace.x3) { name(window); Spacer(minLength: AOMSpace.x2); buttons(window, now) }
                     VStack(alignment: .leading, spacing: AOMSpace.x2) {
                         name(window)
-                        targetDisplay(window)
+                        buttons(window, now)
                     }
                 }
-                Text("Choose a position to move just this window.").aomText(AOMFont.callout, AOMColor.textGuide)
-                buttons(window, now)
+                HStack(spacing: AOMSpace.x3) {
+                    Text(Self.keys(displays: desk.displays.count))
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    Spacer(minLength: AOMSpace.x2)
+                    if desk.displays.count > 1 { goalPicker(window) }
+                }
                 if let failure, failure.window == window.id {
                     AOMNotice(.warning, "It didn’t move", detail: failure.text) {
                         Button("Try Again", action: failure.retry)
@@ -311,14 +282,6 @@ struct AOMLiveDesk: View {
             .padding(AOMSpace.x3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .aomCardBackground()
-        }
-    }
-
-    @ViewBuilder private func targetDisplay(_ window: AOMDesk.Window) -> some View {
-        if desk.displays.count > 1 { goalPicker(window) }
-        else if let target = destination(of: window) {
-            Label("Place on: \(target.info.name)", systemImage: "display")
-                .aomText(AOMFont.callout, AOMColor.textGuide)
         }
     }
 
@@ -346,47 +309,39 @@ struct AOMLiveDesk: View {
     }
 
     private func buttons(_ window: AOMDesk.Window, _ now: CustomSnapZone.Layout?) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.placeButton.width + AOMSpace.x2),
-                                         spacing: AOMSpace.x2)], spacing: AOMSpace.x2) {
-                ForEach(Self.quick, id: \.self) { layout in
-                    Button { place(window, layout) } label: {
-                        AOMLayoutDiagram(layout: layout, highlighted: now == layout)
-                            .frame(width: AOMSize.placeShape.width, height: AOMSize.placeShape.height)
-                            .frame(width: AOMSize.placeButton.width, height: AOMSize.placeButton.height)
-                            .background { if now != layout { Capsule().fill(AOMColor.controlFill(scheme)) } }
-                    }
-                    .buttonStyle(PlaceButtonStyle(name: Self.short(layout), lit: now == layout, pointed: pointed == layout))
-                    .focused($keyed, equals: layout)
-                    .onHover { inside in
-                        if inside { pointed = layout } else if pointed == layout { pointed = nil }
-                    }
-                    .help(layout.rawValue)
-                    .accessibilityLabel(layout.rawValue)
-                    .accessibilityHint("Moves the selected window to this position")
-                    .accessibilityAddTraits(.aomSelected(now == layout, base: .isButton))
+        HStack(spacing: AOMSpace.x2) {
+            ForEach(Self.quick, id: \.self) { layout in
+                Button { place(window, layout) } label: {
+                    AOMLayoutDiagram(layout: layout, highlighted: now == layout)
+                        .frame(width: AOMSize.placeShape.width, height: AOMSize.placeShape.height)
+                        .frame(width: AOMSize.placeButton.width, height: AOMSize.placeButton.height)
+                        // 9.12: they stand on a white pane, where white glass can't be seen.
+                        .background { if now != layout { Capsule().fill(AOMColor.controlFill(scheme)) } }
                 }
+                .buttonStyle(PlaceButtonStyle(name: Self.short(layout), lit: now == layout, pointed: pointed == layout))
+                .focused($keyed, equals: layout)
+                .onHover { inside in
+                    if inside { pointed = layout } else if pointed == layout { pointed = nil }
+                }
+                .help(layout.rawValue)
+                .accessibilityLabel(layout.rawValue)
+                .accessibilityAddTraits(.aomSelected(now == layout, base: .isButton))
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) { extraPlaces(window) }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) { extraPlaces(window) }
+            Menu("More") {
+                ForEach(Self.more, id: \.0) { group in
+                    Section(group.0) { ForEach(group.1, id: \.self) { layout in Button(layout.rawValue) { place(window, layout) } } }
+                }
+                Divider()
+                if desk.displays.count > 1 { Button("Move to Next Display") { desk.moveToNextDisplay(window) { told(window, $0, "Next Display") } } }
+                Button("Bring to Front") { desk.bringForward(window) }
             }
+            .menuStyle(AOMSoftMenuStyle())
+            .fixedSize()
+            Button("Save Layout", systemImage: "plus", action: keep)
+                .help("Save the positions of all windows")
         }
-        .controlSize(.regular)
-    }
-
-    @ViewBuilder private func extraPlaces(_ window: AOMDesk.Window) -> some View {
-        Menu("More Positions") {
-            ForEach(Self.more, id: \.0) { group in
-                Section(group.0) { ForEach(group.1, id: \.self) { layout in Button(layout.rawValue) { place(window, layout) } } }
-            }
-        }
-        .menuStyle(AOMSoftMenuStyle())
+        .controlSize(.large)
         .fixedSize()
-        if desk.displays.count > 1 {
-            Button("Move to Next Display") { desk.moveToNextDisplay(window) { told(window, $0, "Next Display") } }
-        }
-        Button("Bring to Front") { desk.bringForward(window) }
     }
 
     private func keep() {
@@ -569,12 +524,10 @@ private struct AOMDeskWindow: View {
 
 // MARK: - Layouts kept
 
-/// Saved layouts apply to all windows, separate from the selected-window controls.
+/// Only saved layouts have previews. Save lives beside the window controls.
 struct AOMDeskLayouts: View {
     let say: (String, AOMTone, (() -> Void)?) -> Void
     let manage: () -> Void
-    let save: () -> Void
-    let saveAllowed: Bool
     let moved: () -> Void
     @State private var layouts = WindowManager.shared.layouts
     @State private var review: Review?
@@ -587,12 +540,7 @@ struct AOMDeskLayouts: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            AOMSectionTitle("Saved Window Layouts", detail: "Keep or restore the positions of all windows.") {
-                Button("Manage…", action: manage).help("Manage saved window layouts")
-                Button("Save Current Layout", systemImage: "plus", action: save)
-                    .disabled(!saveAllowed)
-            }
+        Group {
             if !layouts.isEmpty {
                 ScrollView(.horizontal) {
                     HStack(spacing: AOMSpace.x3) {
@@ -605,13 +553,11 @@ struct AOMDeskLayouts: View {
                                     Button("Manage Saved Windows…", action: manage)
                                 }
                         }
+                        AOMIconButton("ellipsis", label: "Manage Saved Windows…", action: manage)
                     }
                     .padding(AOMSpace.x0_5)
                 }
-                .scrollIndicators(.automatic)
-            } else {
-                Text("No saved layouts. Save the current positions to return to them later.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                .scrollIndicators(.never)
             }
         }
         .onReceive(WindowManager.shared.$layouts) { layouts = $0 }

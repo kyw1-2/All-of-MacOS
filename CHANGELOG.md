@@ -5,12 +5,12 @@
 The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.
 
 - **All Tools** has its own row in the sidebar, under Today, and an item in the View menu. Pages and the smaller utilities are listed together by what you want to do, and search covers both.
-- **Today** says every permission that is missing, not only the first, and never folds something urgent away. Quick actions have room for their whole names and keys.
+- **Today** says every permission that is missing, not only the first, and never folds something urgent away.
 - **Files** is in four parts: Workspace, File Tools, Finder & Setup and Activity. All thirty tools are on the page and can be searched.
 - **Automation**: the name, Run and the parts (Steps, Runs, Options) stay in place while the steps scroll. Runs lists what happened before, a run that is going can be opened from any part, and a missing permission or a pause shows over the whole page.
 - **Folder Rules**: a rule has two parts, its settings and what it would match, with a file test beside them. A narrow window shows the list and the rule one after the other. Three or more things that need you fold into one line.
 - **Focus** is in five parts: session, timers, break reminders, apps and memory, activity. The plan says when it will end.
-- **Window Tiling and Menu Bar**: windows and icons can also be handled as a list beside the map and the lanes. Every Menu Bar setting is named on the page.
+- **Menu Bar**: every setting is named on the page, and icons can also be moved from a list beside the lanes.
 - **Clipboard, Capture and Text Actions**: a text action shows its keys and a preview in the list, ⌘F searches them, and the actions for a clip are named.
 - **Audio**: devices by task (everyday sound, microphone, system, advanced). The headphone curve says whether it is really applied to what plays.
 - **System Tools** opens on the current readings. A battery value macOS didn't confirm says so.

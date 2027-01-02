@@ -12,7 +12,6 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     let hasLive: Bool
     /// Why AOM isn't doing its work, first among what waits.
     let blocker: AOMTodayNote?
-    let statusText: String
     let fixes: [AOMTodayNote]
     /// The last line's words: which cards there still are.
     let customizeTitle: String
@@ -34,7 +33,6 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     @State private var isVisible = false
     @State private var showsWholeDay = false
     @State private var showsAllWaiting = false
-    @AppStorage("AOMTodayTimelineExpanded") private var showsTimeline = false
     /// The hour the day's line is held at; nil at now.
     @State private var look: Double?
     /// Goes up when Return asks for the first thing in the row.
@@ -43,25 +41,25 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     @StateObject private var made = WorkspaceValueProjection(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
     @Environment(\.aomReduceMotion) private var reduceMotion
 
+    private static var gap: CGFloat { AOMSpace.x3 }
 
     var body: some View {
         let rows = source.board(now: clock)
-        let urgent = [blocker].compactMap { $0 } + fixes.filter { !$0.id.hasPrefix("suggest.") }
-        let other = asking(rows) + fixes.filter { $0.id.hasPrefix("suggest.") }
-        let notes = urgent + other
-        return VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+        VStack(alignment: .leading, spacing: Self.gap) {
+            let notes = waiting(rows)
             head(notes)
-            if !notes.isEmpty { waitingRows(notes, criticalCount: urgent.count) }
-            nowAndNext(rows, agendaLeads: true)
+            if !notes.isEmpty && !fit.inlineRequest(count: notes.count) { waitingRows(notes) }
+            // 9.10: each thing on a pane of its own, as in the menu bar panel.
             if shows(.quickActions) { actions }
-            // Agent usage keeps its independent account rows but no longer
-            // competes with today's agenda inside a second dense column.
-            AOMTodayAgentLine(now: clock)
-            if shows(.work) { workCard(compact: true) }
+            // 9.12: what is next comes before how the Mac is.
+            lists(rows)
             if shows(.thisMac) { AOMTodayMacStrip(inOneRow: fit.cardsSideBySide) { openPage(.tools) } }
+            if shows(.day) { day }
+            if shows(.weather) { AOMTodayWeatherCard(now: clock) }
             folded
-            if shows(.day) || shows(.weather) { timelineDetails }
-            if showsInvitation { Button(customizeTitle, action: customize).buttonStyle(AOMSoftButtonStyle()) }
+            // 9.16: Customize is one button, by the title; the invitation stands
+            // here only while no card is on.
+            if showsInvitation { AOMCardLink(customizeTitle, symbol: nil, action: customize) }
         }
         .aomObserving(observation)
         .onAppear {
@@ -94,29 +92,58 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 
     private func head(_ notes: [AOMTodayNote]) -> some View {
         let date = clock.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        return HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x4) {
+        return HStack(spacing: AOMSpace.x4) {
             VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                Text(date).aomText(AOMFont.section, AOMColor.text)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
-                    Label(statusText, systemImage: blocker == nil ? "checkmark.circle" : "exclamationmark.circle")
-                        .aomText(AOMFont.body.weight(.medium), blocker == nil ? AOMColor.textGuide : AOMColor.warningText)
-                    if !notes.isEmpty {
-                        Text("\(notes.count) to review").aomText(AOMFont.callout, AOMColor.textGuide)
-                    }
-                }
+                Text(date).aomText(AOMFont.hero, AOMColor.text)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if shows(.work), work.work.isToday, let sentence = work.work.tally.sentence {
-                    Text(sentence).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(sentence).aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .layoutPriority(1)
-            Spacer(minLength: 0)
+            // Settings offers the weather here; small, and gone when it is off.
             AOMWeatherChip()
+            Spacer(minLength: 0)
+            if fit.inlineRequest(count: notes.count), let note = notes.first {
+                AOMTodayNoteRow(note: note)
+                    .frame(maxWidth: AOMSize.drawerWidth.upperBound)
+            }
         }
+        .padding(.bottom, AOMSpace.x1)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.head", ["runs": work.work.tally.runs, "today": work.work.isToday])
 #endif
+    }
+
+    // MARK: The two lists
+
+    @ViewBuilder private func lists(_ rows: [AOMBoardItem]) -> some View {
+        let next = AOMTodayBoard.nowAndNext(rows, limit: AOMTodayLayout.agendaLimit).rows
+        if shows(.work), fit.listsSideBySide {
+            let leads = AOMTodayLayout.agendaLeads(rows: next.count, hasLive: hasLive)
+            // 9.10: what is next and what was done on one pane, told apart by
+            // the room between them. Two or three cards with an edge each
+            // made a dashboard of it.
+            HStack(alignment: .top, spacing: AOMSpace.x2) {
+                nowAndNext(rows, agendaLeads: leads)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                VStack(alignment: .leading, spacing: 0) {
+                    if leads { AOMTodayAgentLine(now: clock) }
+                    workCard(compact: leads ? AOMTodayAgentLine.isShown(at: clock) : !hasLive && next.isEmpty)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .aomCardBackground()
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                nowAndNext(rows, agendaLeads: false)
+                if shows(.work) { workCard() }
+            }
+            .aomCardBackground()
+        }
     }
 
     private func workCard(compact: Bool = false) -> some View {
@@ -128,29 +155,31 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     private func nowAndNext(_ rows: [AOMBoardItem], agendaLeads: Bool) -> some View {
         let short = agendaLeads ? AOMTodayBoard.nowAndNext(rows, limit: AOMTodayLayout.agendaLimit) : AOMTodayBoard.nowAndNext(rows)
         let shown = showsWholeDay ? rows.filter { $0.status != .waiting } : short.rows
-        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    nextTitle(short)
-                    Spacer(minLength: 0)
-                    HStack(spacing: AOMSpace.x2) { starters }.fixedSize()
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    nextTitle(short)
-                    AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) { starters }
-                }
-            }
+        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            if !agendaLeads { AOMTodayAgentLine(now: clock, standsAlone: false) }
             if !shown.isEmpty || hasLive {
+                // 9.12: what can be started stands by the title; at the foot it was
+                // the last thing seen, and cut off in a low window.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) {
+                        nextTitle(short)
+                        Spacer(minLength: 0)
+                        HStack(spacing: AOMSpace.x2) { starters }.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        nextTitle(short)
+                        AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) { starters }
+                    }
+                }
                 VStack(spacing: 0) {
                     live
                     ForEach(shown) { item in AOMBoardRow(item: item, now: clock, open: opener(of: item), actions: source.actions(of: item)) }
                 }
-            } else {
-                Text("No upcoming items observed.").aomText(AOMFont.body, AOMColor.textGuide)
+                .padding(.horizontal, -AOMSpace.x2)
             }
+            if shown.isEmpty && !hasLive { AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) { starters } }
         }
-        .padding(AOMSpace.x3)
-        .aomCardBackground()
+        .padding(AOMSpace.x4)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -160,7 +189,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 
     private func nextTitle(_ short: (rows: [AOMBoardItem], more: Int)) -> some View {
         HStack(spacing: AOMSpace.x2) {
-            Text("Now & Next").aomText(AOMFont.section, AOMColor.text).fixedSize().accessibilityAddTraits(.isHeader)
+            Text("Up Next").aomText(AOMFont.cardTitle, AOMColor.text).fixedSize().accessibilityAddTraits(.isHeader)
             if short.more > 0 {
                 Button(showsWholeDay ? "Show Less" : "Show All (\(short.rows.count + short.more))") {
                     withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsWholeDay.toggle() }
@@ -218,18 +247,20 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         }
     }
 
-    /// Actual failures and access requests remain visible. Only additional
-    /// routine requests/suggestions can fold under a named control.
-    private func waitingRows(_ notes: [AOMTodayNote], criticalCount: Int) -> some View {
-        let foldedCount = AOMTodayAttentionPolicy.visibleCount(total: notes.count, critical: criticalCount, expanded: false)
-        let shownCount = AOMTodayAttentionPolicy.visibleCount(total: notes.count, critical: criticalCount, expanded: showsAllWaiting)
-        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            Text("Needs Attention").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-            ForEach(Array(notes.prefix(shownCount))) { AOMTodayNoteRow(note: $0) }
-            if notes.count > foldedCount {
-                Button(showsAllWaiting ? "Show Fewer Requests" : "Show All \(notes.count) Requests") {
+    /// What stops AOM, then who is waiting, then what to fix.
+    private func waiting(_ rows: [AOMBoardItem]) -> [AOMTodayNote] { broken + asking(rows) + fixes.filter { $0.id.hasPrefix("suggest.") } }
+
+    /// 9.23: what doesn't work is never behind "more".
+    private var broken: [AOMTodayNote] { [blocker].compactMap { $0 } + fixes.filter { !$0.id.hasPrefix("suggest.") } }
+
+    private func waitingRows(_ notes: [AOMTodayNote]) -> some View {
+        let folded = AOMTodayAttentionPolicy.visibleCount(total: notes.count, critical: broken.count, expanded: false)
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            ForEach(showsAllWaiting ? notes : Array(notes.prefix(folded))) { AOMTodayNoteRow(note: $0) }
+            if notes.count > folded {
+                AOMCardLink(showsAllWaiting ? "Show Less" : "\(notes.count - folded) more", symbol: showsAllWaiting ? "chevron.up" : "chevron.down") {
                     withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsAllWaiting.toggle() }
-                }.buttonStyle(AOMSoftButtonStyle())
+                }
             }
         }
         .padding(.horizontal, AOMSpace.rowInset)
@@ -238,38 +269,6 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.waiting", ["count": notes.count])
 #endif
-    }
-
-    private var timelineExpanded: Bool {
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-today-cards") { return true }
-#endif
-        return showsTimeline
-    }
-
-    private var timelineDetails: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            Button {
-                withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { showsTimeline.toggle() }
-            } label: {
-                HStack {
-                    Label(shows(.day) && shows(.weather) ? "Day Timeline & Weather" : shows(.day) ? "Day Timeline" : "Weather",
-                          systemImage: "calendar.day.timeline.left")
-                        .aomText(AOMFont.section, AOMColor.text)
-                    Spacer()
-                    Text(timelineExpanded ? "Hide Details" : "Show Details").aomText(AOMFont.callout, AOMColor.textGuide)
-                    Image(systemName: timelineExpanded ? "chevron.up" : "chevron.down")
-                        .foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(AOMRowButtonStyle())
-            .accessibilityValue(timelineExpanded ? "Expanded" : "Collapsed")
-            if timelineExpanded {
-                if shows(.day) { day }
-                if shows(.weather) { AOMTodayWeatherCard(now: clock) }
-            }
-        }
     }
 
     // MARK: The day
@@ -315,8 +314,8 @@ struct AOMTodayLayout: Equatable {
     /// agents' usage over the activity. Under that it would stand half empty.
     nonisolated static func agendaLeads(rows: Int, hasLive: Bool) -> Bool { rows + (hasLive ? 1 : 0) >= 3 }
 
-    /// Critical requests use a dedicated section at every width.
-    nonisolated func inlineRequest(count: Int) -> Bool { false }
+    /// Keep the request and its button together under the date in a narrow window.
+    nonisolated func inlineRequest(count: Int) -> Bool { listsSideBySide && count == 1 }
 
     nonisolated init(width: CGFloat) {
         listsSideBySide = width >= AOMSize.todayTwoColumns
@@ -329,66 +328,32 @@ struct AOMTodayLayout: Equatable {
 /// starts no watcher. A manual refresh asks for current readings.
 private struct AOMTodayAgentLine: View {
     let now: Date
-    @AppStorage("AOMTodayAgentUsageDetails") private var expanded = true
+    /// At the head of a column, or over what is next inside that part.
+    var standsAlone = true
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
     @ObservedObject private var setUp = AgentSetUp.shared
     @ObservedObject private var accounts = AgentAccounts.shared
+
+    @MainActor static func isShown(at now: Date) -> Bool {
+        PresetManager.isUIPreview || !AgentLimitsMonitor.shared.cells(now: now).isEmpty
+    }
 
     var body: some View {
         let limits = PresetManager.isUIPreview ? AOMAgentUsage.sample(now) : monitor.limits
         let cells = PresetManager.isUIPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : monitor.cells(now: now)
         if !cells.isEmpty {
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x2) {
-                        agentHeading(cells.count)
-                        Spacer(minLength: 0)
-                        agentActions
-                    }
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        agentHeading(cells.count)
-                        agentActions
-                    }
-                }
-                if expanded {
-                    AOMAgentTable(cells: cells, note: AOMAgentUsage.note(limits, now: now)) {
-                        AOMSettingsLink.open(AOMSettingsLink.agentAccounts)
-                    }
-                } else {
-                    let tight = cells.filter { ($0.percent ?? 0) >= 90 }.count
-                    let unknown = cells.filter { $0.percent == nil }.count
-                    if tight > 0 { Text("\(tight) at 90% used or higher").aomText(AOMFont.body, AOMColor.warningText) }
-                    if unknown > 0 { Text("\(unknown) usage readings unavailable").aomText(AOMFont.callout, AOMColor.textGuide) }
-                    if let note = AOMAgentUsage.note(limits, now: now) {
-                        Text(note).aomText(AOMFont.callout, AOMColor.warningText).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+            AOMAgentTable(cells: cells, note: AOMAgentUsage.note(limits, now: now)) {
+                AOMSettingsLink.open(AOMSettingsLink.agentAccounts)
             }
-            .padding(AOMSpace.x3)
-            .aomCardBackground()
+            // Its rows' own inset: the words start where the card's do.
+            .padding(.horizontal, standsAlone ? AOMSpace.x3 : -AOMSpace.x1)
+            .padding(.top, standsAlone ? AOMSpace.x4 : 0)
+            .padding(.bottom, standsAlone ? 0 : AOMSpace.x3)
         }
     }
-
-    private func agentHeading(_ count: Int) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            Text("Agents").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-            Text("\(count) accounts and agents").aomText(AOMFont.callout, AOMColor.textGuide)
-        }
-    }
-
-    private var agentActions: some View {
-        HStack(spacing: AOMSpace.x2) {
-            Button(expanded ? "Hide Usage" : "Show Usage") { expanded.toggle() }
-                .controlSize(.small).accessibilityValue(expanded ? "Expanded" : "Collapsed")
-            Button("Manage Accounts") { AOMSettingsLink.open(AOMSettingsLink.agentAccounts) }
-                .controlSize(.small)
-        }
-    }
-
 }
 
-/// Preserve critical failures under all widths and disclosure states; only
-/// the noncritical tail can be abbreviated.
+/// What doesn't work stays in view; only requests and suggestions fold.
 enum AOMTodayAttentionPolicy {
     static func visibleCount(total: Int, critical: Int, expanded: Bool) -> Int {
         let total = max(0, total)
