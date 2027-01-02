@@ -11,7 +11,8 @@ The first page says what is so before it offers anything. It had 45 things to pr
 
 ### Other pages
 
-- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is one press away.
+- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is under it.
+- **Automations**: the D200's dials stand in the Ulanzi Deck group, folded with the rest until you open it.
 - **Focus, Folder Rules and Recap** say less around their controls.
 
 ### One part knows what another did
