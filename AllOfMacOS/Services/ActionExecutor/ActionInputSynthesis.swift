@@ -140,14 +140,25 @@ struct PasteboardSnapshot: Equatable {
     /// The same in the background: an app may make its data only when it is
     /// asked for, and AOM waited for it on the main thread. nil when something
     /// else was copied meanwhile.
-    static func capture(_ pasteboard: NSPasteboard, then: @escaping @MainActor (PasteboardSnapshot?) -> Void) {
+    static func capture(_ pasteboard: NSPasteboard, limit: Int = .max,
+                        then: @escaping @MainActor (PasteboardSnapshot?) -> Void) {
         let name = pasteboard.name, change = pasteboard.changeCount
         DispatchQueue.global(qos: .userInitiated).async {
             let board = NSPasteboard(name: name)
-            let copy = capture(board)
-            let isWhole = board.changeCount == change
-            AOMMain.async { then(isWhole ? copy : nil) }
+            let copy = read(board, limit: limit, complete: true)
+            let readVersion = board.changeCount
+            AOMMain.async {
+                then(validated(copy, expected: change, readVersion: readVersion, deliveryVersion: pasteboard.changeCount))
+            }
         }
+    }
+
+    /// A snapshot belongs to the version originally requested, including
+    /// the intervening background-to-main queue hop.
+    static func validated(_ copy: PasteboardSnapshot?, expected: Int, readVersion: Int,
+                          deliveryVersion: Int) -> PasteboardSnapshot? {
+        guard expected == readVersion, expected == deliveryVersion else { return nil }
+        return copy
     }
 
     var size: Int { items.reduce(0) { $1.values.reduce($0) { $0 + $1.count } } }
@@ -159,6 +170,7 @@ struct PasteboardSnapshot: Equatable {
 
     /// `complete`: also nil when a type can't be read, which would be lost.
     fileprivate static func read(_ pasteboard: NSPasteboard, limit: Int, complete: Bool = false) -> PasteboardSnapshot? {
+        let before = pasteboard.changeCount
         var left = limit
         var items: [[String: Data]] = []
         for item in pasteboard.pasteboardItems ?? [] {
@@ -174,7 +186,7 @@ struct PasteboardSnapshot: Equatable {
             }
             items.append(entry)
         }
-        return PasteboardSnapshot(items: items)
+        return complete && pasteboard.changeCount != before ? nil : PasteboardSnapshot(items: items)
     }
 
     /// The clipboard's items as they are, or nil when an item can't be
@@ -183,7 +195,9 @@ struct PasteboardSnapshot: Equatable {
     ///
     /// 7.27: a clipboard over 16 MB (a large image or file) is not copied
     /// aside just to paste a snippet; the snippet is typed instead.
-    static func whole(_ pasteboard: NSPasteboard = .general) -> PasteboardSnapshot? { read(pasteboard, limit: 16 << 20, complete: true) }
+    static func whole(_ pasteboard: NSPasteboard = .general, limit: Int = 16 << 20) -> PasteboardSnapshot? {
+        read(pasteboard, limit: limit, complete: true)
+    }
     @discardableResult
     func restore(to pasteboard: NSPasteboard) -> Bool {
         pasteboard.clearContents()

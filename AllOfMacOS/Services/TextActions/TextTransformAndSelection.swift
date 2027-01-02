@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import ApplicationServices
+import Carbon
 
 /// Rewrites shared by Transform Selected Text and Transform Clipboard Text.
 enum TextTransform: String, CaseIterable, Identifiable {
@@ -177,9 +178,20 @@ enum SelectedTextReader {
     }
 
     static func read(isCancelled: @escaping () -> Bool, _ completion: @escaping (String?) -> Void) {
-        guard !isCancelled() else { completion(nil); return }
-        resolve(accessibilitySelection(), isCancelled: isCancelled,
-                copy: { copySelection(isCancelled: isCancelled, $0) }, completion)
+        guard !isCancelled(), !IsSecureEventInputEnabled(), !ScreenLock.isLockedForPolling,
+              let app = NSWorkspace.shared.frontmostApplication, TextActionPasteboard.canRead(from: app) else {
+            completion(nil); return
+        }
+        let focused = AOMAX.focusedElement(timeout: 0.25, pid: app.processIdentifier)
+        if let focused, TextActionsGate.isPasswordField(role: AOMAX.string(focused, kAXRoleAttribute),
+                                                        subrole: AOMAX.string(focused, kAXSubroleAttribute)) {
+            completion(nil); return
+        }
+        let selection = focused.flatMap { AOMAX.string($0, kAXSelectedTextAttribute) }
+        guard TextActionPasteboard.canRead(from: app) else { completion(nil); return }
+        resolve(selection, isCancelled: isCancelled, copy: { done in
+            TextActionPasteboard.borrowSelection(in: app, automatic: false, isCancelled: isCancelled) { text, _ in done(text) }
+        }, completion)
     }
 
     static func resolve(_ selection: String?, isCancelled: @escaping () -> Bool,
@@ -192,67 +204,11 @@ enum SelectedTextReader {
     }
 
     static func accessibilitySelection() -> String? {
-        guard AXIsProcessTrusted(), let focused = AOMAX.focusedElement(timeout: 0.25) else { return nil }
-        return AOMAX.string(focused, kAXSelectedTextAttribute)
-    }
-
-    // On the main thread only, like everything here.
-    nonisolated(unsafe) private static var isCopying = false
-
-    /// Pure: whether what is on the clipboard now can be the answer to the ⌘C.
-    nonisolated static func isAnswer(types: [NSPasteboard.PasteboardType], asked: pid_t?, front: pid_t?) -> Bool {
-        front == asked && !types.contains(.init("com.apple.is-remote-clipboard"))
-    }
-
-    /// For apps that do not expose AXSelectedText (many Electron apps and web
-    /// views): press ⌘C, read the string, then put the user's clipboard back.
-    /// AOM's own history is paused around the probe so neither write is kept.
-    private static func copySelection(isCancelled: @escaping () -> Bool, _ completion: @escaping (String?) -> Void) {
-        let pasteboard = NSPasteboard.general
-        // One at a time: a second one would take the first one's copy for the
-        // user's clipboard.
-        guard !isCopying else { completion(nil); return }
-        isCopying = true
-        let asked = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        PasteboardSnapshot.capture(pasteboard) { snapshot in
-            guard let snapshot, !isCancelled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == asked else {
-                isCopying = false
-                completion(nil); return
-            }
-            let before = pasteboard.changeCount
-            // 7.27: a counted hold, so the user's own pause is never touched.
-            let release = ClipboardStore.shared.beginInternalSuppression()
-            // 9.6.2: the clipboard is put back over the answer to this ⌘C and
-            // nothing else. A copy that came from another device or after the
-            // front app changed is the user's own: it stays, and isn't used.
-            func finish(_ text: String?, answer: Int? = nil) {
-                if let answer, pasteboard.changeCount == answer { snapshot.restore(to: pasteboard) }
-                release()
-                isCopying = false
-                completion(text)
-            }
-            guard SyntheticInput.key(8, flags: .maskCommand) else { finish(nil); return }
-            var attempts = 0
-            func poll() {
-                let change = pasteboard.changeCount
-                if change != before {
-                    guard isAnswer(types: pasteboard.types ?? [], asked: asked,
-                                   front: NSWorkspace.shared.frontmostApplication?.processIdentifier) else { finish(nil); return }
-                    let text = pasteboard.string(forType: .string)
-                    // 9.3.1: an app empties the clipboard before it writes. A
-                    // look in between found no text and put the old clipboard
-                    // back, and what the app then wrote stayed there.
-                    if text != nil || pasteboard.types?.isEmpty == false {
-                        // Something newer came between the two looks.
-                        finish(pasteboard.changeCount == change ? text : nil, answer: change)
-                        return
-                    }
-                }
-                attempts += 1
-                guard attempts < 15 else { finish(nil, answer: change == before ? nil : change); return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { poll() }
-        }
+        guard let app = NSWorkspace.shared.frontmostApplication, TextActionPasteboard.canRead(from: app),
+              let focused = AOMAX.focusedElement(timeout: 0.25, pid: app.processIdentifier),
+              !TextActionsGate.isPasswordField(role: AOMAX.string(focused, kAXRoleAttribute),
+                                               subrole: AOMAX.string(focused, kAXSubroleAttribute)) else { return nil }
+        let text = AOMAX.string(focused, kAXSelectedTextAttribute)
+        return TextActionPasteboard.canRead(from: app) ? text : nil
     }
 }

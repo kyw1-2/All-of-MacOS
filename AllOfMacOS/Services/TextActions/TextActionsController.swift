@@ -348,7 +348,8 @@ final class TextActionsController {
         case .copy:
             break
         }
-        TextActionPasteboard.readSelectionWithCopy(in: app, automatic: automatic) { [weak self] text in
+        TextActionPasteboard.readSelectionWithCopy(in: app, automatic: automatic,
+                                                  isCancelled: { [weak self] in self?.generation != token }) { [weak self] text in
             guard let self, self.generation == token else { return }
             guard let text else {
                 if !automatic { self.notify(.noSelection) }
