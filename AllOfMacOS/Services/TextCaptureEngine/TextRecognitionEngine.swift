@@ -438,15 +438,15 @@ enum TextRecognitionEngine {
 
     // MARK: VisionKit
 
-    /// Live Text transcript, or nil when unavailable or slower than 10 s.
-    static func liveTextTranscript(_ image: CGImage, locales: [String]) async -> String? {
+    /// Live Text transcript, or nil when unavailable or past the caller’s deadline.
+    static func liveTextTranscript(_ image: CGImage, locales: [String], timeout: Double = 10) async -> String? {
         guard ImageAnalyzer.isSupported else { return nil }
         let supported = Set(ImageAnalyzer.supportedTextRecognitionLanguages)
         var configuration = ImageAnalyzer.Configuration(.text)
         let usable = locales.filter { supported.contains($0) }
         if !usable.isEmpty { configuration.locales = usable }
         let requestConfiguration = configuration
-        return await TextAnalysisDeadline<String>.run(seconds: 10) {
+        return await TextAnalysisDeadline<String>.run(seconds: timeout) {
             let analyzer = ImageAnalyzer()
             return try? await analyzer.analyze(image, orientation: .up, configuration: requestConfiguration).transcript
         }

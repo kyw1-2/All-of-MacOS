@@ -4,16 +4,16 @@ import Combine
 
 /// Which recogniser Capture Text uses.
 enum TextRecognitionEngineMode: String, CaseIterable, Identifiable, Hashable {
-    /// Vision multi-pass per script group, cross-checked by Live Text.
+    /// Instant capture prefers macOS Live Text; detailed recognition fuses Vision and Live Text.
     case automatic
-    /// VisionKit Live Text transcript first (TextSniper's CJK path).
+    /// Prefer VisionKit Live Text, even when Vision-only text tuning is set.
     case liveText
     /// Vision only (no VisionKit).
     case vision
 
     var displayName: String {
         switch self {
-        case .automatic: return "Automatic (Vision + Live Text)"
+        case .automatic: return "Automatic"
         case .liveText: return "Live Text"
         case .vision: return "Vision"
         }

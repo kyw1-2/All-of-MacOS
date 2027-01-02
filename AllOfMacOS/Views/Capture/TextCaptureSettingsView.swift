@@ -40,7 +40,7 @@ struct TextCaptureSettingsSection: View {
                 toggle(\.prefersFastRecognition, "Instant recognition")
             }
             AOMSettingRow("Engine",
-                          help: "Automatic uses Live Text for Korean, Chinese and Japanese primary languages.") {
+                          help: "Instant capture uses macOS Live Text first. Automatic uses Vision for unsupported languages, custom words, or when language correction is off.") {
                 AOMPopUp("Engine", selection: Binding(get: { settings.engine }, set: { settings.engine = $0 })) {
                     ForEach(TextRecognitionEngineMode.allCases) { Text($0.displayName).tag($0) }
                 }

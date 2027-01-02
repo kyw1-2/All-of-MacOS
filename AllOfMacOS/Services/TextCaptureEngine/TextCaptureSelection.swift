@@ -1,44 +1,47 @@
+import AOMCore
 import Foundation
 import CoreGraphics
 import ImageIO
 
-/// macOS interactive screenshot selection. The installed TextSniper binary
-/// also references the system screencapture utility, although its precise
-/// launch arguments could not be established from static inspection.
-/// Completion is asynchronous; selection never blocks the UI thread.
+/// The user's drag belongs to macOS. Its image is decoded from a private
+/// temporary directory and removed on success, cancellation and failure.
 enum TextCaptureSelection {
-    static func capture() async throws -> CGImage {
+    static func arguments(for output: URL, regionOnly: Bool) -> [String] {
+        ["-i"] + (regionOnly ? ["-s"] : []) + ["-x", "-t", "png", output.path]
+    }
+
+    private static func select(_ output: URL, _ regionOnly: Bool) async throws {
+        // The shared runner serializes cancellation with Process.run(), also
+        // covering cancellation before the selector has appeared on screen.
+        let result = await AOMProcessRunner.run("/usr/sbin/screencapture", arguments(for: output, regionOnly: regionOnly),
+                                                timeout: 30 * 60, outputLimit: 0)
+        if result.launchError != nil {
+            throw CaptureError.captureFailed("The macOS screen selector could not be opened.")
+        }
+        guard result.succeeded else { throw CaptureError.cancelled }
+    }
+
+    static func capture(regionOnly: Bool = false) async throws -> CGImage {
+        try await capture(regionOnly: regionOnly, select: select)
+    }
+
+    static func capture(regionOnly: Bool, select: (URL, Bool) async throws -> Void) async throws -> CGImage {
+        guard !Task.isCancelled else { throw CaptureError.cancelled }
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AOM-TextCapture-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("selection.png")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-i", "-x", "-t", "png", output.path]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        // 7.27: a cancelled task ends the interactive selection too (its
-        // crosshair stayed on screen until the user pressed Esc).
-        return try await withTaskCancellationHandler { try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { process in
-                guard process.terminationStatus == 0,
-                      FileManager.default.fileExists(atPath: output.path) else {
-                    continuation.resume(throwing: CaptureError.cancelled)
-                    return
-                }
-                guard let source = CGImageSourceCreateWithURL(output as CFURL, nil),
-                      let image = CGImageSourceCreateImageAtIndex(source, 0,
-                        [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
-                    continuation.resume(throwing: CaptureError.captureFailed("The selected image could not be read."))
-                    return
-                }
-                continuation.resume(returning: image)
-            }
-            do { try process.run() }
-            catch { continuation.resume(throwing: error) }
-        } } onCancel: {
-            if process.isRunning { process.terminate() }
+        try await select(output, regionOnly)
+        guard !Task.isCancelled, FileManager.default.fileExists(atPath: output.path) else {
+            throw CaptureError.cancelled
         }
+        guard let source = CGImageSourceCreateWithURL(output as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0,
+                [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else {
+            throw CaptureError.captureFailed("The selected image could not be read.")
+        }
+        return image
     }
 }

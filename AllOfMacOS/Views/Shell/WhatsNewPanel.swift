@@ -29,6 +29,10 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.29.1
+        Item(version: "9.29.1", symbol: "text.viewfinder", title: "Capture Text with Live Text",
+             detail: "Press ⇧⌘2 and drag over text to copy it. Instant capture tries macOS Live Text first for supported languages. Vision takes over if needed.",
+             note: "New default"),
         // 9.29
         Item(version: "9.29.0", symbol: "stop.circle", title: "Automations Stop Whole",
              detail: "Stopping one also stops the script it started and lets go of the window it was moving. Repeated typing stays in the app where it began.",

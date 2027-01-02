@@ -120,6 +120,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
 
 **What you get:** capture, annotate, redact and record from one toolbar, then edit the recording without a separate video app.
 
+- **Copy text from the screen**: Press **⇧⌘2**, drag over text with the macOS selector, then paste. In the default instant mode, AOM uses macOS Live Text for supported languages. When it cannot read the selection, local Vision takes over. Choose **Vision** in Text Recognition settings for Vision-only recognition.
 - **Capture Modes**: Slim adaptive toolbar led by **Capture Area** (`⇧⌘4`), **Window** (`⇧⌘5`) and **Full Screen** (`⇧⌘3`), with **All-In-One**, **Scrolling Capture** (`⌥⇧⌘S`), **OCR Text Capture (`⇧⌘2`)**, QR recognition and **Screen Ruler (`⇧⌘7`)** under More and **Record Screen** (`⌥⇧⌘R`) at its end, plus Self-Timer, Pin Last Capture (`⌥⇧⌘P`), Toggle Desktop Icons (`⌥⇧⌘D`), and Capture History (`⇧⌘6`): recent captures in a strip along the top of the screen, as `⇧⌘V` shows clips along the bottom.
 - **Finish on the selection**: Copy, Save, Annotate or Pin with `⌘C`, `⌘S`, `⌘E` and `⌘P` before the picture is taken; `1`, `2` and `3` draw an arrow, a box or a cover on it.
 - **Copy Table**: select a table on the screen and paste its cells into Numbers, Excel or Google Sheets, or as CSV or Markdown. **Scan with iPhone** brings paper in as a capture, and **Receipt Rows** makes a spreadsheet row of each receipt.

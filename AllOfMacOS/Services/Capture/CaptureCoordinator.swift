@@ -493,14 +493,18 @@ final class CaptureCoordinator {
     func captureText(keepsLineBreaks: Bool? = nil, completion: ((Bool) -> Void)? = nil) {
         let keepBreaks = keepsLineBreaks ?? TextCaptureSettings.shared.keepsLineBreaks
         Self.textLog.info("capture-text requested (native selector)")
-        TextRecognitionEngine.prewarm()
+        let settings = TextCaptureSettings.shared
+        if !settings.prefersFastRecognition || settings.engine == .vision ||
+            (settings.engine == .automatic && (!settings.usesLanguageCorrection || !settings.customWords.isEmpty)) {
+            TextRecognitionEngine.prewarm()
+        }
         // The result's window too, once the selection is up. 9.2: it was made
         // after every launch, for a capture that may never come.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { TextCaptureHUDController.shared.prewarm() }
         run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false,
             afterCaptureOverride: .doNothing, completion: completion) {
             let image = try await ScreenCaptureService.withoutPassiveHUD { _ in
-                try await TextCaptureSelection.capture()
+                try await TextCaptureSelection.capture(regionOnly: true)
             }
             let captured = Date()
             guard try await TextCaptureController.shared.deliver(image: image, keepsLineBreaks: keepBreaks) != nil else { return nil }

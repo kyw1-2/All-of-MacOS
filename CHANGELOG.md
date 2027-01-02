@@ -1,3 +1,8 @@
+## [9.29.1] - 2027-01-02 — Capture Text with macOS Live Text
+
+- **Select and copy with ⇧⌘2.** Instant capture now asks the Mac's Live Text recognizer first for any supported primary language, not just Korean, Japanese and Chinese. If Live Text is unsupported, returns no text, or takes more than two seconds, AOM uses local Vision instead.
+- **Your options still apply.** Automatic uses Vision for custom words and disabled language correction. Explicit Vision and detailed recognition keep their existing paths. Esc or an empty selection leaves the clipboard alone.
+
 ## [9.29.0] - 2027-01-02 — What belongs together ends together
 
 - **Automations stop whole.** Stopping an automation also stops the script it started, and a late result no longer changes a variable. A wait ends at its own time limit even when a disk doesn't answer. Up to 32 scripts run side by side, as the helper always allowed; AOM refused the third.

@@ -6,10 +6,46 @@ import VisionKit
 /// Low-latency interactive path: choose one recognizer and copy its result.
 /// Geometry consumers keep using TextRecognitionEngine's detailed pipeline.
 enum TextCaptureInstant {
-    static func prefersLiveText(engine: TextRecognitionEngineMode, primaryLanguage: String?) -> Bool {
-        if engine == .liveText { return true }
-        guard engine == .automatic, let language = primaryLanguage else { return false }
-        return ["ko", "ja", "zh", "yue"].contains(language.components(separatedBy: "-")[0])
+    /// VisionKit accepts a different set of locale identifiers than Vision.
+    /// Match the primary language first: adding English as a fallback must
+    /// not send an unsupported primary script to an English-only analyzer.
+    static func nativeLocales(options: TextRecognitionOptions, languages: [String],
+                              supported: [String]) -> [String]? {
+        guard options.engine != .vision,
+              options.engine == .liveText || (options.usesLanguageCorrection && options.customWords.isEmpty),
+              let primary = languages.first else { return nil }
+        func match(_ language: String) -> String? {
+            // Never substitute a different explicitly requested script.
+            if supported.contains(language) { return language }
+            func expanded(_ code: String) -> Locale.Language {
+                Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier)
+            }
+            let tag = expanded(language)
+            let candidates = supported.filter {
+                let other = expanded($0)
+                return other.languageCode == tag.languageCode && other.script == tag.script
+            }
+            return candidates.first { expanded($0).region == tag.region } ?? candidates.first
+        }
+        guard let first = match(primary) else { return nil }
+        var result = [first]
+        for language in languages.dropFirst() {
+            if let code = match(language), !result.contains(code) { result.append(code) }
+        }
+        return result
+    }
+
+    /// Exactly one native attempt and, only when needed, the local Vision
+    /// fallback. Cancellation after the analyzer's deadline is not a retry.
+    static func read<Value>(locales: [String]?, liveText: ([String]) async -> Value?,
+                            vision: () async throws -> Value) async throws -> Value {
+        try Task.checkCancellation()
+        if let locales, let result = await liveText(locales) {
+            try Task.checkCancellation()
+            return result
+        }
+        try Task.checkCancellation()
+        return try await vision()
     }
 
     static func recognize(_ image: CGImage, options: TextRecognitionOptions) async throws -> TextRecognitionResult {
@@ -23,16 +59,22 @@ enum TextCaptureInstant {
         guard image.width >= 2, image.height >= 2 else { return .empty(size) }
         let priority = TextCaptureLanguages.priorityList(selected: options.languages,
                                                          automatic: options.languages.isEmpty)
-        let liveFirst = prefersLiveText(engine: options.engine, primaryLanguage: priority.first)
-            && ImageAnalyzer.isSupported
-        if liveFirst, let result = await liveResult(image, priority: priority, options: options) {
-            return result
+        let languages = TextRecognitionEngine.fastLanguages(priority)
+        let supported = options.engine != .vision && ImageAnalyzer.isSupported
+            ? ImageAnalyzer.supportedTextRecognitionLanguages : []
+        return try await read(locales: nativeLocales(options: options, languages: languages, supported: supported)) {
+            await liveResult(image, locales: $0, options: options)
+        } vision: {
+            try await visionResult(image, languages: languages, options: options, size: size)
         }
+    }
 
+    private static func visionResult(_ image: CGImage, languages: [String], options: TextRecognitionOptions,
+                                     size: CGSize) async throws -> TextRecognitionResult {
         // No token boxes, upscaling, script voting, or crop re-reads are needed
         // to copy text. Those remain available through precision mode.
         let observations = try await TextRecognitionEngine.recognizeObservations(
-            image, languages: TextRecognitionEngine.fastLanguages(priority), autoDetect: true,
+            image, languages: languages, autoDetect: true,
             correction: options.usesLanguageCorrection, customWords: options.customWords)
         let lines = observations.compactMap { observation -> TextLayoutLine? in
             guard let candidate = observation.topCandidates(1).first else { return nil }
@@ -45,26 +87,22 @@ enum TextCaptureInstant {
         let text = TextLayoutAssembler.assemble(lines, options: .init(
             keepsLineBreaks: options.keepsLineBreaks,
             joinsHyphenatedWords: options.joinsHyphenatedWords, detectsColumns: options.detectsColumns))
-        // One fallback only, and only when the chosen engine found no text.
-        if text.isEmpty, !liveFirst, options.engine != .vision,
-           let result = await liveResult(image, priority: priority, options: options) {
-            return result
-        }
         return .init(text: text, lines: lines, imageSize: size,
                      detectedLanguage: TextRecognitionEngine.dominantLanguage(text),
                      passCount: 1, usedLiveText: false, upscale: 1, inverted: false,
                      liveTextTranscript: nil)
     }
 
-    private static func liveResult(_ image: CGImage, priority: [String],
+    private static func liveResult(_ image: CGImage, locales: [String],
                                    options: TextRecognitionOptions) async -> TextRecognitionResult? {
         // Do not load every supported locale into the interactive Live Text model.
         guard let transcript = await TextRecognitionEngine.liveTextTranscript(
-            image, locales: TextRecognitionEngine.fastLanguages(priority)),
+            image, locales: locales, timeout: 2),
               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let lines = transcript.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let text = TextRecognitionEngine.postProcessTranscript(lines, options: options)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return .init(text: text, lines: [], imageSize: CGSize(width: image.width, height: image.height),
                      detectedLanguage: TextRecognitionEngine.dominantLanguage(text),
                      passCount: 0, usedLiveText: true, upscale: 1, inverted: false,
@@ -157,8 +195,7 @@ final class TextAnalysisDeadline<Value>: @unchecked Sendable {
                     state.finish(result)
                 })
                 state.register(Task.detached {
-                    // The sole production caller uses 10 s. Avoid a trapping
-                    // conversion for other inputs.
+                    // Cap the conversion even for longer caller-supplied deadlines.
                     do { try await Task.sleep(for: .seconds(min(seconds, 300))) }
                     catch { return }
                     state.finish(nil)
