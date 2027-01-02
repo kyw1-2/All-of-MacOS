@@ -140,7 +140,9 @@ private struct EjectDiagnosticsView: View {
                     continue
                 }
                 let evidenceAtStart = relatedJobs(target)
-                let result = await Task.detached(priority: .userInitiated) { EjectDiagnostics.attempt(target) }.value
+                let result = await Task.detached(priority: .userInitiated) {
+                    EjectDiagnostics.attempt(target, eject: { try NSWorkspace.shared.unmountAndEjectDevice(at: $0) })
+                }.value
                 guard visible, generation == ticket else { break }
                 receipts[target.id] = Receipt(outcome: result, at: Date(),
                                                related: relatedJobs(target) ?? evidenceAtStart.map { "At the start of the attempt: " + $0 + " The task may have ended since then." })

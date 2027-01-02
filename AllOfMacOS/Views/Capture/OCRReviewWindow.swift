@@ -145,10 +145,10 @@ private struct OCRReviewView: View {
             }
             if !revealed {
                 VStack(spacing: 14) {
-                    Image(systemName: "eye.slash").font(.largeTitle).foregroundStyle(.secondary)
+                    Image(systemName: "eye.slash").font(.largeTitle).foregroundStyle(AOMColor.textGuide)
                     Text("The selected image and recognized text are hidden.")
                     Text("Other screen-sharing apps may still capture this window. Only reveal it when it is safe to do so.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .foregroundStyle(AOMColor.textGuide).multilineTextAlignment(.center)
                     Button("Reveal Review") { revealed = true }.keyboardShortcut(.defaultAction)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -159,8 +159,8 @@ private struct OCRReviewView: View {
                         TextEditor(text: $model.text).font(.body)
                             .border(Color.secondary.opacity(0.25))
                             .accessibilityLabel("Recognized editable text")
-                        if model.usedLiveText { Text("Live Text output: line confidence is unavailable. The boxes below are independent Vision detections, not an exact mapping to this transcript.").font(.caption).foregroundStyle(.secondary) }
-                        else { Text("Check number-containing lines and lower recognition scores. Scores are not guarantees of correctness.").font(.caption).foregroundStyle(.secondary) }
+                        if model.usedLiveText { Text("Live Text output: line confidence is unavailable. The boxes below are independent Vision detections, not an exact mapping to this transcript.").font(.caption).foregroundStyle(AOMColor.textGuide) }
+                        else { Text("Check number-containing lines and lower recognition scores. Scores are not guarantees of correctness.").font(.caption).foregroundStyle(AOMColor.textGuide) }
                         if !model.lines.isEmpty {
                             ScrollView {
                                 LazyVStack(alignment: .leading, spacing: 4) {
@@ -172,8 +172,8 @@ private struct OCRReviewView: View {
                                                 Text(line.text).lineLimit(2)
                                                 Spacer(minLength: 2)
                                                 if line.lowConfidence { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityLabel("Check recognition") }
-                                                if line.checkNumbers { Image(systemName: "number").foregroundStyle(.secondary).accessibilityLabel("Check numbers") }
-                                                if line.score == nil { Text("Unknown score").font(.caption).foregroundStyle(.secondary) }
+                                                if line.checkNumbers { Image(systemName: "number").foregroundStyle(AOMColor.textGuide).accessibilityLabel("Check numbers") }
+                                                if line.score == nil { Text("Unknown score").font(.caption).foregroundStyle(AOMColor.textGuide) }
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .padding(4)
@@ -192,7 +192,7 @@ private struct OCRReviewView: View {
                     }.padding(.leading, 8).frame(minWidth: 270)
                 }
             }
-            if revealed, let message = model.message { Text(message).foregroundStyle(.secondary) }
+            if revealed, let message = model.message { Text(message).foregroundStyle(AOMColor.textGuide) }
             HStack {
                 Button("Cancel") { model.cancel() }.keyboardShortcut(.cancelAction)
                 Spacer()

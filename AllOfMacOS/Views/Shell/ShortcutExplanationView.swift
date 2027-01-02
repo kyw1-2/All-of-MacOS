@@ -23,7 +23,7 @@ struct ShortcutExplanationView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Explain this shortcut").font(.headline)
             Text("Pick one saved AOM shortcut or gesture, then reproduce it in the app where it should work. This only observes AOM’s existing dispatch; it neither intercepts keys nor changes any shortcuts. The selected action can still run normally, so reproduce it only when that action is safe.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
             Picker("AOM binding", selection: $selection) {
                 Text("Launcher").tag(Choice.launcher)
                 Text("Quick Entry").tag(Choice.quickEntry)
@@ -33,7 +33,7 @@ struct ShortcutExplanationView: View {
                 }
             }.disabled(recorder.running)
             if !scope.isEmpty { Text(scope).font(.callout) }
-            if !permissions.isEmpty { Text(permissions).font(.caption).foregroundStyle(.secondary) }
+            if !permissions.isEmpty { Text(permissions).font(.caption).foregroundStyle(AOMColor.textGuide) }
             HStack {
                 Button("Refresh Bindings") { stop(retain: false); refresh() }.disabled(recorder.running)
                 Spacer()
@@ -48,20 +48,20 @@ struct ShortcutExplanationView: View {
             }
             if hasReport, recorder.rows.isEmpty {
                 Text("No AOM event was observed. Another app/macOS may have consumed the input, or this binding may not have matched. The other application's identity is unknown.")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(AOMColor.textGuide)
             } else if hasReport {
                 List(recorder.rows) { row in
                     HStack {
-                        Text(String(format: "+%.2fs", row.elapsed)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(String(format: "+%.2fs", row.elapsed)).monospacedDigit().foregroundStyle(AOMColor.textGuide)
                         Text(row.stage.rawValue)
                     }.font(.callout)
                 }
                 if !recorder.running, !recorder.rows.contains(where: { $0.stage == .matched || $0.stage == .wrongScope || $0.stage == .dispatched || $0.stage == .suppressed }) {
                     Text("No matching AOM input was observed. A registration is not proof that another app did or did not consume the shortcut.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AOMColor.textGuide)
                 }
             } else {
-                Text("No diagnosis has started. No diagnostic input is being collected.").foregroundStyle(.secondary)
+                Text("No diagnosis has started. No diagnostic input is being collected.").foregroundStyle(AOMColor.textGuide)
                 Spacer()
             }
             HStack {
