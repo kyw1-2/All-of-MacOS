@@ -26,28 +26,20 @@ struct AOMTodayMacStrip: View {
 
     var body: some View {
         let cells = AOMMacInstrument.all(monitor, care, network)
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    Text("This Mac").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    Button(expanded ? "Hide Charts" : "Show Charts") { expanded.toggle() }.controlSize(.small)
-                    Button("System Tools", action: openPage).controlSize(.small)
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    Text("This Mac").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    HStack {
-                        Button(expanded ? "Hide Charts" : "Show Charts") { expanded.toggle() }
-                        Button("System Tools", action: openPage)
-                    }.controlSize(.small)
-                }
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: inOneRow ? cells.count : 3),
-                      spacing: AOMSpace.x2) {
+        HStack(spacing: AOMSpace.x1) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x1), count: inOneRow ? cells.count : 3),
+                      spacing: AOMSpace.x1) {
                 ForEach(cells) { button($0) }
             }
+            .frame(maxWidth: .infinity)
+            .layoutPriority(1)
+            AOMIconButton(expanded ? "chevron.up" : "chart.xyaxis.line", label: expanded ? "Hide System Charts" : "Show System Charts") {
+                expanded.toggle()
+            }
         }
-        .padding(AOMSpace.x3)
+        .padding(.leading, AOMSpace.x1)
+        .padding(.trailing, AOMSpace.x2)
+        .padding(.vertical, AOMSpace.x1)
         .aomCardBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("This Mac")

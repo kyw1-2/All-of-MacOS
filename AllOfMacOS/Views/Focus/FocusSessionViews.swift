@@ -104,8 +104,6 @@ struct FocusSessionSection: View {
                     .aomText(AOMFont.headline, AOMColor.text)
                     .fixedSize(horizontal: false, vertical: true)
                 AOMTimeRuler(title: "Focus minutes per round", minutes: binding(\.focusMinutes), range: FocusSessionPlan.focusRange, submit: start)
-                Text("Drag the ruler, use arrow keys or type the minutes.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
                 // Labels are visible; choices no longer look like plain
                 // prose. The saved value is included in every preset list.
                 ViewThatFits(in: .horizontal) {

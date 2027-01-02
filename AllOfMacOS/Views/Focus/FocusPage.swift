@@ -63,9 +63,7 @@ struct FocusPage: View {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
                     }
                 }
-                Text(area.title)
-                    .aomText(AOMFont.toolTitle, AOMColor.text)
-                    .accessibilityAddTraits(.isHeader)
+                AOMSectionTitle(area.title, help: area.description)
                 switch area {
                 case .session:
                     FocusSessionSection()
@@ -111,23 +109,8 @@ struct FocusPage: View {
 
     private var navigation: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ViewThatFits(in: .horizontal) {
-                Picker("Focus area", selection: $area) {
-                    ForEach(FocusWorkspaceArea.allCases, id: \.self) { section in Text(section.rawValue).tag(section) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize(horizontal: true, vertical: false)
-                .accessibilityLabel("Focus area")
-                // macOS's capsule segmented control, with the same name
-                // and selection in a narrow window.
-                Picker("Focus area", selection: $area) {
-                    ForEach(FocusWorkspaceArea.allCases, id: \.self) { section in Text(section.rawValue).tag(section) }
-                }.pickerStyle(.menu)
-            }
-            Text(area.description)
-                .aomText(AOMFont.body, AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
+            AOMScopeBar(items: FocusWorkspaceArea.allCases.map { AOMScopeItem(id: $0, title: $0.rawValue) },
+                        selection: $area, accessibilityLabel: "Part of Focus")
             if area != .session, let run = FocusSession.shared.run {
                 Button { area = .session } label: {
                     Label(FocusSession.shared.awaitsNextRound ? "Focus: next round is waiting" : "Focus: \(run.phase.title) in progress",

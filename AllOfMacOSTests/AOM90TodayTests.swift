@@ -22,12 +22,12 @@ final class AOM90TodayTests: XCTestCase {
         XCTAssertEqual(AOMDayRibbonView.offset(hour: 24, width: 300, mark: 2), 298)
     }
 
-    func testAttentionNeverCompetesWithTheHeadline() {
+    func testASingleRequestSharesOnlyAWideHeadline() {
         let narrow = AOMTodayLayout(width: AOMSize.todayTwoColumns - 1)
         let wide = AOMTodayLayout(width: AOMSize.todayTwoColumns)
         XCTAssertFalse(narrow.inlineRequest(count: 1))
         XCTAssertFalse(wide.inlineRequest(count: 0))
-        XCTAssertFalse(wide.inlineRequest(count: 1))
+        XCTAssertTrue(wide.inlineRequest(count: 1))
         XCTAssertFalse(wide.inlineRequest(count: 2))
     }
 
@@ -285,15 +285,16 @@ final class AOM90TodayTests: XCTestCase {
     /// One row, or two where a row holds few; Show All appears only when
     /// something is folded away.
     func testQuickActionsFillWholeRows() {
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_040), 3)
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_100), 4)
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 972), 3)
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 924), 3)
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 740), 2)
-        XCTAssertEqual(AOMTodayActionGrid.columns(width: 200), 1)
-        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 4), 6)
-        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 2), 4)
-
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_040), 5, "six names wrapped to two lines and hid their keys")
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 1_100), 6)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 972), 5, "room for the disclosure and the whole title")
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 924), 5)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 740), 4)
+        XCTAssertEqual(AOMTodayActionGrid.columns(width: 200), 2)
+        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 6), 6)
+        XCTAssertEqual(AOMTodayActionGrid.foldedCount(columns: 4), 8)
+        XCTAssertEqual(Array(WorkspaceQuickActionKind.allCases.prefix(6)),
+                       [.captureArea, .recordScreen, .copyText, .clipboardHistory, .windowSwitcher, .dropShelf])
     }
 
     func testUtilitiesHaveTheirOwnIconsAndPlaces() {
