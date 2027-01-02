@@ -64,7 +64,6 @@ final class MeetingAlerts: NSObject {
     private var snoozed: [String: Date] = [:]
     private var panels: [NSPanel] = []
     private var shownEvent: PaletteSchedule.Event?
-    private var shownAt: Date?
     /// 7.5 (Codex D06): the alerts' own read, around now — not My
     /// Schedule's week, so neither replaces the other, and an event just
     /// after midnight is read at 23:50.
@@ -77,6 +76,7 @@ final class MeetingAlerts: NSObject {
     /// started before can't bring old events back.
     private var feedGeneration = 0
     private var storeObserver: NSObjectProtocol?
+    private var accessWatch: AnyCancellable?
     private var screen: AnyCancellable?
     private var checkedAccess = false
 
@@ -106,6 +106,10 @@ final class MeetingAlerts: NSObject {
         timer.tolerance = 3
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        accessWatch = schedule.accessChanged.sink { [weak self] access in
+            if access == .granted { AOMMain.async { self?.tick() } }
+            else { self?.clearCalendar() }
+        }
         storeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.feedLoadedAt = nil; self?.feedStale = true; self?.tick() }
         }
@@ -121,10 +125,16 @@ final class MeetingAlerts: NSObject {
     private func suspend() {
         timer?.invalidate()
         timer = nil
+        accessWatch = nil
         if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
         storeObserver = nil
+        clearCalendar()
+    }
+
+    private func clearCalendar() {
         feed = []
         feedLoadedAt = nil
+        feedStale = false
         feedGeneration += 1
         updateStatus(nil, now: Date())
         announce()
@@ -200,43 +210,40 @@ final class MeetingAlerts: NSObject {
             let events = await PaletteSchedule.shared.events(from: range.start, to: range.end)
             guard let self else { return }
             self.feedLoading = false
-            guard self.timer != nil, PaletteSchedule.shared.access == .granted else { return }
-            guard generation == self.feedGeneration else { self.tick(); return }
-            self.feed = events ?? []
+            guard self.timer != nil, PaletteSchedule.shared.checkAccess() == .granted else { return }
+            guard generation == self.feedGeneration, !self.feedStale, let events else { self.tick(); return }
+            self.feed = events
             // A change that came in during this read is read now, not in five minutes.
-            self.feedLoadedAt = self.feedStale ? nil : Date()
-            self.tick()
+            self.feedLoadedAt = Date()
+            self.tick(fresh: true)
         }
     }
 
-    private func tick() {
+    private func tick(fresh: Bool = false) {
         guard timer != nil else { return }
         let schedule = PaletteSchedule.shared
-        guard schedule.access == .granted else {
-            // Access withdrawn: the countdown, an open alert and the events read go.
-            updateStatus(nil, now: Date())
-            if shownEvent != nil { dismissAlert() }
-            feed = []
-            feedLoadedAt = nil
-            feedGeneration += 1
-            announce()
-            return
-        }
+        guard schedule.checkAccess() == .granted else { return }
         let now = Date()
-        if feedLoadedAt.map({ now.timeIntervalSince($0) > 300 }) ?? true {
+        if feedLoadedAt.map({ abs(now.timeIntervalSince($0)) > 300 }) ?? true {
             refreshFeed(now: now)
             alerted = alerted.filter { !Self.isStale($0, now: now) }
             snoozed = snoozed.filter { !Self.isStale($0.key, now: now) }
         }
+        // A Calendar update invalidated the old occurrence. Don't fire its
+        // alert (and mark it seen) just before the replacement arrives.
+        guard feedLoadedAt != nil else { return }
         let next = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
         updateStatus(next, now: now)
         announce(now: now)
         // An open alert whose event ended, or that a fresh read no longer
         // has (canceled, moved), closes so the next one can show.
         if let shown = shownEvent {
-            let fresh = feedLoadedAt.map { loaded in shownAt.map { loaded > $0 } ?? false } ?? false
-            let gone = fresh && !feed.contains { Self.key($0) == Self.key(shown) }
-            guard shown.end <= now || gone else { return }
+            if fresh, let current = feed.first(where: { Self.key($0) == Self.key(shown) }),
+               !current.isAllDay, current.end > now {
+                if current != shown { showAlert(current, playSound: false) }
+                return
+            }
+            guard shown.end <= now || fresh else { return }
             dismissAlert()
         }
         guard let event = Self.dueAlert(feed, now: now, lead: Self.leadSeconds, alerted: alerted, snoozed: snoozed) else { return }
@@ -301,6 +308,7 @@ final class MeetingAlerts: NSObject {
     }
 
     static func open(_ event: PaletteSchedule.Event) {
+        guard PaletteSchedule.shared.checkAccess() == .granted else { return }
         if let link = event.meetingLink { NSWorkspace.shared.open(link) } else { PaletteSchedule.open(event) }
     }
 
@@ -331,7 +339,7 @@ final class MeetingAlerts: NSObject {
     }
 
     @objc private func statusClicked() {
-        guard PaletteSchedule.shared.access == .granted, let shown = statusEvent else { return }
+        guard PaletteSchedule.shared.checkAccess() == .granted, feedLoadedAt != nil, let shown = statusEvent else { return }
         let now = Date()
         let current = Self.next(feed, now: now, window: Double(Self.countdownMinutes) * 60)
         // Don't silently join a different meeting if the one displayed ended.
@@ -341,10 +349,9 @@ final class MeetingAlerts: NSObject {
 
     // MARK: Alert
 
-    private func showAlert(_ event: PaletteSchedule.Event) {
+    private func showAlert(_ event: PaletteSchedule.Event, playSound: Bool = true) {
         dismissAlert()
         shownEvent = event
-        shownAt = Date()
         let main = NSScreen.underPointer
         for screen in NSScreen.screens {
             let panel = MeetingAlertPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -355,12 +362,18 @@ final class MeetingAlerts: NSObject {
             panel.isReleasedWhenClosed = false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             let view = MeetingAlertView(event: event, join: event.meetingLink == nil ? nil : { [weak self] in
+                guard let self, PaletteSchedule.shared.checkAccess() == .granted, self.feedLoadedAt != nil,
+                      self.shownEvent == event, event.end > Date() else { return }
                 if let link = event.meetingLink { NSWorkspace.shared.open(link) }
-                self?.closeAndContinue()
+                self.closeAndContinue()
             }, snooze: { [weak self] in
-                self?.snoozed[Self.key(event)] = Date().addingTimeInterval(60)
-                self?.closeAndContinue()
-            }, dismiss: { [weak self] in self?.closeAndContinue() })
+                guard let self, self.shownEvent == event else { return }
+                self.snoozed[Self.key(event)] = Date().addingTimeInterval(60)
+                self.closeAndContinue()
+            }, dismiss: { [weak self] in
+                guard let self, self.shownEvent == event else { return }
+                self.closeAndContinue()
+            })
             panel.contentView = NSHostingView(rootView: view)
             panel.setFrame(screen.frame, display: true)
             // The pointer's display takes the keys (↩ Join, esc Dismiss)
@@ -368,14 +381,13 @@ final class MeetingAlerts: NSObject {
             if screen == main { panel.makeKeyAndOrderFront(nil) } else { panel.orderFrontRegardless() }
             panels.append(panel)
         }
-        AOMSystemSound.play("Glass")
+        if playSound { AOMSystemSound.play("Glass") }
     }
 
     private func dismissAlert() {
         for panel in panels { panel.orderOut(nil) }
         panels = []
         shownEvent = nil
-        shownAt = nil
     }
 }
 

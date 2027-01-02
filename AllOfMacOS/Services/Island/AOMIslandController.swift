@@ -198,7 +198,7 @@ final class AOMIslandController: ObservableObject {
                                         tone: .live, actions: [.init(id: "open", title: "Stop")]))
         }
         if let event = MeetingAlerts.shared.upcoming {
-            let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
+            let minutes = MenuBarMeetingCountdown.minutes(until: event.start, now: now)
             if minutes <= 10 {
                 list.append(AOMLiveActivity(id: "class." + MeetingAlerts.key(event), kind: .classSoon, symbol: "calendar",
                                             leading: MenuBarTokenLine.cut(event.title, to: 22),

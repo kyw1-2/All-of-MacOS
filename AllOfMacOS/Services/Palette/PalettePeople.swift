@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import Contacts
 import EventKit
 
@@ -42,7 +43,33 @@ final class PaletteSchedule: ObservableObject {
     private lazy var store = EKEventStore()
     private var ticket = 0
 
-    var access: Access {
+    let accessChanged = PassthroughSubject<Access, Never>()
+    private var accessWatch: AnyCancellable?
+    private var lastAccess: Access?
+    private var accessGeneration = 0
+    private let permission: @MainActor () -> Access
+    private let reader: (@MainActor (Date, Date) async -> [Event])?
+
+    init(permission: @escaping @MainActor () -> Access = { PaletteSchedule.systemAccess() },
+         reader: (@MainActor (Date, Date) async -> [Event])? = nil) {
+        self.permission = permission
+        self.reader = reader
+        lastAccess = access
+        let center = NotificationCenter.default
+        accessWatch = center.publisher(for: NSApplication.didBecomeActiveNotification)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification),
+                   center.publisher(for: .EKEventStoreChanged))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] note in
+                guard let self else { return }
+                if note.name == .EKEventStoreChanged { self.loadedAt = nil }
+                self.checkAccess()
+            }
+    }
+
+    var access: Access { permission() }
+
+    private static func systemAccess() -> Access {
         if PresetManager.isUIPreview { return .granted }
         switch EKEventStore.authorizationStatus(for: .event) {
         case .notDetermined: return .notDetermined
@@ -51,7 +78,24 @@ final class PaletteSchedule: ObservableObject {
         }
     }
 
+    /// A revoked week must not survive a quick revoke/grant cycle, even when
+    /// a read that started with permission returns with permission again.
+    @discardableResult
+    func checkAccess() -> Access {
+        let current = access
+        guard current != lastAccess else { return current }
+        lastAccess = current
+        accessGeneration &+= 1
+        ticket &+= 1
+        loadedAt = nil
+        totalCount = 0
+        events = nil
+        accessChanged.send(current)
+        return current
+    }
+
     func requestAccess() async -> Bool {
+        defer { checkAccess() }
         guard !PresetManager.isUIPreview, access == .notDetermined else { return access == .granted }
         do { return try await store.requestFullAccessToEvents() } catch { lastError = error.localizedDescription; return false }
     }
@@ -65,22 +109,18 @@ final class PaletteSchedule: ObservableObject {
     func load(days: Int = 7, now: Date = Date()) {
         if PresetManager.isUIPreview { events = Self.samples(now: now); return }
         // A read still under way from before access was taken is dropped too.
+        guard checkAccess() == .granted else { return }
         ticket &+= 1
-        guard access == .granted else { events = nil; return }
         let current = ticket
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: days, to: start) ?? now.addingTimeInterval(Double(days) * 86_400)
-        let store = self.store
-        Task.detached(priority: .userInitiated) {
-            let all = Self.read(store, from: start, to: end)
-            await MainActor.run { [weak self] in
-                guard let self, self.ticket == current else { return }
-                guard self.access == .granted else { self.events = nil; return }
-                self.events = Array(all.prefix(Self.listLimit))
-                self.totalCount = all.count
-                self.loadedAt = Date()
-            }
+        Task { [weak self] in
+            guard let self, self.ticket == current,
+                  let all = await self.events(from: start, to: end), self.ticket == current else { return }
+            self.events = Array(all.prefix(Self.listLimit))
+            self.totalCount = all.count
+            self.loadedAt = Date()
         }
     }
 
@@ -88,9 +128,16 @@ final class PaletteSchedule: ObservableObject {
     /// nil without calendar access. Leaves the listed week as it is.
     func events(from start: Date, to end: Date) async -> [Event]? {
         if PresetManager.isUIPreview { return Self.samples(now: Date()).filter { $0.end > start && $0.start < end } }
-        guard access == .granted else { return nil }
-        let store = self.store
-        return await Task.detached(priority: .userInitiated) { Self.read(store, from: start, to: end) }.value
+        guard checkAccess() == .granted else { return nil }
+        let generation = accessGeneration
+        let result: [Event]
+        if let reader { result = await reader(start, end) }
+        else {
+            let store = self.store
+            result = await Task.detached(priority: .userInitiated) { Self.read(store, from: start, to: end) }.value
+        }
+        guard checkAccess() == .granted, generation == accessGeneration else { return nil }
+        return result
     }
 
     /// 7.14 (Codex 7.13): Free Times reads only when events are, as its
@@ -101,13 +148,16 @@ final class PaletteSchedule: ObservableObject {
             return Self.samples(now: Date()).filter { $0.end > start && $0.start < end }
                 .map { PaletteFreeSlots.Busy(start: $0.start, end: $0.end, isAllDay: $0.isAllDay, isFree: $0.isFree) }
         }
-        guard access == .granted else { return nil }
+        guard checkAccess() == .granted else { return nil }
+        let generation = accessGeneration
         let store = self.store
-        return await Task.detached(priority: .userInitiated) {
+        let result = await Task.detached(priority: .userInitiated) {
             store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
                 .filter { $0.status != .canceled }
                 .map { PaletteFreeSlots.Busy(start: $0.startDate, end: $0.endDate, isAllDay: $0.isAllDay, isFree: $0.availability == .free) }
         }.value
+        guard checkAccess() == .granted, generation == accessGeneration else { return nil }
+        return result
     }
 
     /// Sorted by start, canceled events left out.
