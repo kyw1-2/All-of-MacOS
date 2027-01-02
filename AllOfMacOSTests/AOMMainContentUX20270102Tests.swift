@@ -22,4 +22,13 @@ final class AOMMainContentUX20270102Tests: XCTestCase {
         XCTAssertTrue(ClipboardStudioView.wideBoardHeader(1200))
         XCTAssertEqual(ClipboardStudioView.meaningTitle(short: false), "By Meaning")
     }
+    func testEveryFileToolHasOneNamedSearchableEntry() {
+        let tools = FilesToolDirectory.groups.flatMap { $0.tools.map(\.tool) }
+        XCTAssertEqual(Set(tools), Set(FileToolsModel.Tool.allCases))
+        XCTAssertEqual(tools.count, Set(tools).count)
+        XCTAssertEqual(FilesToolDirectory.matching("compare folders").flatMap(\.tools).map(\.tool), [.folderCompare])
+        XCTAssertTrue(FilesToolDirectory.matching("압축").flatMap(\.tools).contains { $0.tool == .zipExtract })
+        XCTAssertTrue(FilesToolDirectory.matching("unmatchable-test-term").isEmpty)
+        XCTAssertEqual(FilesPage.Area.allCases, [.workspace, .tools, .setup, .activity])
+    }
 }

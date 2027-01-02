@@ -45,6 +45,19 @@ struct FilesPage: View {
     /// nothing is; Esc or Close Inspector clears the selection.
     @State private var selection: FilesLocationSelection? = FilesPageSamples.preselected
     @State private var recentScope: FilesRecentScope = .downloads
+    enum Area: String, CaseIterable, Identifiable {
+        case workspace = "Workspace", tools = "File Tools", setup = "Finder & Setup", activity = "Activity"
+        var id: String { rawValue }
+        var symbol: String {
+            switch self {
+            case .workspace: "tray.and.arrow.down"
+            case .tools: "wrench.and.screwdriver"
+            case .setup: "gearshape"
+            case .activity: "clock.arrow.circlepath"
+            }
+        }
+    }
+    @State private var area: Area = .workspace
     @State private var arrangement: AOMWorkbenchArrangement = .listDetail
     @State private var available: CGFloat = 0
     @State private var illustrationExpanded: Bool?
@@ -62,7 +75,7 @@ struct FilesPage: View {
         arrangement = AOMWorkbenchArrangement.resolve(
             available: available, listMinimum: 0, detailMinimum: Self.pageMinimum,
             inspectorMinimum: AOMSize.inspectorWidth.lowerBound,
-            inspectorRequested: showsInspector, current: arrangement)
+            inspectorRequested: showsInspector && area == .workspace, current: arrangement)
     }
 
     private var favorites: [String] { FilesPageSamples.enabled ? FilesPageSamples.favorites : settings.favorites }
@@ -93,73 +106,93 @@ struct FilesPage: View {
                 set: { illustrationExpanded = $0 })
     }
 
+    /// The workspace, file tools, settings and recent activity are distinct
+    /// tasks. Keep their destinations visible above the scrolling content.
     private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AOMScopeBar(items: Area.allCases.map { AOMScopeItem(id: $0, title: $0.rawValue, symbol: $0.symbol) },
+                        selection: $area, accessibilityLabel: "Files section", wrapsLabels: true)
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.top, AOMSpace.pageTop)
+                .padding(.bottom, AOMSpace.x2)
+            AOMDivider()
+            AOMPage {
+                AOMModuleOffNotice(.files)
+                switch area {
+                case .workspace:
+                    workspaceContent
+                case .tools:
+                    FilesPart("Work on Files", detail: "Find a task by name. Each tool asks what to use and opens the relevant chooser or window.")
+                    FilesToolDirectory(model: tools)
+                case .setup:
+                    setupContent
+                case .activity:
+                    FilesActivityArea { area = .workspace }
+                }
+            }
+            .id(area)
+        }
+        .onChange(of: area) { _, _ in
+            // A hidden recent-file selection must not silently become a
+            // file-tool input. Context menus still act on a selected path.
+            selection = nil
+            tools.selectedURL = nil
+            quickLookURL = nil
+            quickLookItems = []
+        }
+    }
+
+    private var workspaceContent: some View {
         let gestures = settings.shakeOpensShelf || settings.shiftOpensShelf || settings.edgeOpensShelf
         let state = Self.headerState(moduleOn: moduleOn, dialogHelper: settings.dialogHelper, shelfGestures: gestures)
-        // 9.12: said only when it is off; the drop place below says the rest.
         let status = moduleOn ? nil : AOMStatus("Off", tone: .neutral)
-        return AOMPage {
+        return VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
             AOMPageHeader("Drop Shelf", subtitle: moduleOn ? nil : state.subtitle, status: status,
-                          help: "Files puts folders one click away in every Open and Save dialog, holds dragged files on a shelf while you switch apps, and lists the newest downloads and screenshots.") {
-                Button {
-                    FilesModule.showShelf()
-                } label: {
-                    Label("Show Shelf", systemImage: "tray.and.arrow.down")
-                }
-                .aomPrimaryButton()
-                .help(shortcutHelp)
-                .disabled(!moduleOn)
+                          help: "Hold files here while you switch apps. The originals remain in place.") {
+                Button { FilesModule.showShelf() } label: { Label("Show Shelf", systemImage: "tray.and.arrow.down") }
+                    .aomPrimaryButton()
+                    .help(shortcutHelp)
+                    .disabled(!moduleOn)
                 Button("Two-Pane", systemImage: "rectangle.split.2x1") {
                     guard !PresetManager.isUIPreview else { return }
                     tools.run(.dualPane)
                 }
                 .buttonStyle(AOMSoftButtonStyle())
                 .help("Browse two folders side by side and transfer files")
-                FilesToolsMenu(model: tools,
-                               screenshots: FilesPageSamples.enabled ? FilesPageSamples.screenshots : recent.screenshots,
-                               screenshotFolder: FilesPageSamples.enabled ? FilesPageSamples.screenshotFolder : recent.screenshotFolder)
             }
-            AOMModuleOffNotice(.files)
-            if settings.dialogHelper && !accessibilityTrusted {
-                AOMNotice(.warning, "The Open and Save helper needs Accessibility",
-                          detail: "Allow All of MacOS in System Settings › Privacy & Security › Accessibility so it can see dialogs and go to folders.") {
-                    Button("Open Settings") { _ = AOMPermission.accessibility.openSettings() }
-                }
-            }
-            // Stage a file, or open the folder where the work already is.
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
-            // 9.16.0: keep, open, work on, and set up, each under its own name.
-            FilesPart("Open", detail: "The newest files, and folders one click away")
-            // The tiles' own gap, so their edges line up.
+            FilesPart("Open Files & Folders", detail: "Recent downloads, screenshots and your favorite locations.")
             FilesAdaptiveColumns(minimumColumnWidth: 316, spacing: AOMSpace.x3) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
                                    toast: toast, quickLook: quickLook,
                                    selection: selection, onSelect: { selection = $0 })
                 favoritesSection
             }
-            FilesPart("Work on Files", detail: "Each opens its own window and says what becomes of the original")
-            FilesToolDirectory(model: tools)
-            FilesPart("Set Up", detail: "What AOM adds to Finder and to Open and Save dialogs")
-            InFinderSection()
-            DisclosureGroup(isExpanded: $showsOptions) {
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    FilesAdaptiveColumns(minimumColumnWidth: 440) {
-                        dialogSection
-                        excludedSection
-                    }
-                    diskImageSection
+        }
+    }
+
+    private var setupContent: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            FilesPart("Finder & Open and Save", detail: "Configure the controls AOM adds to Finder and file dialogs.")
+            if settings.dialogHelper && !accessibilityTrusted {
+                AOMNotice(.warning, "The Open and Save helper needs Accessibility",
+                          detail: "Allow All of MacOS in System Settings › Privacy & Security › Accessibility so it can see dialogs and go to folders.") {
+                    Button("Open Settings") { _ = AOMPermission.accessibility.openSettings() }
                 }
-            } label: {
-                Text("More Options")
             }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Open and Save dialogs, exclusions and disk images"))
-            FilesActivitySection(log: FilesActivityLog.shared)
+            InFinderSection()
+            dialogSection
+            DisclosureGroup(isExpanded: $showsOptions) {
+                excludedSection
+            } label: { Text("Dialog Exclusions") }
+                .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Choose where the Open and Save helper does not appear"))
+            diskImageSection
         }
     }
 
     var body: some View {
-        let inspectorURL = showsInspector ? selection?.url : nil
+        let inspectorURL = showsInspector && area == .workspace ? selection?.url : nil
         let width = AOMPaneWidth.effective(stored: inspectorWidth, range: Self.inspectorRange,
                                            fallback: Double(AOMSize.inspectorIdeal),
                                            available: available, reserved: inspectorReserved)
@@ -194,6 +227,7 @@ struct FilesPage: View {
             updateArrangement()
         }
         .onChange(of: showsInspector) { _, _ in updateArrangement() }
+        .onChange(of: area) { _, _ in updateArrangement() }
         // Esc from the lists clears the selection, which folds the inspector.
         .onKeyPress(.escape) {
             guard selection != nil else { return .ignored }
@@ -212,10 +246,12 @@ struct FilesPage: View {
                     Label(showsInspector ? "Hide Inspector" : "Show Inspector", systemImage: "sidebar.trailing")
                 }
                 .keyboardShortcut("i", modifiers: [.command, .option])
-                .help("Show or hide information about the selected path (⌥⌘I)")
+                .help("Select a file or favorite in Workspace to inspect it (⌥⌘I)")
+                .disabled(area != .workspace)
             }
         }
         .aomToast(toast)
+        .filesToolPresentation(tools)
         .quickLookPreview($quickLookURL, in: quickLookItems)
         // When the page is selected (at most every 30 s; returning to AOM
         // also refreshes): the status, the Finder permission and the
@@ -615,5 +651,23 @@ struct FilesAppRow: View {
         .overlay(alignment: .top) { if showsDivider { AOMRowDivider(inset: AOMSpace.rowSymbolInset + AOMSpace.x1) } }
         .contextMenu { Button("Remove", role: .destructive, action: remove) }
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// Observe activity in its own section so a completion while this page is
+/// showing its empty state is immediately visible.
+private struct FilesActivityArea: View {
+    @ObservedObject private var log = FilesActivityLog.shared
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            if log.entries.isEmpty {
+                AOMEmptyState("No file activity yet", systemImage: "clock.arrow.circlepath",
+                              message: "File operations started in AOM appear here with their result.") {
+                    Button("Back to Workspace", action: onBack)
+                }
+            } else { FilesActivitySection(log: log) }
+        }
     }
 }
