@@ -255,11 +255,11 @@ struct AOMJobMore: View {
                     Text(question.detail).aomText(AOMFont.caption, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                if let review = question.conflictReview {
+                if let review = job.conflictReview {
                     Button("Compare…") { FileConflictReviewWindow.show(job, question: question, review: review) }.fixedSize()
                 }
                 ForEach(question.choices) { choice in
-                    Button(choice.title, role: question.conflictReview != nil && choice.id == FilesConflictChoice.replace.rawValue ? .destructive : nil) {
+                    Button(choice.title, role: job.conflictReview != nil && choice.id == FilesConflictChoice.replace.rawValue ? .destructive : nil) {
                         job.answer(choice.id, for: question)
                     }.fixedSize()
                 }

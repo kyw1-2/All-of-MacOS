@@ -263,9 +263,9 @@ public final class FilesTransferQueue: ObservableObject {
             guard !task.state.isEnded else { return }
             guard !review.taken.isEmpty else { return self.enqueue(task, drop, choice: nil, review: review) }
             var question = FilesDualPanePlan.question(review.taken, in: drop.folder)
-            question.conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
+            let conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
             question.choices = [FilesConflictChoice.keepBoth, .skip, .replace].map { .init($0.rawValue, $0.title) }
-            task.ask(question) { answer in
+            task.ask(question, conflictReview: conflictReview) { answer in
                 self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), review: review)
             }
         }

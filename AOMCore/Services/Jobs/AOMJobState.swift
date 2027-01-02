@@ -181,13 +181,11 @@ public struct AOMJobQuestion: Equatable, Sendable {
     /// What a choice does: "Replace moves the old one to the Trash."
     public var detail: String
     public var choices: [Choice]
-    public var conflictReview: FileConflictReview?
 
-    public init(_ text: String, detail: String = "", choices: [Choice], conflictReview: FileConflictReview? = nil) {
+    public init(_ text: String, detail: String = "", choices: [Choice]) {
         self.text = text
         self.detail = detail
         self.choices = choices
-        self.conflictReview = conflictReview
     }
 }
 

@@ -27,7 +27,7 @@ private struct FileConflictReviewView: View {
     @State private var confirmsReplace = false
 
     private var chosen: FileConflictReview.Item? { review.items.first { $0.id == selected } }
-    private var current: Bool { job.state.question == question }
+    private var current: Bool { job.state.question == question && job.conflictReview == review }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
