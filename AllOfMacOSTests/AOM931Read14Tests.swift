@@ -279,6 +279,20 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testMCPSocketPreservesFilesAndRejectsUnrelatedOK() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let link = file.appendingPathExtension("link")
+        defer { try? FileManager.default.removeItem(at: link); try? FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(ClipboardMCPServer.removeSocket(at: file.path))
+        try Data("fixture".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertFalse(ClipboardMCPServer.removeSocket(at: file.path))
+        XCTAssertFalse(ClipboardMCPServer.removeSocket(at: link.path))
+        XCTAssertEqual(try Data(contentsOf: link), Data("fixture".utf8))
+        XCTAssertFalse(ClipboardMCPBridge.accepted(#"{"aom_mcp_auth":"denied","other":"ok"}"#))
+        XCTAssertTrue(ClipboardMCPBridge.accepted(#"{"aom_mcp_auth":"ok"}"#))
+    }
+
     func testMCPRedactsSecretBoardNamesAndSourceLabels() async throws {
         let token = "ghp_" + String(repeating: "a1", count: 18)
         let store = try await store(["fixture"])

@@ -18,9 +18,10 @@ enum ClipboardMCPBridge {
         var authed = false
         if fd >= 0, !token.isEmpty {
             writeLine(fd, "{\"aom_mcp_auth\":\(jsonString(token))}")
-            if let reply = readLine(fd), reply.contains("\"ok\"") { authed = true }
+            if let reply = readLine(fd) { authed = accepted(reply) }
         }
         guard authed else {
+            if fd >= 0 { close(fd) }
             let reason = fd < 0 ? "All of MacOS is not running, or MCP is turned off (Settings ▸ Clipboard ▸ MCP & AI Tools)."
                 : token.isEmpty ? "AOM_MCP_TOKEN is missing. Connect this tool in All of MacOS Settings ▸ Clipboard ▸ MCP & AI Tools."
                 : "The token was rejected. Reconnect this tool in All of MacOS settings."
@@ -110,6 +111,11 @@ enum ClipboardMCPBridge {
         (try? String(decoding: JSONSerialization.data(withJSONObject: [value]), as: UTF8.self)).map { String($0.dropFirst().dropLast()) } ?? "\"\""
     }
 
+    static func accepted(_ line: String) -> Bool {
+        guard let reply = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return false }
+        return reply["aom_mcp_auth"] as? String == "ok"
+    }
+
     static func connect(path: String) -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return -1 }
@@ -121,7 +127,8 @@ enum ClipboardMCPBridge {
         let result = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        if result != 0 { close(fd); return -1 }
+        var uid: uid_t = 0, gid: gid_t = 0
+        guard result == 0, getpeereid(fd, &uid, &gid) == 0, uid == geteuid() else { close(fd); return -1 }
         // A write after All of MacOS quits must fail with EPIPE, not kill
         // the bridge (and with it the AI tool's request) through SIGPIPE.
         guard ClipboardMCPServer.keepsQuiet(fd) else { close(fd); return -1 }

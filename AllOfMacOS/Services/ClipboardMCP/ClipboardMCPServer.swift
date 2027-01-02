@@ -21,6 +21,7 @@ private let mcpLog = AOMApp.log("mcp")
 @MainActor
 final class ClipboardMCPServer {
     static let shared = ClipboardMCPServer()
+    private var generation = UUID()
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private var connections: [ObjectIdentifier: Connection] = [:]
@@ -48,12 +49,22 @@ final class ClipboardMCPServer {
         mcpLog.error("\(message, privacy: .public)")
         GestureLog.shared.log(message, level: .error)
     }
+    nonisolated static func removeSocket(at path: String) -> Bool {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return errno == ENOENT }
+        guard info.st_mode & S_IFMT == S_IFSOCK, info.st_uid == geteuid() else {
+            errno = EEXIST
+            return false
+        }
+        return unlink(path) == 0 || errno == ENOENT
+    }
+
     private func start() {
         guard listenFD < 0 else { return }
         let url = ClipboardMCPSettings.socketURL
         let dir = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        unlink(url.path)
+        guard Self.removeSocket(at: url.path) else { failed("socket path", errno); return }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { failed("socket", errno); return }
         var address = sockaddr_un()
@@ -69,10 +80,16 @@ final class ClipboardMCPServer {
         }
         umask(previous)
         guard bound == 0 else { let code = errno; close(fd); failed("bind", code); return }
-        guard listen(fd, 8) == 0 else { let code = errno; close(fd); failed("listen", code); return }
+        guard chmod(url.path, 0o600) == 0, fcntl(fd, F_SETFD, FD_CLOEXEC) == 0,
+              fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) == 0, listen(fd, 8) == 0 else {
+            let code = errno
+            close(fd)
+            _ = Self.removeSocket(at: url.path)
+            failed("listen", code)
+            return
+        }
         startFailure = nil
-        chmod(url.path, 0o600)
-        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        let session = generation
         listenFD = fd
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in
@@ -82,7 +99,10 @@ final class ClipboardMCPServer {
             // Same-user peers only.
             var uid: uid_t = 0, gid: gid_t = 0
             guard getpeereid(client, &uid, &gid) == 0, uid == getuid(), Self.keepsQuiet(client) else { close(client); return }
-            Task { @MainActor in self?.adopt(client) }
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == session else { Darwin.close(client); return }
+                self.adopt(client)
+            }
         }
         // 7.27: the listener closes in the cancel handler, after the queue
         // can no longer run `accept(fd)`; closing it right after cancel()
@@ -102,7 +122,8 @@ final class ClipboardMCPServer {
         acceptSource?.cancel()
         acceptSource = nil
         startFailure = nil
-        if listenFD >= 0 { listenFD = -1; unlink(ClipboardMCPSettings.socketURL.path) }
+        generation = UUID()
+        if listenFD >= 0 { listenFD = -1; _ = Self.removeSocket(at: ClipboardMCPSettings.socketURL.path) }
         for connection in connections.values { connection.close() }
         connections.removeAll()
     }
