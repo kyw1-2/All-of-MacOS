@@ -33,7 +33,7 @@ struct SharePreparationView: View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Text("Prepare Sharing Copies").font(AOMFont.headline)
             Text("Make NEW full-size PNG files from selected static images. Known location, time and device metadata is checked after encoding. Originals stay unchanged. No files are sent.").font(AOMFont.body)
-            Text("Image content (text, faces), custom or unrecognized metadata and ICC profiles are not certified private. Documents, video, animated and unavailable files are not converted. PNG copies may be larger.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            Text("Image content (text, faces), custom or unrecognized metadata and ICC profiles are not certified private. Documents, video, animated and unavailable files are not converted. PNG copies may be larger or differ in HDR/color. The selected folder may sync through macOS.").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
             if working { ProgressView("Working…").controlSize(.small) }
             List(entries) { entry in
                 VStack(alignment: .leading, spacing: 3) {
@@ -87,7 +87,7 @@ struct SharePreparationView: View {
             }
             let found = await SharePreparationWork.run {
                 let mounts = SubmissionInspector.Mounts.now()
-                return items.map { ShareMetadataReview.inspect($0, mounts: mounts) }
+                return items.map { item in autoreleasepool { ShareMetadataReview.inspect(item, mounts: mounts) } }
             }
             guard !Task.isCancelled else { return }
             entries = found
