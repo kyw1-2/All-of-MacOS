@@ -261,6 +261,9 @@ final class ClipboardMCPServer {
         private let permit: MCPIngressBudget.Lease
         private let globalRequests: MCPIngressBudget
         private let localRequests = MCPIngressBudget(count: 16, bytes: 8 * 1_024 * 1_024)
+        // Reserve replies before queuing them to I/O as well. Otherwise the
+        // outbox limit only counts bytes after each queued closure begins.
+        private let unsentReplies = MCPIngressBudget(count: 64, bytes: 64 * 1_024 * 1_024)
         private let lifetime = MCPConnectionLifetime()
         struct LineReservation: Sendable {
             let local: MCPIngressBudget.Lease, global: MCPIngressBudget.Lease
@@ -314,8 +317,12 @@ final class ClipboardMCPServer {
             guard !started else { return }
             started = true
             // The descriptor is closed once, after both sources are cancelled.
-            let fd = fd
-            let remaining = CancelCountdown(2) { Darwin.close(fd) }
+            let fd = fd, permit = permit
+            let remaining = CancelCountdown(2) {
+                // Both cancellation handlers have run. Only now may another
+                // accepted socket borrow this descriptor reservation.
+                withExtendedLifetime(permit) { Darwin.close(fd) }
+            }
             readSource.setEventHandler { [weak self] in self?.readAvailable() }
             readSource.setCancelHandler { remaining.tick() }
             writeSource.setEventHandler { [weak self] in self?.flush() }
@@ -375,7 +382,10 @@ final class ClipboardMCPServer {
         func send(_ object: [String: Any]) {
             guard !closed, var data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else { return }
             data.append(0x0A)
-            queue.async { [self] in enqueue(data) }
+            guard let pending = unsentReplies.reserve(bytes: data.count) else { close(); return }
+            queue.async { [self] in
+                withExtendedLifetime(pending) { enqueue(data) }
+            }
         }
 
         private func enqueue(_ data: Data) {
