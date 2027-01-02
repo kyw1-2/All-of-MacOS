@@ -303,12 +303,25 @@ final class RepositoriesModel: ObservableObject {
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         environment["LC_ALL"] = "C"
         let result = await AOMProcessRunner.run(git, ["-C", path] + RepositoryStatus.arguments, timeout: 10, environment: environment)
+        return statusRow(path, result: result, remote: { RepositoryFinder.hasRemote(path) })
+    }
+
+    nonisolated static func statusRow(_ path: String, result: AOMProcessRunner.Result, remote: () -> Bool) -> Row {
         guard result.succeeded else {
             let why = result.launchError ?? (result.timedOut ? "git took longer than 10 seconds" : firstLine(result.stderrText))
             return Row(path: path, problem: why)
         }
-        var status = RepositoryStatus(porcelain: result.stdoutText)
-        status.hasRemote = RepositoryFinder.hasRemote(path)
+        guard !result.stdoutIncomplete else {
+            return Row(path: path, problem: "git's status could not be read in full")
+        }
+        let text = result.stdoutText
+        let lines = text.split(separator: "\n")
+        guard lines.contains(where: { $0.hasPrefix("# branch.oid ") }),
+              lines.contains(where: { $0.hasPrefix("# branch.head ") }) else {
+            return Row(path: path, problem: "git did not return the expected status")
+        }
+        var status = RepositoryStatus(porcelain: text)
+        status.hasRemote = remote()
         return Row(path: path, status: status)
     }
 
