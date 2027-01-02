@@ -51,11 +51,22 @@ final class ScriptRunnerCapacity: @unchecked Sendable {
 /// may already have performed side effects. Callbacks always resume on main.
 public final class ScriptRunnerClient {
     public static let shared = ScriptRunnerClient()
-    private var calls: [UUID: NSXPCConnection] = [:]
-    public func run(kind: String, source: String, timeout: Double = 30,
+    private var calls: [UUID: (connection: NSXPCConnection, owner: UUID?)] = [:]
+
+    /// The helper watches invalidation and stops the script's process group.
+    /// Its permit stays with the worker until it actually exits.
+    public func cancel(owner: UUID) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.cancel(owner: owner) }
+            return
+        }
+        for call in calls.values where call.owner == owner { call.connection.invalidate() }
+    }
+
+    public func run(kind: String, source: String, timeout: Double = 30, owner: UUID? = nil,
              completion: @escaping (Int32, String, Bool) -> Void) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.run(kind: kind, source: source, timeout: timeout, completion: completion) }
+            DispatchQueue.main.async { self.run(kind: kind, source: source, timeout: timeout, owner: owner, completion: completion) }
             return
         }
         guard calls.count < ScriptRunnerCapacity.maximum else {
@@ -67,7 +78,7 @@ public final class ScriptRunnerClient {
         let deadline = min(120, max(0.1, timeout))
         let id = UUID()
         let connection = NSXPCConnection(serviceName: "com.kyw.allofmacos.ScriptRunner")
-        calls[id] = connection
+        calls[id] = (connection, owner)
         connection.remoteObjectInterface = NSXPCInterface(with: ScriptRunnerProtocol.self)
         var finished = false
         var watchdog: DispatchWorkItem?

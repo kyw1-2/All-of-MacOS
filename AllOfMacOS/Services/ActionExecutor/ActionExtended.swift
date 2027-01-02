@@ -86,7 +86,7 @@ enum ExtendedActions {
     }
     private static func onMain(_ work: @escaping () -> Void) { AOMMain.now(work) }
 
-    static func perform(_ action: TriggerAction, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
+    static func perform(_ action: TriggerAction, scriptOwner: UUID? = nil, isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
         let p = action.parameters
         switch action.actionType {
         case .matchScreenImage: ImageTemplateAutomation.perform(action, isCancelled: isCancelled, completion: completion)
@@ -182,7 +182,7 @@ enum ExtendedActions {
             AppleEventScripts.run("tell application \"Finder\" to empty trash", action: "Empty Trash", timeout: 60, completion: completion)
         case .logOut:
             AppleEventScripts.run("tell application \"loginwindow\" to «event aevtrlgo»", action: "Log Out", timeout: 15, completion: completion)
-        case .toggleHiddenFiles: toggleHiddenFiles(completion)
+        case .toggleHiddenFiles: toggleHiddenFiles(owner: scriptOwner, completion)
         case .openNotificationCenter: completion(MenuBarExtras.press(.notificationCenter))
         case .openControlCenter: completion(MenuBarExtras.press(.controlCenter))
         case .setVolume:
@@ -231,9 +231,10 @@ enum ExtendedActions {
         case .runAppleShortcut:
             let name = (p.shortcutName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name.count <= 256, !name.contains("\0") else { log("Choose a shortcut name"); completion(false); return }
-            runScript(kind: "shell", source: "/usr/bin/shortcuts run \(ShellQuote.single(name))", timeout: p.scriptTimeoutSeconds ?? 60, completion)
+            runScript(kind: "shell", source: "/usr/bin/shortcuts run \(ShellQuote.single(name))", timeout: p.scriptTimeoutSeconds ?? 60, owner: scriptOwner, completion)
         case .runJavaScript:
-            ScriptRunnerClient.shared.run(kind: "javascript", source: p.scriptContent ?? "", timeout: p.scriptTimeoutSeconds ?? 30) { code, output, timedOut in
+            ScriptRunnerClient.shared.run(kind: "javascript", source: p.scriptContent ?? "", timeout: p.scriptTimeoutSeconds ?? 30, owner: scriptOwner) { code, output, timedOut in
+                guard !isCancelled() else { completion(false); return }
                 ScriptActionResults.record(name: p.scriptResultVariable, output: output, code: code, timedOut: timedOut)
                 // 9.3.1: how it ended, as for the other kinds of script.
                 log(timedOut ? "Script timed out" : code == -1 && !output.isEmpty ? "Script did not run: \(output.prefix(200))"
@@ -460,9 +461,9 @@ enum ExtendedActions {
         }
     }
 
-    private static func runScript(kind: String, source: String, timeout: Double, _ completion: @escaping (Bool) -> Void) {
+    private static func runScript(kind: String, source: String, timeout: Double, owner: UUID?, _ completion: @escaping (Bool) -> Void) {
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { log("Script is empty"); completion(false); return }
-        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout) { code, output, timedOut in
+        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout, owner: owner) { code, output, timedOut in
             log(timedOut ? "Script timed out" : "Script completed (exit \(code))", error: code != 0 || timedOut)
             if code != 0, !output.isEmpty { log(String(output.prefix(300))) }
             completion(code == 0 && !timedOut)
@@ -471,7 +472,7 @@ enum ExtendedActions {
 
     /// Finder frontmost: ⌘⇧. toggles without restarting Finder. Otherwise flip the
     /// preference and relaunch Finder, as the defaults command always has.
-    private static func toggleHiddenFiles(_ completion: @escaping (Bool) -> Void) {
+    private static func toggleHiddenFiles(owner: UUID?, _ completion: @escaping (Bool) -> Void) {
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" {
             completion(SyntheticInput.key(47, flags: [.maskCommand, .maskShift])); return
         }
@@ -480,7 +481,7 @@ enum ExtendedActions {
         if [ "$v" = "1" ] || [ "$v" = "true" ] || [ "$v" = "YES" ]; then n=false; else n=true; fi
         /usr/bin/defaults write com.apple.finder AppleShowAllFiles -bool $n && /usr/bin/killall Finder
         """
-        runScript(kind: "shell", source: script, timeout: 15, completion)
+        runScript(kind: "shell", source: script, timeout: 15, owner: owner, completion)
     }
 
     /// Hardware brightness where the panel has it; a software dim otherwise, which

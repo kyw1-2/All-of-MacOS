@@ -25,7 +25,11 @@ class ActionExecutor {
     }
     private final class ExecutionContext {
         let id = UUID()
-        var cancelled = false
+        var cancelled = false {
+            didSet {
+                if cancelled && !oldValue { ScriptRunnerClient.shared.cancel(owner: id) }
+            }
+        }
         var remainingCalls = 1000
         /// Keep the result of this run through delays and named triggers, even
         /// with history disabled or a newer capture in another run.
@@ -479,7 +483,7 @@ class ActionExecutor {
             }
         }
         if ExtendedActions.handles(action.actionType) {
-            ExtendedActions.perform(action, isCancelled: isCancelled, completion: completion)
+            ExtendedActions.perform(action, scriptOwner: context.id, isCancelled: isCancelled, completion: completion)
             return
         }
         if ParityActions.handles(action.actionType) {
@@ -502,7 +506,7 @@ class ActionExecutor {
                 return
             }
             let script = "/usr/bin/shortcuts run \"Toggle Focus\" 2>/dev/null || /usr/bin/shortcuts run \"방해금지 모드 켜기/끄기\" 2>/dev/null"
-            ScriptRunnerClient.shared.run(kind: "shell", source: script, timeout: 5) { code, _, _ in
+            ScriptRunnerClient.shared.run(kind: "shell", source: script, timeout: 5, owner: context.id) { code, _, _ in
                 completion(code == 0)
             }
             return
@@ -532,9 +536,11 @@ class ActionExecutor {
             default: kind = "javascript"
             }
             ScriptRunnerClient.shared.run(kind: kind,
-                source: action.parameters.scriptContent ?? "", timeout: action.parameters.scriptTimeoutSeconds ?? 30) { code, output, timedOut in
+                source: action.parameters.scriptContent ?? "", timeout: action.parameters.scriptTimeoutSeconds ?? 30,
+                owner: context.id) { code, output, timedOut in
+                    guard !isCancelled() else { completion(false); return }
                     ScriptActionResults.record(name: action.parameters.scriptResultVariable, output: output, code: code, timedOut: timedOut)
-                    // 9.3.1: -1 is AOM's own word ("Two scripts are already running"),
+                    // 9.3.1: -1 is AOM's own word,
                     // not the script's.
                     let ending = code == -1 && !output.isEmpty ? "Script did not run: \(output.prefix(200))" : "Script completed (exit \(code))"
                     GestureLog.shared.logFromAnyThread(timedOut ? "Script timed out" : ending, level: code == 0 && !timedOut ? .action : .error)
