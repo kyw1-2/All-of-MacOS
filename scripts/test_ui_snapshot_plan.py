@@ -620,33 +620,6 @@ class SnapshotPlanTests(unittest.TestCase):
         info["contentLayoutRect"][1] = 652
         with self.assertRaises(ValueError):
             PLAN.check_sidebar(info, selected=True, mode="light", shown=False)
-    def test_scrollable_sidebar_keeps_fixed_destinations_and_selected_final_row(self):
-        nav = dict(appearance="light", destinations=["Today", "All Tools"], pageCount=12,
-                   homeSelected=True, visible=[220, 126], size=[220, 126])
-        footer = dict(appearance="light", top=45, visible=[220, 58], size=[220, 58])
-        info = dict(frame=[980, 652], requested=[980, 652], contentLayoutRect=[980, 600],
-                    png=[1960, 1304], backingScaleFactor=2, reached=True,
-                    sections={"sidebar.layout": dict(narrow=True, shown=True, appearance="light"),
-                              "sidebar.navigation": dict(nav), "sidebar.footer": dict(footer)})
-        # A non-selected, later row is permitted to be offscreen. The fixed
-        # endpoints are not. The row must be reachable when selected.
-        PLAN.check_sidebar(info, selected=False, mode="light", shown=True)
-        for change in (dict(visible=[220, 100]), dict(pageCount=11), dict(homeSelected=False),
-                       dict(destinations=["Today"])):
-            info["sections"]["sidebar.navigation"] = dict(nav, **change)
-            with self.assertRaises(ValueError):
-                PLAN.check_sidebar(info, selected=False, mode="light", shown=True)
-        info["sections"]["sidebar.navigation"] = dict(nav, homeSelected=False)
-        with self.assertRaises(ValueError):
-            PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
-        row = dict(appearance="light", last=True, hittable=True, selected=True, nativeSelected=True,
-                   rowHeight=28, visibleHeight=28, bottom=61)
-        info["sections"]["sidebar.last"] = row
-        PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
-        info["sections"]["sidebar.last"] = dict(row, nativeSelected=False)
-        with self.assertRaises(ValueError):
-            PLAN.check_sidebar(info, selected=True, mode="light", shown=True)
-
     def test_feedback_fixture_is_opt_in_and_uses_the_exact_minimum_in_both_appearances(self):
         plan = PLAN.plan({"SNAPSHOT_TABS": "none", "SNAPSHOT_EXTRAS": "feedback-hud"})
         self.assertEqual(self.enumerate(plan),

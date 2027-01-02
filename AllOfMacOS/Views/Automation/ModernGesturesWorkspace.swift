@@ -594,12 +594,12 @@ struct ModernGesturesWorkspace: View {
         .padding(.horizontal, AOMSpace.x3)
         .padding(.vertical, AOMSpace.x2)
         .overlay(alignment: .bottom) { AOMDivider() }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
+        #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("automation.filters", [
             "scope": activeScope, "input": activeInput, "results": page.ordered.count,
             "selected": page.explicit != nil, "preview": page.selected != nil
         ])
-#endif
+        #endif
     }
 
     private var layoutPicker: some View {
@@ -1330,34 +1330,20 @@ struct ModernGesturesWorkspace: View {
                     .padding(.horizontal, AOMSpace.pageMargin)
                     .padding(.top, AOMSpace.x2)
                 }
-                // Stable name, state, action scope and task selector: users
-                // can always find these without scrolling past the steps.
+                // 9.23: the name, Run and the parts stay in place while the steps scroll.
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     editorHeader(current, visible: visible, inputs: page.inputs)
-                    if page.explicit?.id != current.id {
-                        Label("Previewing; select this automation to use keyboard Run or Delete.", systemImage: "eye")
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     editorStatus(current)
-                    if !current.actions.isEmpty {
-                        Text(AutomationEditorArea.manualMeaning)
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                     if let state = runStates[identity(current)], state != .idle {
                         AOMRunStatusView(state: state)
                     }
                     if !runningInvocations.isEmpty, memory.area.wrappedValue != .runs {
-                        Button("\(runningInvocations.count) active run\(runningInvocations.count == 1 ? "" : "s")", systemImage: "clock") {
+                        Button(runningInvocations.count == 1 ? "1 run going" : "\(runningInvocations.count) runs going", systemImage: "clock") {
                             memory.area.wrappedValue = .runs
-                        }.buttonStyle(AOMSoftButtonStyle()).accessibilityHint("View or stop active invocations")
+                        }.buttonStyle(AOMSoftButtonStyle()).accessibilityHint("Shows it, with Stop beside it")
                     }
-                    Picker("Automation detail", selection: memory.area) {
-                        ForEach(AutomationEditorArea.allCases, id: \.self) { area in Text(area.rawValue).tag(area) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                    .accessibilityLabel("Automation detail")
+                    AOMScopeBar(items: AutomationEditorArea.allCases.map { AOMScopeItem(id: $0, title: $0.rawValue) },
+                                selection: memory.area, accessibilityLabel: "Part of this automation")
                 }
                 .padding(.horizontal, AOMSpace.pageMargin)
                 .padding(.vertical, AOMSpace.x2)
@@ -1380,9 +1366,6 @@ struct ModernGesturesWorkspace: View {
                     .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
                 } else {
                     AOMPage(maxWidth: AOMSize.readableWidth) {
-                        Text(memory.area.wrappedValue.description)
-                            .aomText(AOMFont.body, AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
                         if memory.area.wrappedValue == .runs {
                             AutomationRunsSection(trigger: current).id("runs")
                         } else {
@@ -1406,19 +1389,20 @@ struct ModernGesturesWorkspace: View {
         }
     }
 
-    /// Separate the saved automatic setting from manual action admission.
-    /// The workspace's global pause/access strip is always visible above.
+    /// The header already shows On. Reserve this line for a reason
+    /// the automation cannot start or run.
     @ViewBuilder
     private func editorStatus(_ trigger: Trigger) -> some View {
         let status = AOMAutomationEditorStatus.resolve(
             isEnabled: trigger.isEnabled, stepCount: trigger.actions.count,
             inputProblem: TriggerValidation.problem(for: trigger),
             stepsProblem: trigger.stepsProblem)
-        let words = (status == .ready || status == .off) ? AutomationEditorArea.automaticState(enabled: trigger.isEnabled) : status.text
-        Label(words, systemImage: status.symbol)
-            .aomText(AOMFont.body, status.tone == .warning ? AOMColor.warningText : AOMColor.textGuide)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel("Status: \(words)")
+        if status != .ready {
+            Label(status.text, systemImage: status.symbol)
+                .aomText(AOMFont.callout, status.tone == .warning ? AOMColor.warningText : AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Status: \(status.text)")
+        }
     }
 
     /// The automation as its page would open: the name, where and when it last
@@ -1509,21 +1493,20 @@ struct ModernGesturesWorkspace: View {
                 Button {
                     if beginEditing(id) != nil { run(id) }
                 } label: {
-                    Label("Run Steps Now", systemImage: "play.fill")
+                    Label("Run Now", systemImage: "play.fill")
                 }
                 .disabled(!canRun)
-                .help(trigger.valueBindingIssue ?? trigger.stepsProblem ?? AutomationEditorArea.manualMeaning)
-                .accessibilityHint(AutomationEditorArea.manualMeaning)
+                .help(trigger.valueBindingIssue ?? trigger.stepsProblem ?? "Does these steps now, for real (⌘↩). Check Keys compares the keys and does nothing.")
             }
             AOMActionsButton("Automation Actions") { actionList([trigger])?.actions ?? [] }
-            Toggle("Automatic", isOn: Binding(get: { trigger.isEnabled }, set: { enabled in
+            Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { enabled in
                 guard beginEditing(id) != nil else { return }
                 appState.setTriggerEnabled(enabled, triggerID: trigger.id)
             }))
             .toggleStyle(.switch)
-            .controlSize(.regular)
+            .controlSize(.large)
+            .labelsHidden()
             .fixedSize()
-            .accessibilityLabel("Run automatically when the saved input matches")
             .disabled(trigger.valueBindingIssue != nil)
             .help(trigger.valueBindingIssue ?? (trigger.isEnabled ? "Turn this automation off" : "Turn this automation on"))
         }
@@ -1581,19 +1564,19 @@ struct ModernGesturesWorkspace: View {
         let input = draft(trigger).showsInput
         let peers = inputs.others(trigger)
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("1. Trigger & Scope", help: "The input and where the automation applies when it runs automatically.") {
+            AOMSectionTitle("When", help: "What starts it, and the apps it works in.") {
                 sentenceButton
             }
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 inputLabel(trigger)
                 ViewThatFits(in: .horizontal) {
                     HStack {
-                        Text("Applies to").aomText(AOMFont.headline, AOMColor.text)
+                        Text("Works in").aomText(AOMFont.body, AOMColor.textGuide)
                         appScopePicker(trigger).labelsHidden()
                         Spacer(minLength: 0)
                     }.fixedSize(horizontal: true, vertical: false)
                     VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                        Text("Applies to").aomText(AOMFont.headline, AOMColor.text)
+                        Text("Works in").aomText(AOMFont.body, AOMColor.textGuide)
                         appScopePicker(trigger).labelsHidden()
                     }
                 }
@@ -1650,16 +1633,9 @@ struct ModernGesturesWorkspace: View {
 
     /// Where it applies and what starts it.
     private func whenControls(_ trigger: Trigger, input: Binding<Bool>) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }.fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }
-            }
-            if case .keyboardShortcut = trigger.input {
-                Text("Check Shortcut compares key presses only; it does not execute actions.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }
         }
         .buttonStyle(AOMSoftButtonStyle())
     }
@@ -1678,7 +1654,7 @@ struct ModernGesturesWorkspace: View {
                 .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
         }
         if case .keyboardShortcut(let shortcut) = trigger.input {
-            Button("Check Shortcut…") { checkingShortcut = true }
+            Button("Check Keys…") { checkingShortcut = true }
                 .help("Compare the keys without running any steps")
                 .aomSheet(isPresented: $checkingShortcut) {
                     AutomationShortcutCheck(monitor: appState.keyboardMonitor, expected: shortcut)
@@ -1710,7 +1686,7 @@ struct ModernGesturesWorkspace: View {
         let runState = runStates[id] ?? .idle
         let canRun = runState != .running && trigger.canRunEditorSteps
         return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-            AOMSectionTitle("2. Actions", detail: rows.isEmpty ? nil : (rows.count == 1 ? "1 step" : "\(rows.count) steps"),
+            AOMSectionTitle("Then", detail: rows.isEmpty ? nil : (rows.count == 1 ? "1 step" : "\(rows.count) steps"),
                             help: "Steps run from top to bottom. Select a step to edit it.") {
                 // 7.0: the same steps as a WHEN → IF → DO recipe (Shortcuts, Hazel).
                 if !rows.isEmpty {
@@ -1971,8 +1947,8 @@ struct ModernGesturesWorkspace: View {
     /// Options: one disclosure row in its own section (e.1 "Advanced"), naming
     /// what is inside for this input; the groups open in the same card.
     private func optionsSection(_ trigger: Trigger) -> some View {
-        AOMSection("Execution & Input Options", detail: Self.optionsSummary(trigger),
-                   help: "Only settings that apply to this automation's input are shown.") {
+        AOMSection("Options", detail: Self.optionsSummary(trigger),
+                   help: "How this automation runs. Only the settings that apply to its input are shown.") {
             TriggerConfigView(trigger: trigger, part: .options).id(trigger.id)
         }
     }

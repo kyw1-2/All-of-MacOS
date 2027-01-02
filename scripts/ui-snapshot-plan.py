@@ -459,8 +459,6 @@ def check_fixture(folder, key, mode):
         if info.get("sheetParent") != {"title": "Today", "frame": [1320, 860]}:
             raise ValueError(f"{prefix}: expected the actual Today customization sheet at wide size")
     if item.section == "sidebar.layout":
-        if "sidebar.navigation" not in info.get("sections", {}):
-            raise ValueError(f"{prefix}: fixed Today/All Tools destinations not captured")
         check_sidebar(info, selected=item.title == "System Tools", mode=mode, shown=True)
         if key.endswith("-contrast"):
             check_accessibility(info, "increase-contrast", mode)
@@ -513,29 +511,12 @@ def check_sidebar(info, selected, mode, shown):
     sections = info.get("sections", {})
     layout = sections.get("sidebar.layout", {})
     row, footer = sections.get("sidebar.last", {}), sections.get("sidebar.footer", {})
-    navigation = sections.get("sidebar.navigation", {})
     if layout.get("appearance") != mode or layout.get("narrow") is not True or layout.get("shown") is not shown:
         raise ValueError(f"expected the minimum-size sidebar {'open' if shown else 'collapsed'}: {layout}")
     if not shown:
-        if row or footer or navigation:
+        if row or footer:
             raise ValueError("the collapsed sidebar still has visible content")
         return
-    if navigation:
-        # The desktop sidebar is a scrollable native list; the fixed
-        # workspace navigation and Settings footer must remain completely
-        # visible. A *selected* last native row must still be fully hittable.
-        # For a baseline revision without these markers, retain its older
-        # all-rows-visible check below.
-        if (navigation.get("appearance") != mode or not full_marker(navigation)
-                or navigation.get("destinations") != ["Today", "All Tools"]
-                or navigation.get("pageCount") != 12
-                or navigation.get("homeSelected") is not (not selected)
-                or footer.get("appearance") != mode or not full_marker(footer)):
-            raise ValueError(f"fixed navigation or Settings footer clipped/incorrect: {navigation}, {footer}")
-        if not selected:
-            if row.get("selected") is True or row.get("nativeSelected") is True:
-                raise ValueError("wrong native sidebar selection")
-            return
     if (row.get("appearance") != mode or footer.get("appearance") != mode
             or row.get("last") is not True or row.get("hittable") is not True
             or row.get("selected") is not selected or row.get("nativeSelected") is not selected

@@ -355,7 +355,10 @@ struct FolderRulesNotices: View {
 
     var body: some View {
         let attention = summary
-        if !attention.parts.isEmpty {
+        // One or two are said in full; more fold into a summary.
+        if attention.parts.count < 3 {
+            notices
+        } else {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 HStack(alignment: .top, spacing: AOMSpace.x2) {
                     Image(systemName: attention.isBlocking ? "exclamationmark.triangle.fill" : "exclamationmark.circle")
@@ -369,7 +372,7 @@ struct FolderRulesNotices: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }.layoutPriority(1)
                     Spacer(minLength: 0)
-                    Button(expanded ? "Hide Details" : "Review Attention Items") { expanded.toggle() }
+                    Button(expanded ? "Hide Details" : "Show Details") { expanded.toggle() }
                         .buttonStyle(AOMSoftButtonStyle()).fixedSize()
                         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
                 }
@@ -508,9 +511,6 @@ struct FolderRulesListColumn: View {
                         .buttonStyle(AOMSoftButtonStyle())
                         .disabled(FolderRulesPageSamples.enabled)
                 }
-                Text("First matching rule wins, in list order.")
-                    .aomText(AOMFont.callout, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
                 if compact {
                     Button("Open Selected", systemImage: "chevron.right", action: openSelection)
                         .aomPrimaryButton().disabled(model.selection == nil)

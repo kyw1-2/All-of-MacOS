@@ -64,8 +64,8 @@ struct MenuBarLayoutEditor: View {
     @State private var matchSection: MenuBarSection?
     @FocusState private var findFocused: Bool
     @AppStorage("AOMMenuBarShowNames") private var showNames = true
-    @AppStorage("AOMMenuBarPlacementView") private var presentationRaw = MenuBarPlacementPresentation.list.rawValue
-    private var presentation: MenuBarPlacementPresentation { MenuBarPlacementPresentation(rawValue: presentationRaw) ?? .list }
+    @AppStorage("AOMMenuBarPlacementView") private var presentationRaw = MenuBarPlacementPresentation.drag.rawValue
+    private var presentation: MenuBarPlacementPresentation { MenuBarPlacementPresentation(rawValue: presentationRaw) ?? .drag }
 
     init(toast: AOMToastModel, trusted: Bool) {
         self.toast = toast

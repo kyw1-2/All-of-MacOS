@@ -6,15 +6,6 @@ import XCTest
 /// system settings, permissions, hardware or any stored choices.
 @MainActor
 final class AOMMainWindowInstrumentUXTests: XCTestCase {
-    func testFreshAudioDeskUsesListAndEveryStoredLayoutWins() {
-        XCTAssertEqual(AudioMixerLayout.initial(saved: "", prefersChannels: false), .rows)
-        for layout in AudioMixerLayout.allCases {
-            XCTAssertEqual(AudioMixerLayout.initial(saved: layout.rawValue, prefersChannels: false), layout)
-            XCTAssertEqual(AudioMixerLayout.initial(saved: layout.rawValue, prefersChannels: true), layout)
-        }
-        XCTAssertEqual(AudioMixerLayout.initial(saved: "", prefersChannels: true), .channels)
-    }
-
     func testEveryDeviceSettingBelongsToOneVisibleTaskAndSearchCrossesTasks() {
         let groups = AudioDeviceArea.allCases.flatMap(\.groups)
         XCTAssertEqual(groups.count, Set(groups).count)

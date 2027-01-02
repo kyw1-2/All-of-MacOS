@@ -156,9 +156,9 @@ struct AudioWorkspaceView: View {
     private var layout: AudioMixerLayout {
         if Self.previewFlags.contains("--aom-preview-audio-channels") { return .channels }
         if !Self.previewFlags.isDisjoint(with: ["--aom-preview-compact-audio", "--aom-preview-audio-effects"]) { return .rows }
-        // Preserve the existing explicit sound-line CI journey.
-        if Self.previewFlags.contains("--aom-preview-mix-on") { return .lines }
-        return AudioMixerLayout.initial(saved: savedLayout, prefersChannels: prefersChannels)
+        if let choice = AudioMixerLayout(rawValue: savedLayout) { return choice }
+        if prefersChannels { return .channels }
+        return service.soundEnabled ? .lines : .rows
     }
 
     private var layoutSelection: Binding<AudioMixerLayout> {
@@ -764,13 +764,6 @@ struct AudioWorkspaceView: View {
 enum AudioMixerLayout: String, CaseIterable, Identifiable {
     case lines, rows, channels
     var id: String { rawValue }
-
-    /// A fresh desk is a list. Every explicit stored choice, including the
-    /// legacy Channels preference, still wins and is never silently written.
-    static func initial(saved: String, prefersChannels: Bool) -> Self {
-        if let chosen = Self(rawValue: saved) { return chosen }
-        return prefersChannels ? .channels : .rows
-    }
 
     var title: String {
         switch self {

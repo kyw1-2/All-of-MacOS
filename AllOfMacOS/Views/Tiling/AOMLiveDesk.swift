@@ -25,7 +25,7 @@ struct AOMLiveDesk: View {
     /// 9.16.0: the list's search, the display the places are on, and what
     /// didn't go where it was sent.
     @State private var query = ""
-    @AppStorage("AOMTilingShowsDesktopMap") private var showsDesktopMap = false
+    @AppStorage("AOMTilingShowsDesktopMap") private var showsDesktopMap = true
     @State private var goal: Int?
     @State private var failure: Failure?
     @Environment(\.aomReduceMotion) private var reduceMotion

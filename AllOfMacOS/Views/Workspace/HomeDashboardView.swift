@@ -73,26 +73,42 @@ struct AOMHomeView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            workspaceBar
-            AOMDivider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                    if showsToday { today(hero) } else { allTools }
-                }
-                .frame(maxWidth: AOMSize.contentMaxWidth, alignment: .leading)
-                .onGeometryChange(for: AOMTodayLayout.self, of: { AOMTodayLayout(width: $0.size.width) }) { fit = $0 }
-                .padding(.horizontal, AOMSpace.pageMargin)
-                .padding(.top, AOMSpace.pageTop)
-                .padding(.bottom, AOMSpace.x6)
-                .frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                if showsToday { today(hero) } else { allTools }
             }
-            .scrollIndicators(.automatic)
-            .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
-            .aomScrollEdge()
+            .frame(maxWidth: AOMSize.contentMaxWidth, alignment: .leading)
+            // Only what the width decides (9.2, re-review 15-19): as a number
+            // it drew the page again for every point of a window resize.
+            .onGeometryChange(for: AOMTodayLayout.self, of: { AOMTodayLayout(width: $0.size.width) }) { fit = $0 }
+            .padding(.horizontal, AOMSpace.pageMargin)
+            .padding(.top, AOMSpace.pageTop)
+            .padding(.bottom, AOMSpace.x6)
+            .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.automatic)
+        .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+        .aomScrollEdge()
         .aomPageGround()
         .aomPageToolbar {
+            // 7.21 (HIG Segmented controls: "use a segmented control to switch
+            // views in a toolbar"): where Finder keeps its own.
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Today view", selection: Binding(get: { showsToday }, set: { showsToday = $0 })) {
+                    Text("Today").tag(true)
+                    Text("All Tools").tag(false)
+                }
+                .aomToolbarSegments().labelsHidden().fixedSize()
+                .help("Today: what is on, next and waiting. All Tools: every page and utility.")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { showsCustomize = true } label: {
+                    Label("Customize", systemImage: "slider.horizontal.3").aomToolbarName(true)
+                }
+                .help("Choose what Today shows and the order of its quick actions")
+                .accessibilityLabel("Customize Today")
+                .aomCoachAnchor("home.customize")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: newAutomation) { Label("New Automation", systemImage: "plus") }
                     .help("New Automation (⌘N)")
@@ -126,30 +142,6 @@ struct AOMHomeView: View {
             await access.follow()
         }
         .aomToast(toast)
-    }
-
-    /// A stable mode control that is available even when the sidebar is
-    /// hidden in a narrow window. Customize is specific to the Today surface.
-    private var workspaceBar: some View {
-        HStack(spacing: AOMSpace.x3) {
-            Picker("Workspace", selection: Binding(get: { AOMWorkspaceDestination(showingToday: showsToday) },
-                                                    set: { showsToday = $0 == .today })) {
-                ForEach(AOMWorkspaceDestination.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Spacer(minLength: 0)
-            if showsToday {
-                Button { showsCustomize = true } label: { Label("Customize Today", systemImage: "slider.horizontal.3") }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .aomCoachAnchor("home.customize")
-                    .help("Choose what Today shows and reorder quick actions")
-            } else {
-                Button { focusDirectorySearch = true } label: { Label("Find a Tool", systemImage: "magnifyingglass") }
-                    .buttonStyle(AOMSoftButtonStyle()).help("Search only this directory (⌘F)")
-            }
-        }
-        .padding(.horizontal, AOMSpace.pageMargin)
-        .padding(.vertical, AOMSpace.x2)
     }
 
 #if DEBUG || AOM_INTERNAL_PREVIEWS

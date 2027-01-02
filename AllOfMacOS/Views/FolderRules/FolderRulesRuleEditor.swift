@@ -102,9 +102,6 @@ struct FolderRulesRuleEditor: View {
                                 else { show(.rule, rule: rule) }
                             }, scopes: { EmptyView() })
                         }
-                        Text("This check does not change files. Manual runs require confirmation; automatic watching can still run enabled rules.")
-                            .aomText(AOMFont.body, AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
                         FolderRulesResultTable(model: model, engine: engine, rule: rule)
                     }
                 }
@@ -144,10 +141,6 @@ struct FolderRulesRuleEditor: View {
                     fileTestButton
                 }
             }
-            Text(inspectorOpen ? "File testing and rule history are open. A test doesn't change the file."
-                               : "Use File Test & History to check one file without changing it and review earlier results.")
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .disabled(model.turnOnPreview != nil)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -190,7 +183,7 @@ struct FolderRulesRuleEditor: View {
     // MARK: Conditions
 
     private func conditions(_ rule: FolderRule) -> some View {
-        AOMSection("1. Conditions", help: "Each item in the folder is tested against these. Names ignore upper and lower case; dates count back from now.") {
+        AOMSection("Conditions", help: "Each item in the folder is tested against these. Names ignore upper and lower case; dates count back from now.") {
             AOMConditionGroupHeader(match: Binding(get: { AOMConditionMatch(rawValue: rule.match.rawValue) ?? .all },
                                                    set: { value in model.edit { $0.match = FolderRuleMatch(rawValue: value.rawValue) ?? .all } }))
             ForEach(rule.conditions) { condition in
@@ -251,7 +244,7 @@ struct FolderRulesRuleEditor: View {
     // MARK: Actions
 
     private func actions(_ rule: FolderRule) -> some View {
-        AOMSection("2. Actions", footer: "Actions run in order on the matching item. If one fails, the rest wait for the next check.") {
+        AOMSection("Actions", footer: "Actions run in order on the matching item. If one fails, the rest wait for the next check.") {
             AOMReorderStack(items: rule.actions, name: \.kind.title, move: { from, to in
                 model.edit { $0.actions = AOMReorderPlan.moved($0.actions, from: from, to: to) }
             }) { action, _, handle in
@@ -313,7 +306,7 @@ struct FolderRulesRuleEditor: View {
     // MARK: Options
 
     private func options(_ rule: FolderRule) -> some View {
-        AOMSection("3. Rule Behavior") {
+        AOMSection("Options") {
             AOMToggleRow("Look inside subfolders", detail: "Also checks items in folders inside \(engine.config.folder(rule.folderID)?.name ?? "the folder"), never inside apps or other packages",
                          isOn: model.binding(\.includeSubfolders, fallback: rule.includeSubfolders))
             AOMToggleRow("Run without asking",
