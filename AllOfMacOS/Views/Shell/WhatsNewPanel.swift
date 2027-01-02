@@ -29,6 +29,15 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.23
+        Item(version: "9.23.0", symbol: "doc.badge.plus", title: "Clips as Files, Pictures Ready to Share",
+             detail: "Save a picture or text from the clipboard as a file, or drag it into an app. Prepare Sharing Copies makes new pictures without the place and camera details."),
+        Item(version: "9.23.0", symbol: "doc.on.doc", title: "Compare Before You Replace",
+             detail: "When a name is taken, Compare shows whether the two files are the same. Download Source shows where a file came from."),
+        Item(version: "9.23.0", symbol: "text.viewfinder", title: "Check Screen Text Before It Is Copied",
+             detail: "Review Text Before Copying shows the picture beside the words, so you can correct a number first."),
+        Item(version: "9.23.0", symbol: "questionmark.circle", title: "Why It Didn't Work",
+             detail: "Eject tells you what macOS said, Explain This Shortcut shows what became of a press, and Network Connections shows open ports and traffic too."),
         // 9.22
         Item(version: "9.22.0", symbol: "lock.rotation", title: "Two-Factor Codes Lock with the Screen",
              detail: "The codes lock as soon as your screen does, and a QR scan that was still running then adds nothing.",

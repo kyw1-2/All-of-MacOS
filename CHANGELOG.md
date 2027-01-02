@@ -1,3 +1,16 @@
+## [9.23.0] - 2027-01-02 — Eight small tools where you already are
+
+Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
+
+- **Clipboard › Save as File, Drag as File**: a picture or text from the history becomes a file, without opening another app first. Locked and private items aren't offered.
+- **Compare in the question about a taken name**: when a file is already there, Compare shows whether the two are the same, and the two texts or pictures side by side, before you choose Keep Both, Skip or Replace.
+- **Files › Download Source**: shows the addresses macOS noted when a file was downloaded. Nothing is opened until you choose to, and the part of an address that can hold a key is left out.
+- **Prepare Sharing Copies**, in Check Submission, the picture editor and the launcher: makes new PNG copies of pictures and checks the known details for place, time and device. The originals stay as they are. It doesn't promise that nothing private is left in the picture.
+- **Capture › Review Text Before Copying**: shows the part of the screen beside the words that were read, so a wrong number can be corrected first. Capture Text works as before.
+- **Eject**: shows the disk, what macOS answered, and AOM's own copies and backups that use that disk. It never forces a disk out.
+- **Diagnostics › Explain This Shortcut**: watches one of AOM's own shortcuts for 20 seconds and shows what became of a press. The shortcut still does its work meanwhile.
+- **Network Connections** has three lists: connected, listening, and the traffic of the last seconds by app.
+
 ## [9.22.0] - 2027-01-02 — Half an answer isn't one
 
 Looked through what AOM does with an answer that came late, came only in part, or belonged to an earlier question.

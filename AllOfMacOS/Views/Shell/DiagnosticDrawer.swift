@@ -56,7 +56,7 @@ struct DiagnosticDrawerView: View {
             .frame(height: AOMSize.rowStandard)
 
             AOMDivider()
-            Button("Explain this shortcut…") { ShortcutExplanationView.show() }
+            Button("Explain This Shortcut…") { ShortcutExplanationView.show() }
                 .padding(.horizontal, AOMSpace.rowInset)
                 .padding(.vertical, AOMSpace.x1)
 
@@ -150,7 +150,7 @@ struct DetachedDiagnosticsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button("Explain this shortcut…") { ShortcutExplanationView.show() }.padding(8)
+            Button("Explain This Shortcut…") { ShortcutExplanationView.show() }.padding(8)
             LogSidePanel(entries: gestureLog.entries)
                 .frame(maxHeight: .infinity)
 

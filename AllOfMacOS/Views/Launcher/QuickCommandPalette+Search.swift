@@ -681,7 +681,7 @@ extension QuickCommandPalette {
         command("tools.repositories", "Repositories", "What isn’t committed or pushed yet · 저장소", "arrow.triangle.branch",
                 keywords: "git repository commit push branch stash uncommitted 깃 저장소 커밋 푸시 브랜치") { AOMFileToolsLauncher.repositories() }
         command("tools.connections", "Network Connections", "Observed listeners, connections and app traffic · 포트와 네트워크 연결", "point.3.connected.trianglepath.dotted",
-                keywords: "connections network port listen socket localhost traffic nettop little snitch 방화벽 연결 네트워크 포트 트래픽") { AOMFileToolsLauncher.connections() }
+                keywords: "connections network port listen socket localhost traffic nettop firewall outbound little snitch lulu 방화벽 연결 네트워크 포트 트래픽") { AOMFileToolsLauncher.connections() }
         // 7.29 (DeepSeek R1, R3, R4)
         command("files.archives", "Archives", "Open 7z, RAR or protected ZIP; make ZIP, 7z, tar.xz · 압축 파일", "archivebox",
                 keywords: "archive 7z 7zip rar zip tar xz password unzip extract compress betterzip keka 압축 풀기 비밀번호") { AOMFileToolsLauncher.archives() }
@@ -805,7 +805,7 @@ extension QuickCommandPalette {
                 PaletteShortcutSheet.shared.showForPreviousApp()
             }
         }
-        command("diagnostics.shortcut.explain", "Explain this Shortcut", "Observe one AOM binding for 20 seconds · 단축키 실행 진단", "questionmark.diamond",
+        command("diagnostics.shortcut.explain", "Explain This Shortcut", "Observe one AOM binding for 20 seconds · 단축키 실행 진단", "questionmark.diamond",
                 keywords: "shortcut gesture automation collision conflict diagnostics 단축키 충돌 진단 제스처 자동화") { ShortcutExplanationView.show() }
         let holdOn = PaletteShortcutSheet.shared.isEnabled
         command("menus.holdCommand", holdOn ? "Turn Off Hold ⌘ for Shortcuts" : "Turn On Hold ⌘ for Shortcuts",
