@@ -199,29 +199,54 @@ public enum AgentAsk {
         process.standardError = FileHandle.nullDevice
         let writer = AOMProcessRunner.InputWriter(input.fileHandleForWriting)
         let state = AOMLocked(talk), lines = AgentPipeReader(), done = DispatchSemaphore(value: 0)
-        let say = { (all: [Data]) in for line in all { writer.send(line) } }
-        output.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            guard !chunk.isEmpty else { handle.readabilityHandler = nil; done.signal(); return }
-            for line in lines.appendOutput(chunk) {
-                guard state.value.answer == nil, let message = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
+        let closed = AOMLocked(false), exited = DispatchSemaphore(value: 0)
+        let say: @Sendable ([Data]) -> Void = { all in for line in all { writer.send(line) } }
+        let receive: @Sendable ([String]) -> Void = { batch in
+            for line in batch {
+                guard state.value.answer == nil else { break }
+                guard let message = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
                 say(state.withValue { $0.hear(message) })
                 if state.value.answer != nil { done.signal() }
             }
         }
+        // An inherited stdout can outlive the agent. Process exit, EOF and
+        // a complete answer are independent reasons to finish the read.
+        process.terminationHandler = { _ in exited.signal(); done.signal() }
+        let reader = output.fileHandleForReading
+        reader.readabilityHandler = { handle in
+            closed.withValue { finished in
+                guard !finished else { return }
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    finished = true
+                    handle.readabilityHandler = nil
+                    receive(lines.finishOutput(Data()))
+                    done.signal()
+                } else {
+                    receive(lines.appendOutput(chunk))
+                }
+            }
+        }
         do { try process.run() } catch {
-            output.fileHandleForReading.readabilityHandler = nil
+            reader.readabilityHandler = nil
             writer.cancel()
             return nil
         }
         say(talk.opening)
-        _ = done.wait(timeout: .now() + timeout)
-        output.fileHandleForReading.readabilityHandler = nil
-        // Each ends by itself once nobody talks to it any more.
+        let signalled = done.wait(timeout: .now() + timeout) == .success
+        closed.withValue { finished in
+            guard !finished else { return }
+            finished = true
+            reader.readabilityHandler = nil
+            // Serialize the final nonblocking drain with availableData.
+            if signalled, state.value.answer == nil {
+                receive(lines.finishOutput(reader.drainWithoutWaiting(limit: 1 << 20)))
+            }
+        }
         writer.cancel()
-        let end = Date().addingTimeInterval(3)
-        while process.isRunning, Date() < end { usleep(50_000) }
-        AOMProcessRunner.stop(process)
+        if process.isRunning, exited.wait(timeout: .now() + 3) == .timedOut {
+            AOMProcessRunner.stop(process)
+        }
         return state.value
     }
 }
