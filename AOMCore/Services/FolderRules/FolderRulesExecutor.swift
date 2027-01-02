@@ -31,12 +31,13 @@ public enum FolderRuleUndo: Codable, Equatable, Sendable {
     case moveBack(current: String, original: String, identity: String? = nil)
     /// Optimize Image put the original in the Trash: undo moves the
     /// optimized file to the Trash and the original back.
-    case restoreOriginal(trashed: String, original: String, replacement: String, identity: String? = nil)
+    case restoreOriginal(trashed: String, original: String, replacement: String, identity: String? = nil,
+                         trashedIdentity: String? = nil)
 
     /// Where the item was before the step.
     var original: String {
         switch self {
-        case .moveBack(_, let original, _), .restoreOriginal(_, let original, _, _): return original
+        case .moveBack(_, let original, _), .restoreOriginal(_, let original, _, _, _): return original
         }
     }
 
@@ -48,9 +49,9 @@ public enum FolderRuleUndo: Codable, Equatable, Sendable {
         switch self {
         case .moveBack(path, let original, _):
             return .moveBack(current: place.path, original: original, identity: FolderRulesSafety.identity(place))
-        case .restoreOriginal(let trashed, let original, path, _):
+        case .restoreOriginal(let trashed, let original, path, _, let trashedIdentity):
             return .restoreOriginal(trashed: trashed, original: original, replacement: place.path,
-                                    identity: FolderRulesSafety.identity(place))
+                                    identity: FolderRulesSafety.identity(place), trashedIdentity: trashedIdentity)
         default: return self
         }
     }
@@ -488,7 +489,13 @@ public struct FolderRuleExecutor {
         if trashOriginal {
             // 9.3.1: a server has no Trash. The step failed there after its work
             // was done, and each new try left another archive beside the file.
-            if let place = try? environment.trash(item) {
+            // The output is already published: do not retry the compressor
+            // and create another copy if the original changed. Keep it and
+            // report the partial outcome explicitly.
+            if (try? FolderRulesSafety.requireUnchanged(original)) == nil ||
+                (try? contentsForArchive(item)) != contents {
+                summary += "; the original changed and was kept"
+            } else if let place = try? environment.trash(item) {
                 undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
                 summary += " and moved the original to the Trash"
             } else {
@@ -530,7 +537,9 @@ public struct FolderRuleExecutor {
         var undo: FolderRuleUndo?
         var summary = "Extracted “\(extracted.lastPathComponent)”"
         if trashOriginal {
-            if let place = try? environment.trash(item) {
+            if (try? FolderRulesSafety.requireUnchanged(original)) == nil {
+                summary += "; the archive changed and was kept"
+            } else if let place = try? environment.trash(item) {
                 undo = .moveBack(current: place.path, original: item.path, identity: FolderRulesSafety.identity(place))
                 summary += " and moved the archive to the Trash"
             } else {
@@ -575,24 +584,37 @@ public struct FolderRuleExecutor {
             let currentURL = URL(fileURLWithPath: current)
             try checkIdentity(currentURL, identity)
             return try moveBack(currentURL, to: URL(fileURLWithPath: original))
-        case .restoreOriginal(let trashed, let original, let replacement, let identity):
+        case .restoreOriginal(let trashed, let original, let replacement, let identity, let trashedIdentity):
             // Check everything the original's return needs before touching
             // the optimized file (Codex audit F01: it went to the Trash and
             // then the missing original failed the undo, losing both).
             let trashedURL = URL(fileURLWithPath: trashed), originalURL = URL(fileURLWithPath: original)
             let replacementURL = URL(fileURLWithPath: replacement)
             try checkCanMoveBack(trashedURL, to: originalURL)
-            var parked: URL?
+            try checkIdentity(trashedURL, trashedIdentity)
+            var parked: (url: URL, identity: String?)?
             if FolderRulesSafety.exists(replacement) {
                 try checkIdentity(replacementURL, identity)
-                parked = try environment.trash(replacementURL)
+                let place = try environment.trash(replacementURL)
+                parked = (place, FolderRulesSafety.identity(place))
             }
             do {
+                // Trashing the replacement can take a while. A different
+                // original could have occupied the old Trash name meanwhile.
+                try checkIdentity(trashedURL, trashedIdentity)
                 return try moveBack(trashedURL, to: originalURL)
             } catch {
-                // Put the optimized file back where it was.
-                if let parked, FolderRulesSafety.exists(parked.path), !FolderRulesSafety.exists(replacement) {
-                    try? fileManager.moveItem(at: parked, to: replacementURL)
+                // Put the optimized file back where it was, only if the
+                // parked file is still ours. On failure identify its recovery
+                // location rather than silently leaving it in the Trash.
+                if let parked {
+                    do {
+                        guard let parkedIdentity = parked.identity else { throw FolderRuleFailure("The parked copy couldn't be verified.") }
+                        try checkIdentity(parked.url, parkedIdentity)
+                        try fileManager.moveItem(at: parked.url, to: replacementURL)
+                    } catch {
+                        throw FolderRuleFailure("Couldn't restore the original or put the optimized file back. Check “\(parked.url.lastPathComponent)” in \(FolderRulesSafety.display(parked.url.deletingLastPathComponent())).")
+                    }
                 }
                 throw error
             }
