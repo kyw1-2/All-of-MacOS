@@ -150,11 +150,13 @@ final class NetworkThroughput: ObservableObject {
 /// permission.
 @MainActor
 final class AppTraffic: ObservableObject {
+    static let shared = AppTraffic()
     struct Row: Identifiable, Equatable {
         let name: String
         let pid: Int
         var received: Double
         var sent: Double
+        var started: UInt64? = nil
         var id: Int { pid }
         var total: Double { received + sent }
     }
@@ -163,6 +165,9 @@ final class AppTraffic: ObservableObject {
     @Published private(set) var problem: String?
     /// 9.3.1: before the first answer "No app is using the network" was a guess.
     @Published private(set) var hasRead = false
+    @Published private(set) var lastReadAt: Date?
+    @Published private(set) var sampleSeconds: TimeInterval?
+    private var viewOwners = Set<UUID>()
     private var timer: Timer?
     private var screenUse: AnyCancellable?
     private var reading: Task<Void, Never>?
@@ -176,6 +181,9 @@ final class AppTraffic: ObservableObject {
     struct Reading {
         var counters: Counters
         var time: TimeInterval
+        // nil is reserved for pure synthetic callers with no process table.
+        var identities: [Int: UInt64]? = nil
+        var at: Date = Date()
     }
     private var last: Reading?
 
@@ -183,6 +191,14 @@ final class AppTraffic: ObservableObject {
     init(reader: @escaping @Sendable () -> Reading?) { self.reader = reader; synthetic = true }
 
     func start() { start(following: .shared) }
+
+    func start(view owner: UUID) {
+        if viewOwners.insert(owner).inserted, viewOwners.count == 1 { start() }
+    }
+
+    func stop(view owner: UUID) {
+        if viewOwners.remove(owner) != nil, viewOwners.isEmpty { stop() }
+    }
 
     func start(following screen: AOMScreenUse) {
         guard screenUse == nil else { return }
@@ -237,6 +253,8 @@ final class AppTraffic: ObservableObject {
                 if let rows = pair?.rows {
                     self.rows = Array(rows.filter { $0.total >= 1 }.prefix(12))
                     self.problem = nil
+                    self.lastReadAt = pair?.after?.at
+                    self.sampleSeconds = pair?.seconds
                     if !self.hasRead { self.hasRead = true }
                 } else {
                     self.problem = "nettop didn't answer"
@@ -245,19 +263,19 @@ final class AppTraffic: ObservableObject {
         }
     }
 
-    private nonisolated static func readPair(recent: Reading?, read: @Sendable () -> Reading?) async -> (after: Reading?, rows: [Row]?)? {
+    private nonisolated static func readPair(recent: Reading?, read: @Sendable () -> Reading?) async -> (after: Reading?, rows: [Row]?, seconds: TimeInterval?)? {
         guard !Task.isCancelled else { return nil }
         var before = recent
         if before == nil {
             before = read()
-            guard before != nil else { return (nil, nil) }
+            guard before != nil else { return (nil, nil, nil) }
             do { try await Task.sleep(for: .seconds(1)) } catch { return nil }
         }
         guard !Task.isCancelled else { return nil }
         let after = before == nil ? nil : read()
         guard !Task.isCancelled else { return nil }
         let rows = before.flatMap { before in after.map { Self.rows(from: before, to: $0) } }
-        return (after, rows)
+        return (after, rows, before.flatMap { b in after.map { max(0.2, $0.time - b.time) } })
     }
 
     /// 9.2: one sample, compared with the last one. nettop was asked for two a
@@ -267,10 +285,17 @@ final class AppTraffic: ObservableObject {
     nonisolated static func read() -> Reading? {
         // 7.27.1: the shared runner (SIGKILL after SIGTERM, bounded output);
         // the hand-rolled call sent SIGTERM only and read without a limit.
+        let began = Date()
         let result = AOMProcessRunner.run("/usr/bin/nettop", ["-P", "-L", "1", "-n", "-J", "bytes_in,bytes_out", "-x"],
                                           timeout: 5, outputLimit: 4 << 20)
         guard result.succeeded, !result.stdoutIncomplete, let counters = Self.counters(result.stdoutText) else { return nil }
-        return Reading(counters: counters, time: ProcessInfo.processInfo.systemUptime)
+        let at = Date(), uptime = ProcessInfo.processInfo.systemUptime
+        let identities = counters.keys.reduce(into: [Int: UInt64]()) { found, pid in
+            guard let value = Int32(exactly: pid), let start = PaletteProcesses.bsd(value)?.started,
+                  Double(start) / 1_000_000 <= began.timeIntervalSince1970 else { return }
+            found[pid] = start
+        }
+        return Reading(counters: counters, time: uptime, identities: identities, at: at)
     }
 
     /// Pure: a CSV sample ("name.pid,bytes_in,bytes_out,") after its
@@ -278,11 +303,12 @@ final class AppTraffic: ObservableObject {
     nonisolated static func counters(_ text: String) -> Counters? {
         var counters: Counters?
         for line in text.split(whereSeparator: \.isNewline) {
-            if line.hasPrefix(",") { counters = [:]; continue }
+            if line.hasPrefix(",") { counters = line == ",bytes_in,bytes_out" || line.hasPrefix(",bytes_in,bytes_out,") ? [:] : nil; continue }
             let fields = line.split(separator: ",", omittingEmptySubsequences: false)
             guard fields.count >= 3, let dot = fields[0].lastIndex(of: "."),
                   let pid = Int(fields[0][fields[0].index(after: dot)...]),
-                  let received = Double(fields[1]), let sent = Double(fields[2]) else { continue }
+                  let received = Double(fields[1]), let sent = Double(fields[2]),
+                  received.isFinite, sent.isFinite, received >= 0, sent >= 0 else { continue }
             counters?[pid] = (String(fields[0][..<dot]), received, sent)
         }
         return counters
@@ -293,9 +319,12 @@ final class AppTraffic: ObservableObject {
     nonisolated static func rows(from before: Reading, to after: Reading) -> [Row] {
         let seconds = max(0.2, after.time - before.time)
         return after.counters.map { pid, now in
-            let then = before.counters[pid].flatMap { $0.name == now.name ? $0 : nil } ?? now
+            let start = after.identities?[pid]
+            let sameIdentity = before.identities == nil && after.identities == nil
+                || (start != nil && before.identities?[pid] == start)
+            let then = sameIdentity ? (before.counters[pid].flatMap { $0.name == now.name ? $0 : nil } ?? now) : now
             return Row(name: now.name, pid: pid, received: max(0, now.received - then.received) / seconds,
-                       sent: max(0, now.sent - then.sent) / seconds)
+                       sent: max(0, now.sent - then.sent) / seconds, started: start)
         }
         .sorted { $0.total > $1.total }
     }
