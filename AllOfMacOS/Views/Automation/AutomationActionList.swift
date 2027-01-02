@@ -16,6 +16,9 @@ struct AutomationSelectionSnapshot: Equatable {
     let canTurnOff: Bool
     /// All of them are on Today.
     let isPinned: Bool
+    /// The folder all of them are in, and whether one of them is in any.
+    let folder: String?
+    let isInFolder: Bool
 
     var isSingle: Bool { ids.count == 1 }
 
@@ -29,6 +32,9 @@ struct AutomationSelectionSnapshot: Equatable {
         canTurnOn = working.contains { !$0.isEnabled }
         canTurnOff = working.contains(where: \.isEnabled)
         isPinned = triggers.allSatisfy(\.isFavorite)
+        let folders = triggers.map(AutomationFolders.folder(of:))
+        folder = folders.allSatisfy { $0 == folders[0] } ? folders[0] : nil
+        isInFolder = folders.contains { $0 != nil }
         if isSingle {
             title = first.displayName
             details = [first.aomHasCustomName ? first.input.displayName : nil, first.isEnabled ? nil : "Off"].compactMap { $0 }
@@ -75,6 +81,10 @@ struct AutomationActionList {
         /// Takes it into a selection of several, or out of it. Nil in the
         /// table, which has macOS's own way.
         var choose: (@MainActor (Trigger) -> Void)?
+        /// 9.27: the folders there are. Nil takes them out of theirs.
+        var folders: [String] = []
+        let move: @MainActor ([Trigger], _ folder: String?) -> Void
+        let newFolder: @MainActor ([Trigger]) -> Void
         let delete: @MainActor ([Trigger]) -> Void
     }
 
@@ -111,11 +121,33 @@ struct AutomationActionList {
             return all(verb) { page.duplicate($0) }
         case .choose:
             return page.choose.flatMap { choose in one(verb, isPicked ? "Deselect" : nil) { choose($0) } }
+        case .moveTo:
+            return AOMBarAction(verb, "Move to Folder", choices: folders)
         case .delete:
             return all(verb, automations.isSingle ? nil : AutomationWords.delete(automations.ids.count)) { page.delete($0) }
         default:
             return nil
         }
+    }
+
+    /// A new folder first (Finder's New Folder with Selection), then the ones
+    /// there are, then out of theirs.
+    private var folders: [AOMBarAction] {
+        func choice(_ title: String, id: String, symbol: String, isOn: Bool? = nil, startsGroup: Bool = false,
+                    _ perform: @escaping @MainActor ([Trigger]) -> Void) -> AOMBarAction {
+            .choice(title, id: id, symbol: symbol, isOn: isOn, startsGroup: startsGroup) { [live] in
+                if let now = live() { perform(now) }
+            }
+        }
+        var lines = [choice(automations.isSingle ? "New Folder…" : "New Folder with Selection…", id: "folder.new", symbol: "folder.badge.plus") { page.newFolder($0) }]
+        for (index, name) in page.folders.enumerated() {
+            lines.append(choice(name, id: "folder." + name, symbol: AutomationFolders.symbol(name),
+                                isOn: automations.folder == name ? true : nil, startsGroup: index == 0) { page.move($0, name) })
+        }
+        if automations.isInFolder {
+            lines.append(choice("Remove from Folder", id: "folder.none", symbol: "folder.badge.minus", startsGroup: true) { page.move($0, nil) })
+        }
+        return lines
     }
 
     private func all(_ verb: AOMVerb, _ title: String? = nil, key: SwiftUI.KeyboardShortcut? = nil,

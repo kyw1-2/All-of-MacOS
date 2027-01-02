@@ -38,7 +38,12 @@ struct ModernGesturesWorkspace: View {
     @State private var repeating: AOMStepReview.Request?
     @State private var selectedDeviceCategory: TriggerCategory = .all
     @State private var searchQuery = ""
-    @State private var expandedDeviceGroups: Set<String> = []
+    @State private var expandedFolders: Set<String> = []
+    /// A folder that just got something: the list shows its line.
+    @State private var folderToShow: String?
+    /// The folder that is being named.
+    @State private var naming: FolderNaming?
+    @State private var folderName = ""
     @State private var searchPresented = false
     @FocusState private var listFocused: Bool
     @FocusState private var tableFocused: Bool
@@ -118,7 +123,7 @@ struct ModernGesturesWorkspace: View {
     static func matches(_ trigger: Trigger, words: [String], scope: String?) -> Bool {
         guard !words.isEmpty else { return true }
         let fields = [trigger.displayName, trigger.input.displayName, trigger.input.category.rawValue,
-                      trigger.folder ?? "", deviceGroup(for: trigger) ?? "", scope ?? "",
+                      AutomationFolders.folder(of: trigger) ?? "", scope ?? "",
                       trigger.requiredModifiers == nil ? "" : trigger.modifierLabel]
         func contains(_ actions: [TriggerAction], word: String) -> Bool {
             for action in actions {
@@ -303,14 +308,15 @@ struct ModernGesturesWorkspace: View {
         (viewMode == .table ? rows : listed(rows)).map(identity)
     }
 
-    /// The groups that are open first, then the rest.
+    /// The folders that are open first, then the rest.
     private func listed(_ triggers: [Trigger]) -> [Trigger] {
-        let groups = Dictionary(grouping: triggers, by: { Self.deviceGroup(for: $0) ?? "" })
-        let searching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return Self.deviceGroups.flatMap { group -> [Trigger] in
-            searching || expandedDeviceGroups.contains(group) ? groups[group] ?? [] : []
-        } + (groups[""] ?? [])
+        let folders = Dictionary(grouping: triggers, by: { AutomationFolders.folder(of: $0) ?? "" })
+        return AutomationFolders.names(Set(folders.keys)).flatMap { folder -> [Trigger] in
+            isSearching || expandedFolders.contains(folder) ? folders[folder] ?? [] : []
+        } + (folders[""] ?? [])
     }
+
+    private var isSearching: Bool { !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var chosenTriggers: [Trigger] { chosen(in: rows) }
 
@@ -349,7 +355,7 @@ struct ModernGesturesWorkspace: View {
         guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if viewMode == .list {
             return visible.first { trigger in
-                Self.deviceGroup(for: trigger).map { expandedDeviceGroups.contains($0) } ?? true
+                AutomationFolders.folder(of: trigger).map { expandedFolders.contains($0) } ?? true
             }
         }
         return visible.first
@@ -461,6 +467,16 @@ struct ModernGesturesWorkspace: View {
                 repeating = nil
                 runToHere(request.step, in: request.automation, reviewed: request.actions)
             }
+        }
+        .alert(naming?.title ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }),
+               presenting: naming) { request in
+            TextField("Name", text: $folderName)
+            Button(request.button) { finishNaming(request) }
+                .keyboardShortcut(.defaultAction)
+                .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) { naming = nil }
+        } message: { request in
+            Text(request.message)
         }
         .aomSheet(isPresented: $showingGroupsEditor) {
             ActivationGroupsEditor(appState: appState)
@@ -915,7 +931,8 @@ struct ModernGesturesWorkspace: View {
             // The list's + − ⋯ bar (design-3.4.0 b.2, System Settings #230).
             AOMAddRemoveBar(addLabel: "New Automation", add: { presentAddTrigger(selectedDeviceCategory) },
                             removeLabel: AutomationWords.delete(max(1, page.chosen.count)),
-                            remove: page.chosen.isEmpty ? nil : { delete(chosenTriggers) }) {
+                            remove: page.chosen.isEmpty ? nil : { delete(chosenTriggers) },
+                            beside: AOMActionsButton("Move to Folder", symbol: "folder.badge.plus") { folderChoices }) {
                 if viewMode == .list {
                     Button(selection.isPicking ? "Done Selecting" : "Select Automations") {
                         if selection.isPicking { endPicking() } else { choose() }
@@ -948,10 +965,10 @@ struct ModernGesturesWorkspace: View {
                              membership: .init(visible: rows, all: appState.currentPreset.triggers))
     }
 
-    private static let deviceGroups = ["Ulanzi Deck", "UGREEN Mouse"]
+    nonisolated static let deviceGroups = ["Ulanzi Deck", "UGREEN Mouse"]
 
     // Presentation only: never combine, rewrite or re-order the underlying triggers.
-    static func deviceGroup(for trigger: Trigger) -> String? {
+    nonisolated static func deviceGroup(for trigger: Trigger) -> String? {
         let name = trigger.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let folder = trigger.folder?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         if name.hasPrefix("ulanzi ") || name == "ulanzi" || ["ulanzi", "ulanzi deck"].contains(folder) { return "Ulanzi Deck" }
@@ -976,16 +993,18 @@ struct ModernGesturesWorkspace: View {
         }
         // 6.2: a custom list — readable rows that never cut the name, a
         // raised selection card, the switch on hover — with ↑↓ and Delete.
-        let groups = Dictionary(grouping: current, by: { Self.deviceGroup(for: $0) ?? "" })
-        let ungrouped = groups[""] ?? []
-        let searching = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let folders = Dictionary(grouping: current, by: { AutomationFolders.folder(of: $0) ?? "" })
+        let names = AutomationFolders.names(Set(folders.keys))
+        let loose = folders[""] ?? []
+        let searching = isSearching
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(Self.deviceGroups, id: \.self) { group in
-                        if let members = groups[group], !members.isEmpty {
-                            let expanded = searching || expandedDeviceGroups.contains(group)
-                            deviceGroupHeader(group, members: members, expanded: expanded, searching: searching)
+                    ForEach(names, id: \.self) { folder in
+                        if let members = folders[folder] {
+                            let expanded = searching || expandedFolders.contains(folder)
+                            folderHeader(folder, members: members, expanded: expanded, searching: searching)
+                                .id(Self.headerID(folder))
                             if expanded {
                                 ForEach(members) { trigger in
                                     automationListRow(trigger, chosen: page.chosen, marks: marks, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
@@ -994,7 +1013,7 @@ struct ModernGesturesWorkspace: View {
                             }
                         }
                     }
-                    ForEach(ungrouped) { trigger in
+                    ForEach(loose) { trigger in
                         automationListRow(trigger, chosen: page.chosen, marks: marks, previewID: previewID, scope: scope(trigger), stats: stats, inputs: inputs)
                     }
                 }
@@ -1012,10 +1031,17 @@ struct ModernGesturesWorkspace: View {
             }
             .onChange(of: selectedID ?? appState.selectedTrigger?.id) { _, id in
                 if let id {
-                    if let trigger = current.first(where: { $0.id == id }), let group = Self.deviceGroup(for: trigger) {
-                        expandedDeviceGroups.insert(group)
+                    if let trigger = current.first(where: { $0.id == id }), let folder = AutomationFolders.folder(of: trigger) {
+                        expandedFolders.insert(folder)
                     }
                     DispatchQueue.main.async { proxy.scrollTo(id, anchor: nil) } // arrow keys: no motion (7.30)
+                }
+            }
+            .onChange(of: folderToShow) { _, folder in
+                guard let folder else { return }
+                DispatchQueue.main.async {
+                    proxy.scrollTo(Self.headerID(folder), anchor: nil)
+                    folderToShow = nil
                 }
             }
         }
@@ -1023,26 +1049,28 @@ struct ModernGesturesWorkspace: View {
         .accessibilityLabel("Automations")
     }
 
-    // 7.38: the group header is a method of its own; inside the list it made
+    private static func headerID(_ folder: String) -> String { "folder:" + folder }
+
+    // 7.38: the header is a method of its own; inside the list it made
     // the list take 0.33 s to type-check.
-    private func deviceGroupHeader(_ group: String, members: [Trigger], expanded: Bool, searching: Bool) -> some View {
+    private func folderHeader(_ folder: String, members: [Trigger], expanded: Bool, searching: Bool) -> some View {
         Button {
             if searching { return }
             if expanded {
-                expandedDeviceGroups.remove(group)
+                expandedFolders.remove(folder)
                 // What isn't listed isn't chosen.
                 let hidden = Set(members.map(identity))
                 if !selection.chosen.isDisjoint(with: hidden) {
                     selection.reconcile(with: order.filter { !hidden.contains($0) })
                     selectionChanged(opens: false)
                 }
-            } else { expandedDeviceGroups.insert(group) }
+            } else { expandedFolders.insert(folder) }
         } label: {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: expanded ? "chevron.down" : "chevron.right")
                     .font(AOMFont.caption).frame(width: 12)
-                Image(systemName: group == "Ulanzi Deck" ? "square.grid.3x3" : "computermouse")
-                Text(group).font(AOMFont.callout.weight(.semibold))
+                Image(systemName: AutomationFolders.symbol(folder))
+                Text(folder).font(AOMFont.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Text("\(members.filter(\.isEnabled).count)/\(members.count)")
                     .font(AOMFont.caption.monospacedDigit()).foregroundStyle(.aomGuide)
@@ -1051,7 +1079,8 @@ struct ModernGesturesWorkspace: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(expanded ? "Collapse device automations" : "Expand device automations")
+        .aomActionMenu(ring: AOMRadius.control) { folderActions(folder) }
+        .help(expanded ? "Collapse “\(folder)”" : "Expand “\(folder)”")
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
     }
 
@@ -1155,8 +1184,8 @@ struct ModernGesturesWorkspace: View {
             }
             .width(min: 140, ideal: 180)
             // An unnamed automation is titled by its input; don't repeat it.
-            TableColumn("Device") { trigger in
-                Text(Self.deviceGroup(for: trigger) ?? "—").foregroundStyle(.aomGuide)
+            TableColumn("Folder") { trigger in
+                Text(AutomationFolders.folder(of: trigger) ?? "—").foregroundStyle(.aomGuide).lineLimit(1)
             }
             .width(min: 76, ideal: 100)
             TableColumn("Input", value: \.input.displayName) { trigger in
@@ -1212,11 +1241,12 @@ struct ModernGesturesWorkspace: View {
     private struct BarKey: Equatable {
         let automations: AutomationSelectionSnapshot?
         let isPicking: Bool
+        let folders: [String]
     }
 
     private func barKey(_ page: Presentation) -> BarKey {
         BarKey(automations: snapshot(page.chosen.isEmpty ? [] : page.ordered.filter { page.chosen.contains($0.id) }),
-               isPicking: selection.isPicking)
+               isPicking: selection.isPicking, folders: AutomationFolders.all(in: appState.currentPreset.triggers))
     }
 
     private func snapshot(_ triggers: [Trigger]) -> AutomationSelectionSnapshot? {
@@ -1245,6 +1275,9 @@ struct ModernGesturesWorkspace: View {
                 rename: { rename($0) },
                 duplicate: { duplicate($0) },
                 choose: viewMode == .list ? choose : nil,
+                folders: AutomationFolders.all(in: appState.currentPreset.triggers),
+                move: { move($0, to: $1) },
+                newFolder: { nameFolder(for: $0) },
                 delete: { delete($0) }),
             live: {
                 guard pageActivity.isActive else { return nil }
@@ -1279,6 +1312,88 @@ struct ModernGesturesWorkspace: View {
         selection = AOMListSelection(Set(copies.map(identity)), cursor: copies.last.map(identity))
         selectionChanged(opens: true)
         toast.show(AutomationWords.done("Duplicated", triggers))
+    }
+
+    // MARK: Folders
+
+    /// What is being named: a new folder for some automations, or one there is.
+    private struct FolderNaming {
+        let ids: [AutomationEditorID]
+        var renamed: String?
+        var title: String { renamed == nil ? "New Folder" : "Rename Folder" }
+        var button: String { renamed == nil ? "Create" : "Rename" }
+        var message: String {
+            renamed == nil ? "\(AutomationWords.automations(ids.count)) \(ids.count == 1 ? "goes" : "go") in. What \(ids.count == 1 ? "it does" : "they do") stays the same." : ""
+        }
+    }
+
+    /// For what is chosen: "Move to Folder" under the list and in the middle.
+    private var folderChoices: [AOMBarAction] {
+        actionList(chosenTriggers)?.actions(only: [.moveTo]).first?.choices ?? []
+    }
+
+    /// A right-click on a folder the person made. Those for a device are AOM's own.
+    private func folderActions(_ folder: String) -> [AOMBarAction] {
+        guard !Self.deviceGroups.contains(folder) else { return [] }
+        return [.choice("Rename Folder…", symbol: "pencil") {
+                    folderName = folder
+                    naming = FolderNaming(ids: members(of: folder).map(identity), renamed: folder)
+                },
+                .choice("Remove Folder, Keep Automations", symbol: "folder.badge.minus") { move(members(of: folder), to: nil) }]
+    }
+
+    /// All of them, whatever the list is filtered by.
+    private func members(of folder: String) -> [Trigger] {
+        appState.currentPreset.triggers.filter { AutomationFolders.folder(of: $0) == folder }
+    }
+
+    private func nameFolder(for triggers: [Trigger]) {
+        folderName = ""
+        naming = FolderNaming(ids: triggers.map(identity))
+    }
+
+    private func finishNaming(_ request: FolderNaming) {
+        naming = nil
+        let all = appState.currentPreset.triggers, ids = Set(request.ids)
+        guard let name = AutomationFolders.resolved(folderName, in: all.filter {
+            request.renamed == nil || AutomationFolders.folder(of: $0) != request.renamed
+        }) else { return }
+        if let old = request.renamed, expandedFolders.contains(old) { expandedFolders.insert(name) }
+        move(all.filter { ids.contains(identity($0)) }, to: name, renaming: request.renamed)
+    }
+
+    /// Puts them into a folder, or out of theirs (nil): only where they are
+    /// listed. Their order, their names and when they run stay. One Undo takes
+    /// it all back.
+    private func move(_ triggers: [Trigger], to folder: String?, renaming old: String? = nil) {
+        guard pageActivity.isActive else { return }
+        let state = appState, preset = state.currentPreset.id
+        let moved = triggers.filter { AutomationFolders.folder(of: $0) != folder }
+        guard !moved.isEmpty else { return }
+        let before = Dictionary(moved.map { ($0.id, $0.folder) }, uniquingKeysWith: { first, _ in first })
+        let after = Dictionary(moved.map { ($0.id, AutomationFolders.stored(folder, for: $0)) }, uniquingKeysWith: { first, _ in first })
+        let count = AutomationWords.automations(moved.count)
+        let name = old != nil && folder != nil ? "Rename Folder" : folder == nil ? "Remove from Folder" : "Move to Folder"
+        let change = AOMUndo.change(name, undoManager: undoManager, perform: {
+            guard state.currentPreset.id == preset else { return }
+            state.setFolders(after)
+        }, revert: {
+            guard state.currentPreset.id == preset else { return }
+            state.setFolders(before)
+        })
+        if viewMode == .list, old == nil {
+            if choosesSeveral {
+                // Done with them: a folder that is shut stays shut.
+                endPicking()
+            } else if let folder, let one = explicitSelection, moved.contains(where: { identity($0) == one }) {
+                // The one in the editor stays in sight.
+                expandedFolders.insert(folder)
+            }
+        }
+        if viewMode == .list { folderToShow = folder }
+        let said = old.flatMap { old in folder.map { "Renamed “\(old)” to “\($0)”" } }
+            ?? folder.map { "Moved \(count) to “\($0)”" } ?? "Took \(count) out of \(moved.count == 1 ? "its folder" : "their folders")"
+        toast.show(said, undoRegistered: undoManager != nil, action: { change.undo() })
     }
 
     /// Deletes without asking; Undo puts the automations back where they were
@@ -1376,12 +1491,16 @@ struct ModernGesturesWorkspace: View {
             }
             .id(identity(current))
         } else if choosesSeveral {
-            // What can be done to them is in the bar below.
+            // What else can be done to them is in the bar below.
             let automations = snapshot(page.ordered.filter { page.chosen.contains($0.id) })
             AOMEmptyState(automations.map { "\(AutomationWords.automations($0.ids.count)) selected" } ?? "Select automations",
                           systemImage: "checkmark.circle",
                           message: automations?.isSingle == false ? automations?.details.aomMetaLine() ?? ""
-                              : "Click automations, or press Space on them. Esc ends it.")
+                              : "Click automations, or press Space on them. Esc ends it.") {
+                if automations != nil {
+                    Menu("Move to Folder") { AOMActionLines(actions: folderChoices) }.fixedSize()
+                }
+            }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             AOMEmptyState("No Automation Selected", systemImage: "bolt",
@@ -1990,6 +2109,15 @@ struct ModernGesturesWorkspace: View {
             if ProcessInfo.processInfo.arguments.contains("--aom-preview-automation-no-match") {
                 searchQuery = "Invoice reminder"
             }
+        }
+        // 9.27: a folder of the person's own, and three that are being picked.
+        if ProcessInfo.processInfo.arguments.contains("--aom-preview-automation-folders") {
+            let all = appState.currentPreset.triggers
+            appState.setFolders(Dictionary(uniqueKeysWithValues: [1, 4].map { (all[$0].id, "Study") }))
+            expandedFolders = ["Study"]
+            selection = AOMListSelection(Set([2, 3, 5].map { identity(all[$0]) }), cursor: identity(all[5]))
+            selection.startPicking()
+            selectionChanged(opens: false)
         }
         // Keep the actual page layout and selection policy in the snapshot.
         // An optional explicit recipe preview gives nested steps coverage too.

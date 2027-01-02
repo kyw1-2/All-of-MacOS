@@ -533,15 +533,18 @@ struct AOMAddRemoveBar<More: View>: View {
     var add: () -> Void
     var removeLabel: String
     var remove: (() -> Void)?
+    /// Something else for what is chosen, beside −.
+    var beside: AOMActionsButton?
     @ViewBuilder var more: More
 
     init(addLabel: String = "Add", add: @escaping () -> Void,
-         removeLabel: String = "Remove", remove: (() -> Void)?,
+         removeLabel: String = "Remove", remove: (() -> Void)?, beside: AOMActionsButton? = nil,
          @ViewBuilder more: () -> More = { EmptyView() }) {
         self.addLabel = addLabel
         self.add = add
         self.removeLabel = removeLabel
         self.remove = remove
+        self.beside = beside
         self.more = more()
     }
 
@@ -557,6 +560,7 @@ struct AOMAddRemoveBar<More: View>: View {
                     .help(addLabel)
                 AOMIconButton("minus", label: removeLabel) { remove?() }
                     .disabled(remove == nil)
+                if let beside { beside.disabled(remove == nil) }
                 if !(More.self == EmptyView.self) {
                     AOMIconMenu { more }
                 }

@@ -67,7 +67,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Copy Path |  |  | Captures, Files |
 | Copy Path As |  |  | Files |
 | Linked Items |  |  | Files |
-| Move To… |  |  | Files |
+| Move To… |  |  | Files, Automations (Move to Folder) |
 | Copy To… |  |  | Files |
 | Compress Media & PDFs |  |  | Files |
 | Extract Files… |  |  | Files |
