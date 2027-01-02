@@ -125,7 +125,7 @@ private struct EjectDiagnosticsView: View {
         guard !related.isEmpty else { return nil }
         let transfers = related.filter { $0.kind == .transfer }.count
         let backups = related.filter { $0.kind == .backup }.count
-        return "AOM identified \(transfers) active transfer(s) and \(backups) active backup(s) with a selected path on this volume. This does not prove which process holds it open. Wait for the tasks or inspect them, then retry."
+        return "AOM identified \(transfers) active transfer(s) and \(backups) active backup(s) with a selected path under this mount. This is not proof of an open handle or actual physical disk. Wait for the tasks or inspect them, then retry."
     }
 
     private func eject(_ selection: [EjectDiagnostics.Target]) {

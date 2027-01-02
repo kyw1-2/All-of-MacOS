@@ -32,7 +32,7 @@ public enum EjectDiagnostics {
             switch self {
             case .ejected: "Ejected."
             case .changed: "The selected volume is gone or changed. Refresh and select it again."
-            case .notConfirmed: "macOS returned success but this volume still appears mounted. Ejection was not confirmed."
+            case .notConfirmed: "macOS returned success but the unmount could not be confirmed."
             case .refused(let domain, let code, let description): "macOS refused: \(description) (\(domain) \(code))."
             }
         }
@@ -56,7 +56,15 @@ public enum EjectDiagnostics {
 
     public static func targets() -> [Target] {
         DiskTools.volumes().filter(\.isEjectable).compactMap { volume in
-            pin(volume.url).map { Target(url: volume.url, name: volume.name, available: volume.available, capacity: volume.total, pin: $0) }
+            // The first enumeration only chooses candidate paths. Re-read
+            // display values within the same pin, not from a prior mount.
+            let url = URL(fileURLWithPath: volume.url.path)
+            guard let before = pin(url),
+                  let values = try? url.resourceValues(forKeys: [.volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey]),
+                  values.volumeIsEjectable == true || values.volumeIsRemovable == true || values.volumeIsInternal == false,
+                  let total = values.volumeTotalCapacity, total > 0, pin(url) == before else { return nil }
+            let available = values.volumeAvailableCapacityForImportantUsage ?? Int64(values.volumeAvailableCapacity ?? 0)
+            return Target(url: url, name: values.volumeLocalizedName ?? url.lastPathComponent, available: available, capacity: Int64(total), pin: before)
         }
     }
 

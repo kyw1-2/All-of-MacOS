@@ -62,6 +62,10 @@ public enum DownloadSource {
     }
 
     public static func read(_ file: URL) throws -> Snapshot {
+        let prior = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+        guard prior >= 0, setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
+                                       IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0 else { throw Failure.unavailable }
+        defer { _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, prior) }
         var info = stat()
         guard file.isFileURL, lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_flags & FolderRuleFileReader.datalessFlag == 0,
