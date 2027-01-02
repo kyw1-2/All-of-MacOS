@@ -987,7 +987,7 @@ struct SettingsHubView: View {
         }
     }
 
-    /// Settings › Advanced › Reset Preferences (3.3.3, N333-07): every preference
+    /// Settings › Data & Backup › Reset Preferences (3.3.3, N333-07): every preference
     /// `PreferenceResetRegistry` names, not nine fixed keys; the alert says
     /// what is kept before anything changes. The title-bar snap and the Dock
     /// and menu-bar gestures read their settings when they act, and the

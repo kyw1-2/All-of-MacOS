@@ -178,7 +178,7 @@ extension QuickCommandPalette {
             ? "\(destination) · type @wiki @mac @files @clip @window @screen, or ↩"
             : destination
         if AOMAIRecordsMode.current == .never, !scope.isEmpty {
-            subtitle = "Records are off in Settings › AI, so nothing is read"
+            subtitle = "Records are off in Settings › AI & Agents, so nothing is read"
         } else if !effective.isEmpty, !ai.model.provider.takesRecordTools {
             subtitle = ai.model.provider.isAgent ? "\(ai.model.provider.title) reads with its own read-only access instead"
                 : "\(ai.model.provider.title) can't read records; only @clip goes with it"

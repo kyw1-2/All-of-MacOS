@@ -708,9 +708,9 @@ struct AOMAIHomeHeader: View {
     private func needs(_ provider: AOMAIProvider) -> String {
         switch provider {
         case .apple: return AOMAppleIntelligence.status + ". ⌘P picks another model."
-        case .anthropic, .openAI, .deepSeek: return "Add your \(provider.title) API key in Settings › AI, or ⌘P for another model."
+        case .anthropic, .openAI, .deepSeek: return "Add your \(provider.title) API key in Settings › AI & Agents, or ⌘P for another model."
         case .localProxy: return "Nothing answers at \(AOMAIConfig.baseURL(for: .localProxy)). ⌘P picks another model."
-        case .ollama: return "Start Ollama, then fetch its models in Settings › AI."
+        case .ollama: return "Start Ollama, then fetch its models in Settings › AI & Agents."
         case .claudeCode, .codex, .deepSeekHarness: return "\(provider.title) isn't installed on this Mac. ⌘P picks another model."
         }
     }

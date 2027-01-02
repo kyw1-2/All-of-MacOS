@@ -268,7 +268,7 @@ enum AOMAISettingsArea: String, CaseIterable, Identifiable {
     }
 }
 
-/// The sections of Settings › AI, by the ids search knows them by.
+/// The sections of Settings › AI & Agents, by the ids search knows them by.
 enum AOMAISettingsSection: String, CaseIterable {
     case model = "ai-model", providers = "ai-providers", providerImport = "ai-provider-import", instructions = "ai-instructions"
     case records = "ai-records", agents = "ai-agents"
