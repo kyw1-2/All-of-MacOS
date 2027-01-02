@@ -751,6 +751,10 @@ extension QuickCommandPalette {
                 keywords: "ocr text recognize copy 글자 텍스트 인식 추출 복사 문자 캡처") {
             CaptureCoordinator.shared.captureText()
         }
+        command("capture.text.review", "Review Text Before Copying", "Inspect and edit screen text before copying · 검토 후 글자 복사", "text.viewfinder",
+                keywords: "ocr review edit numbers text 인식 글자 검토 숫자 교정 복사") {
+            CaptureCoordinator.shared.reviewTextBeforeCopying()
+        }
         // 9.6: a word in what the front window shows, pictures and videos too.
         command("screen.find", "Find on Screen", "Mark a word in the window in front, even in a picture · 화면에서 찾기", "text.magnifyingglass",
                 keywords: "find search text word highlight screen window ocr picture image video 화면 찾기 검색 글자 단어 표시") { ScreenFind.shared.toggle() }

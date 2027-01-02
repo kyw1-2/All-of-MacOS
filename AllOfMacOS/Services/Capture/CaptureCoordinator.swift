@@ -472,6 +472,31 @@ final class CaptureCoordinator {
         }
     }
 
+    /// An explicit, separate text review. Returning no CaptureResult avoids
+    /// the ordinary finish/history/automatic-output path entirely.
+    func reviewTextBeforeCopying() {
+        TextRecognitionEngine.prewarm()
+        run(kind: .area, appliesSelfTimer: false, appliesDesktopSettings: false, afterCaptureOverride: .doNothing) {
+            let viewer = OCRReviewWindow.shared
+            guard let request = viewer.begin() else {
+                GestureHUD.shared.show(title: "Text Review Unavailable", detail: "Stop AOM screen recording or unlock the screen before reviewing text.")
+                return nil
+            }
+            var presented = false
+            defer { if !presented { viewer.close(request) } }
+            let image = try await ScreenCaptureService.withoutPassiveHUD { _ in try await TextCaptureSelection.capture() }
+            guard viewer.permits(request), !Task.isCancelled else { return nil }
+            let result = try await TextCaptureController.shared.recognizeForReview(image: image)
+            guard viewer.permits(request), !Task.isCancelled else { return nil }
+            guard TextCaptureController.worthCopying(result.text) != nil else {
+                GestureHUD.shared.show(title: "No Text Detected", detail: TextCaptureController.nothingFound)
+                return nil
+            }
+            presented = viewer.show(request, image: image, result: result)
+            return nil
+        }
+    }
+
     /// 9.4 (Copy Table): an area whose table opens as cells, to look over and
     /// copy into a spreadsheet.
     func captureTable(completion: ((Bool) -> Void)? = nil) {
