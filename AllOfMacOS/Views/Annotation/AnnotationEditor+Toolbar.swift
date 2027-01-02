@@ -672,8 +672,8 @@ extension AnnotationEditorView {
     /// undo. Nothing is shared or sent; a line already covered isn't covered twice.
     func hidePrivateInfo() {
         guard !smartHighlightBusy else { return }
-        let source = document.croppedImage, pictures = Self.pictures(document)
-        let backing = scale
+        let scan = AnnotationPrivacyScan(document, scale: scale)
+        let source = scan.document.croppedImage, backing = scan.scale
         smartHighlightBusy = true
         status = "Looking for private info…"
         Task {
@@ -682,7 +682,7 @@ extension AnnotationEditorView {
                 // 9.6.2: the picture as it goes out, with the images and words put
                 // on it, and with the covers that hold. A plain blur can be read
                 // again, so it hides nothing here.
-                guard let seen = await Self.whatCanBeRead(document, scale: backing) else {
+                guard let seen = await scan.render() else {
                     status = "Couldn't draw the picture to look through it."
                     return
                 }
@@ -690,7 +690,7 @@ extension AnnotationEditorView {
                 // 9.3.1: cropped, turned or resized while the text was read: the
                 // blurs came down beside what they should cover, and it said
                 // that everything was covered.
-                guard document.croppedImage === source, Self.pictures(document) == pictures else {
+                guard scan.isCurrent(document, scale: scale) else {
                     status = Self.changedMeanwhile
                     return
                 }
@@ -723,34 +723,24 @@ extension AnnotationEditorView {
         }
     }
 
-    /// The screenshot with every layer but those that only blur what is under them.
-    private static func whatCanBeRead(_ document: AnnotationDocument, scale: CGFloat) async -> CGImage? {
-        let shown = document.objects.filter { !$0.kind.isRedaction || $0.kind.isSecureRedaction }
-        return await Task.detached(priority: .userInitiated) { document.renderFlat(objects: shown, scale: scale) }.value
-    }
-
-    /// The layers with something to read or to see in them.
-    private static func pictures(_ document: AnnotationDocument) -> [AnnotationObject] {
-        document.objects.filter { $0.kind == .image || $0.kind == .text }
-    }
-
     /// 9.6: a solid cover on each face that is found. They are objects like any
     /// other: moved, resized, deleted, or all undone at once. The picture that
     /// is copied or saved has them in its pixels.
     func coverFaces() {
         guard !smartHighlightBusy else { return }
-        let source = document.croppedImage, backing = scale, pictures = Self.pictures(document)
+        let scan = AnnotationPrivacyScan(document, scale: scale)
+        let source = scan.document.croppedImage, backing = scan.scale
         smartHighlightBusy = true
         status = "Looking for faces…"
         Task {
             defer { smartHighlightBusy = false }
             do {
-                guard let seen = await Self.whatCanBeRead(document, scale: backing) else {
+                guard let seen = await scan.render() else {
                     status = "Couldn't draw the picture to look through it."
                     return
                 }
                 let faces = try await FaceFinder.faces(in: seen)
-                guard document.croppedImage === source, Self.pictures(document) == pictures else {
+                guard scan.isCurrent(document, scale: scale) else {
                     status = Self.changedMeanwhile
                     return
                 }
