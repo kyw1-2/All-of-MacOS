@@ -46,6 +46,11 @@ final class FocusIdleAppsController: ObservableObject {
     @Published private(set) var swapUsedBytes: UInt64?
     /// Footprints by pid, refreshed while the page shows them and before a quit.
     private(set) var memory: [pid_t: UInt64] = [:]
+    private var memoryOwners: [pid_t: FocusRunningApp] = [:]
+
+    private static func sameLaunch(_ first: FocusRunningApp, _ second: FocusRunningApp) -> Bool {
+        first.pid == second.pid && first.bundleID == second.bundleID && first.launchDate == second.launchDate
+    }
     /// The page's rows, as of `lookedAt`.
     @Published private(set) var shownRows: [FocusIdleRow] = []
     private(set) var lookedAt = Date.distantPast
@@ -219,6 +224,7 @@ final class FocusIdleAppsController: ObservableObject {
             onChange?()
         }
         memory[pid] = nil
+        memoryOwners[pid] = nil
     }
 
     func wentAway() {
@@ -255,9 +261,10 @@ final class FocusIdleAppsController: ObservableObject {
     func evaluate() {
         guard isActive, !away else { return }
         let now = clock()
-        checkPendingQuits(now: now)
+        let running = system.runningApps()
+        checkPendingQuits(now: now, running: running)
         let rulesByID = Dictionary(rules.map { ($0.bundleID, $0) }, uniquingKeysWith: { first, _ in first })
-        let apps = system.runningApps().filter { rulesByID[$0.bundleID] != nil }
+        let apps = running.filter { rulesByID[$0.bundleID] != nil }
         askedToHide.formIntersection(apps.lazy.filter { !$0.isHidden }.map(\.pid))
         guard !apps.isEmpty else { evaluationTimer?.invalidate(); evaluationTimer = nil; return }
         let context = context(now: now)
@@ -393,7 +400,10 @@ final class FocusIdleAppsController: ObservableObject {
                 completion?()
                 return
             }
-            self.memory[pid] = totals[pid] ?? self.memory[pid]
+            if let bytes = totals[pid] {
+                self.memory[pid] = bytes
+                self.memoryOwners[pid] = current
+            }
             self.pendingQuits[pid]?.memoryBytes = totals[pid]
             self.pendingQuits[pid]?.askedAt = now
             if !self.system.terminate(pid: pid) {
@@ -424,9 +434,9 @@ final class FocusIdleAppsController: ObservableObject {
 
     /// An app asked to quit a minute ago and still open is probably asking
     /// to save: say so once and leave it until someone uses it.
-    private func checkPendingQuits(now: Date) {
+    private func checkPendingQuits(now: Date, running: [FocusRunningApp]? = nil) {
         guard !pendingQuits.isEmpty else { return }
-        let apps = Dictionary(system.runningApps().map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let apps = Dictionary((running ?? system.runningApps()).map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
         for (pid, pending) in pendingQuits {
             let app = apps[pid]
             if app?.bundleID != pending.bundleID || app?.launchDate != pending.launchDate {
@@ -436,6 +446,7 @@ final class FocusIdleAppsController: ObservableObject {
                 else {
                     pendingQuits[pid] = nil
                     memory[pid] = nil
+                    memoryOwners[pid] = nil
                 }
             } else if let askedAt = pending.askedAt, !pending.reportedStillOpen, now.timeIntervalSince(askedAt) >= 60 {
                 pendingQuits[pid]?.reportedStillOpen = true
@@ -599,7 +610,8 @@ final class FocusIdleAppsController: ObservableObject {
             guard let app = apps.first(where: { $0.bundleID == rule.bundleID }) else {
                 return FocusIdleRow(rule: rule)
             }
-            var row = FocusIdleRow(rule: rule, app: app, memoryBytes: memory[app.pid])
+            let bytes = memoryOwners[app.pid].flatMap { Self.sameLaunch($0, app) ? memory[app.pid] : nil }
+            var row = FocusIdleRow(rule: rule, app: app, memoryBytes: bytes)
             row.exclusion = FocusIdlePolicy.exclusion(for: app, rule: rule, context: context)
             guard isActive else { return row }
             let idle = idleSeconds(for: app, now: now)
@@ -633,15 +645,21 @@ final class FocusIdleAppsController: ObservableObject {
             let wanted = Set(self.rules.map(\.bundleID))
             let live = self.system.runningApps().filter { wanted.contains($0.bundleID) }
             let valid = Set(live.compactMap { app -> pid_t? in
-                guard let before = measured[app.pid], before.bundleID == app.bundleID,
-                      before.launchDate == app.launchDate else { return nil }
+                guard let before = measured[app.pid], Self.sameLaunch(before, app) else { return nil }
                 return app.pid
             })
-            let livePIDs = Set(live.map(\.pid))
-            var updated = self.memory.filter { livePIDs.contains($0.key) }
-            for (pid, bytes) in totals where valid.contains(pid) { updated[pid] = bytes }
-            guard updated != self.memory else { return }
+            let liveByPID = Dictionary(live.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+            var owners = self.memoryOwners.filter { pid, owner in
+                liveByPID[pid].map { Self.sameLaunch(owner, $0) } ?? false
+            }
+            var updated = self.memory.filter { owners[$0.key] != nil }
+            for (pid, bytes) in totals where valid.contains(pid) {
+                updated[pid] = bytes
+                owners[pid] = liveByPID[pid]
+            }
+            guard updated != self.memory || owners != self.memoryOwners else { return }
             self.memory = updated
+            self.memoryOwners = owners
             self.showRows()
         }
     }
