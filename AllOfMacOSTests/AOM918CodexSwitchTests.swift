@@ -478,3 +478,52 @@ final class AOM918CodexSwitchTests: XCTestCase {
         XCTAssertEqual(AgentAccount.firstName(among: [mine]), "Codex 2")
     }
 }
+
+extension AOM918CodexSwitchTests {
+    func testOwnerWithoutAdditionalAccountsUsesCommandAndCoalescesRefresh() async throws {
+        // No real Codex or credentials: a synthetic identity source and a marker
+        // whose replacement stands for an external login event.
+        let queue = DispatchQueue(label: "test.owner.single")
+        let reads = AOMLocked(0), value = AOMLocked<CodexWho.Owner?>(.named("first@example.com"))
+        let accounts = AgentAccounts(folders: folders, codexHome: home, queue: queue, environment: { [:] },
+                                     commands: { $0 == .codex ? ["/usr/bin/true"] : [] },
+                                     readStandalone: { _, _ in reads.withValue { $0 += 1 }; return value.value })
+        accounts.start()
+        defer { accounts.stop() }
+        var changes = 0
+        queue.suspend()
+        accounts.watchCodex { changes += 1 }
+        for _ in 0..<20 { accounts.ask(ifOlderThan: 0) }
+        queue.resume()
+        try await until("latest owner from the coalesced refresh") { accounts.owners[.codex] == "first@example.com" }
+        XCTAssertEqual(reads.value, 2)
+        XCTAssertEqual(changes, 0)
+        value.withValue { $0 = .named("second@example.com") }
+        try Data("event only".utf8).write(to: live, options: .atomic)
+        try await until("external owner observed with no added accounts") { accounts.owners[.codex] == "second@example.com" }
+        XCTAssertEqual(changes, 1)
+        XCTAssertTrue(accounts.all.isEmpty)
+        XCTAssertNil(accounts.inCodex)
+        value.withValue { $0 = nil }
+        accounts.ask(ifOlderThan: 0)
+        try await until("unavailable answer shown as unknown") { accounts.owners[.codex] == nil }
+        XCTAssertEqual(changes, 1, "unavailable is not a confirmed sign-out")
+        value.withValue { $0 = .signedOut }
+        accounts.ask(ifOlderThan: 0)
+        try await until("confirmed sign-out invalidates the prior owner's reading") { changes == 2 }
+    }
+
+    func testAccountReadDistinguishesNoReplyFromSignOutAndNamedAccount() {
+        func owner(_ result: [String: Any], id: Int = 1) -> CodexWho.Owner? {
+            var who = CodexWho()
+            _ = who.hear(["id": id, "result": result])
+            return who.owner
+        }
+        XCTAssertNil(owner([:]))
+        XCTAssertNil(owner(["account": ["type": "chatgpt"]]))
+        XCTAssertNil(owner(["account": NSNull()], id: 2))
+        XCTAssertEqual(owner(["account": NSNull()]), .signedOut)
+        XCTAssertEqual(owner(["account": ["type": "chatgpt", "email": "Me@Example.com"]]), .named("me@example.com"))
+        XCTAssertEqual(owner(["account": ["type": "apiKey"]]), .other)
+    }
+}

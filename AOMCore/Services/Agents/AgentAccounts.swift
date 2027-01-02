@@ -168,7 +168,13 @@ public enum AgentIdentity {
 /// `account/read` over Codex's app server.
 public struct CodexWho: AgentTalk {
     public private(set) var answer: AgentAnswer?
-    public private(set) var email: String?
+    /// An unavailable or incomplete answer is not evidence of sign-out.
+    public enum Owner: Equatable, Sendable {
+        case signedOut, named(String), other
+        public var email: String? { if case .named(let email) = self { email } else { nil } }
+    }
+    public private(set) var owner: Owner?
+    public var email: String? { owner?.email }
 
     public init() {}
     public var opening: [Data] { [AgentLine.request(0, "initialize", ["clientInfo": AgentLine.client])] }
@@ -179,8 +185,14 @@ public struct CodexWho: AgentTalk {
         if id == 0 {
             return [AgentLine.data(["jsonrpc": "2.0", "method": "initialized"]), AgentLine.request(1, "account/read", ["refreshToken": false])]
         }
-        email = ((message["result"] as? [String: Any])?["account"] as? [String: Any]).flatMap { AgentIdentity.address($0["email"]) }
-        // It told who it is; of limits nobody asked.
+        guard id == 1 else { return [] }
+        if let account = (message["result"] as? [String: Any])?["account"] {
+            if account is NSNull { owner = .signedOut }
+            else if let info = account as? [String: Any] {
+                if let email = AgentIdentity.address(info["email"]) { owner = .named(email.lowercased()) }
+                else if let kind = info["type"] as? String, kind != "chatgpt" { owner = .other }
+            }
+        }
         answer = .trouble(.none)
         return []
     }
