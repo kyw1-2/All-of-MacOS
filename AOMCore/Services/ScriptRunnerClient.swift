@@ -32,7 +32,8 @@ final class ScriptRunnerCapacity: @unchecked Sendable {
     private let limit: Int
     private var active = Set<UUID>()
 
-    init(limit: Int = 32) { self.limit = max(1, limit) }
+    static let maximum = 32
+    init(limit: Int = ScriptRunnerCapacity.maximum) { self.limit = max(1, limit) }
 
     func admit() -> UUID? {
         lock.lock(); defer { lock.unlock() }
@@ -57,7 +58,9 @@ public final class ScriptRunnerClient {
             DispatchQueue.main.async { self.run(kind: kind, source: source, timeout: timeout, completion: completion) }
             return
         }
-        guard calls.count < 2 else { completion(-1, "Two scripts are already running", false); return }
+        guard calls.count < ScriptRunnerCapacity.maximum else {
+            completion(-1, "Script runner is busy", false); return
+        }
         guard source.utf8.count <= 1_048_576, ScriptRunnerKinds.allowed.contains(kind), timeout.isFinite else {
             completion(-1, "Invalid script request", false); return
         }
