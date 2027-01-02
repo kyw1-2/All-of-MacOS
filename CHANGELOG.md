@@ -6,6 +6,8 @@
 - **Schedules keep their time** through sleep, a change of time zone and daylight saving: a daily automation runs once that day, and an interval goes on from where it was.
 - **Window layouts** saved in a backup show at once after Restore, and the next edit no longer writes the old list over them. Putting many windows back leaves the rest of AOM free to answer.
 - **Backups:** only a settings file this version knows can clear a setting. A preset is read back in its saved form before it replaces the one in use.
+- **Batch Rename is followed.** Files renamed together, and the undo of it, are followed by the clipboard history, captures, the shelf and linked items, also when names are exchanged.
+- **Automation runs are counted once**, Run Now and tools too, and a run that was turned away because too many were in progress is listed with the reason.
 - **Ask AI and AOM's tools for agents** hide a whole credential, not only its beginning, and AOM's own access tokens too. Provider errors that repeat an API key are not shown or logged. An agent's answer is complete as soon as the agent ends.
 
 ## [9.28.0] - 2027-01-02 — One thing leads each page
