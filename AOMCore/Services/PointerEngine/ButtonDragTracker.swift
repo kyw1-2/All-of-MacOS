@@ -39,6 +39,7 @@ public struct ButtonDragTracker {
     static let leastGlide = 220.0
 
     public private(set) var button: Int?
+    public var isCancelled: Bool { button != nil && use == .none }
     private var use = Use.none
     private var last = CGPoint.zero
     private var start = CGPoint.zero
@@ -62,7 +63,9 @@ public struct ButtonDragTracker {
             isMoving = true
         }
         switch use {
-        case .none: return .pass
+        // Cancellation keeps the already swallowed button pair owned
+        // until release. It must not become an unmatched native drag.
+        case .none: return .take
         case .scroll:
             let dx = Double(point.x - last.x), dy = Double(point.y - last.y)
             last = point
@@ -94,6 +97,15 @@ public struct ButtonDragTracker {
         let span = max(0.016, time - first.time)
         let dx = recent.reduce(0) { $0 + $1.dx } / span, dy = recent.reduce(0) { $0 + $1.dy } / span
         return hypot(dx, dy) >= Self.leastGlide ? .glide(dx: dx, dy: dy) : .take
+    }
+
+    /// Stop effects for this physical press permanently, even if the
+    /// setting or foreground policy is restored before it is released.
+    public mutating func cancelCurrent() {
+        guard button != nil else { return }
+        use = .none
+        isMoving = true
+        samples.removeAll()
     }
 
     public mutating func reset() {
