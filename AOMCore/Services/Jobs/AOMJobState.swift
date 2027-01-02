@@ -359,19 +359,21 @@ public struct AOMJobsGlance: Equatable, Sendable {
     /// All that runs and can tell, together; nil when nothing can.
     public var fraction: Double?
 
-    public init(_ states: [AOMJobState] = []) {
-        var known: [Double] = []
+    public init(_ states: [AOMJobState] = []) { self.init(reading: states) }
+
+    init(reading states: some Sequence<AOMJobState>) {
+        var sum = 0.0, count = 0
         for state in states {
             switch state.phase {
             case .waiting, .running, .stopping:
                 running += 1
-                if let fraction = state.progress.fraction { known.append(fraction) }
+                if let fraction = state.progress.fraction { sum += fraction; count += 1 }
             case .asking: asking += 1
             case .ended(let end): if end.hasTrouble { troubled += 1 } else { finished += 1 }
             }
         }
         // In hundredths, so the button isn't drawn ten times a second.
-        fraction = known.isEmpty ? nil : (known.reduce(0, +) / Double(known.count) * 100).rounded() / 100
+        fraction = count == 0 ? nil : (sum / Double(count) * 100).rounded() / 100
     }
 
     public var isEmpty: Bool { running + asking + troubled + finished == 0 }

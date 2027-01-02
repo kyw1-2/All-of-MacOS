@@ -256,7 +256,7 @@ struct AOMJobMore: View {
                 }
                 Spacer(minLength: 0)
                 ForEach(question.choices) { choice in
-                    Button(choice.title) { job.answer(choice.id) }.fixedSize()
+                    Button(choice.title) { job.answer(choice.id, for: question) }.fixedSize()
                 }
             }
             .controlSize(.small)
