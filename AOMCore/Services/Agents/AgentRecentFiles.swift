@@ -58,6 +58,10 @@ public enum AgentRecentFiles {
         public var entries: [Entry]
         /// False means cancellation, timeout, or a directory could not be read.
         public var complete: Bool
+
+        /// A partial listing cannot establish which files are newest. Useful
+        /// for callers that must not treat an old quota as the current one.
+        public var confirmedNewest: [Entry]? { complete ? entries : nil }
     }
 
     public enum Layout: Equatable {

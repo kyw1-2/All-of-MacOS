@@ -142,16 +142,21 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             if agents.contains(.claude) { files += [AgentLimitsCommand.file.path, ClaudeAppLink.file.path] }
             if agents.contains(.harness) { files.append(Self.harness.path) }
             var batch = reports(files)
+            // The direct agent query follows the recent-record batch. If an
+            // enormous history can't be listed promptly, skip its partial
+            // snapshot and let that query answer; it isn't known to be newest.
             if agents.contains(.codex) {
-                for file in AgentRecentFiles.listing(home: home, layout: .codex, limit: 3).entries.map(\.url) {
-                    let limits = read(file.path)
+                let listing = AgentRecentFiles.listing(home: home, layout: .codex, limit: 3, deadline: Date().addingTimeInterval(2))
+                for entry in listing.confirmedNewest ?? [] {
+                    let limits = read(entry.url.path)
                     batch.levels += limits
                     if !limits.isEmpty { break }
                 }
             }
             guard agents.contains(.claude) else { return batch }
             let cutoff = Date().addingTimeInterval(-24 * 3600)
-            for entry in AgentRecentFiles.listing(home: home, layout: .claude, limit: 12).entries {
+            let listing = AgentRecentFiles.listing(home: home, layout: .claude, limit: 12, deadline: Date().addingTimeInterval(2))
+            for entry in listing.confirmedNewest ?? [] {
                 guard entry.date > cutoff else { break }
                 batch.levels += read(entry.url.path)
             }

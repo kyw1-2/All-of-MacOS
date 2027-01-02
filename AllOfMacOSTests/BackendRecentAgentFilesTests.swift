@@ -59,5 +59,7 @@ final class BackendRecentAgentFilesTests: XCTestCase {
         let expired = AgentRecentFiles.listing(home: home, layout: .claude, limit: 12, deadline: .distantPast)
         XCTAssertFalse(expired.complete)
         XCTAssertTrue(expired.entries.isEmpty)
+        XCTAssertNil(expired.confirmedNewest, "a partial quota listing cannot prove freshness")
+        XCTAssertEqual(codex.confirmedNewest, codex.entries)
     }
 }
