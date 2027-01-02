@@ -73,7 +73,12 @@ enum ClipboardMCPHandler {
 
     private static func tool(in message: [String: Any]) -> (name: String, arguments: [String: Any]) {
         let params = message["params"] as? [String: Any] ?? [:]
-        return (params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:])
+        let name = params["name"] as? String ?? ""
+        if name == "search", let raw = params["arguments"], !(raw is [String: Any]) {
+            // Don't turn a malformed filter into an unrestricted search.
+            return ("", [:])
+        }
+        return (name, params["arguments"] as? [String: Any] ?? [:])
     }
 
     /// A tool's answer, or why there is none, as MCP wants it.
@@ -165,6 +170,10 @@ enum ClipboardMCPHandler {
 
         @MainActor
         init(_ arguments: [String: Any], store: ClipboardStore) throws {
+            for key in ["query", "type", "app", "pinboard_id", "after", "before"] {
+                if let value = arguments[key], !(value is String) { throw ToolError("\(key) must be text.") }
+            }
+            if let limit = arguments["limit"], !(limit is Int) { throw ToolError("limit must be an integer.") }
             query = arguments["query"] as? String ?? ""
             if let app = arguments["app"] as? String, !app.isEmpty {
                 // First, so that a quotation mark left open in the query can't take it in.

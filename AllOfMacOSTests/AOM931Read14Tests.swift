@@ -228,6 +228,19 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testMalformedMCPSearchNeverReturnsUnfilteredHistory() async throws {
+        let store = try await store(["fixture row"])
+        for key in ["query", "type", "app", "pinboard_id", "after", "before", "limit"] {
+            let answer = try await call("search", [key: ["bad type"]], store)
+            XCTAssertTrue(answer.isError, key)
+            XCTAssertFalse(answer.text.contains("fixture row"))
+        }
+        let params: [String: Any] = ["name": "search", "arguments": ["bad type"]]
+        let answer = await ClipboardMCPHandler.respond(to: ["id": 1, "method": "tools/call", "params": params], store: store)
+        XCTAssertEqual((answer?["result"] as? [String: Any])?["isError"] as? Bool, true)
+        await store.flush()
+    }
+
     func testDatesFromAnAIToolAreReadInEachCommonForm() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
