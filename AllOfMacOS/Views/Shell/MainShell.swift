@@ -242,10 +242,16 @@ private struct AOMSidebarHost: View {
 private struct AOMShellTitle: ViewModifier {
     @ObservedObject private var navigation = AOMNavigation.shared
     @ObservedObject private var subtitles = AOMToolbarSubtitles.shared
+    @AppStorage(AOMWorkspaceDestination.key) private var homeToday = true
+
+    private var title: String {
+        guard navigation.selected == .home else { return navigation.selected.title }
+        return AOMWorkspaceDestination.visible(showingToday: homeToday).title
+    }
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(navigation.selected.title)
+            .navigationTitle(title)
             .navigationSubtitle(subtitles.values[navigation.selected] ?? "")
             .modifier(AOMBareToolbar())
     }
@@ -271,6 +277,9 @@ final class AOMToolbarSubtitles: ObservableObject {
 @MainActor
 final class AOMSidebarSelection {
     private var revision: UInt64 = 0
+
+    /// A place without a tag of its own was chosen: what the list asked for before is over.
+    func invalidate() { revision &+= 1 }
 
     func request(_ next: AOMMainTab?, from source: AOMMainTab,
                  in navigation: AOMNavigation) -> (@MainActor () -> Void)? {

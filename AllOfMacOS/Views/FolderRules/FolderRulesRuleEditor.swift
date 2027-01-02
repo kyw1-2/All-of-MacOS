@@ -4,6 +4,21 @@ import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Task boundaries: a draft, a folder inspection, and the existing file
+/// test/history inspector. Editing and matching are not executable actions.
+enum FolderRuleEditorArea: String, Hashable, CaseIterable {
+    case rule = "Rule & Settings", matches = "Preview Matches"
+
+    static func initial(incomplete: Bool, newRule: Bool, prefersEdit: Bool, readOnly: Bool) -> Self {
+        readOnly ? .matches : (incomplete || newRule || prefersEdit ? .rule : .matches)
+    }
+
+    static func previewSelection(picked: Int, ready: Int) -> String {
+        picked > 0 ? "\(picked) selected. Review only those eligible files; nothing changes until you confirm."
+                   : "No files selected. Review all \(ready) matching files before confirming changes."
+    }
+}
+
 /// The rule editor: rows that read like sentences ("If all of the following
 /// are true · Kind is Screenshot", then "Move to Folder ~/Pictures ·
 /// Screenshots/{year}-{month}"), the rule's switch in its header, and the
@@ -16,21 +31,20 @@ struct FolderRulesRuleEditor: View {
     /// 7.36 (spec §09): the conditions, actions and options open under Edit
     /// Rule; a rule that can't run yet keeps them open.
     @AppStorage("AOMFolderRulesEditorOpen") private var editorOpen = false
+    @State private var area = FolderRuleEditorArea.matches
 
     var body: some View {
         if let rule = model.draft {
             AOMPage(maxWidth: AOMSize.readableWidth) {
                 AOMPageHeader(rule.name.isEmpty ? "Untitled rule" : rule.name, subtitle: subtitle(rule), status: status(rule), identity: false) {
-                    AOMModuleToggle(title: "Rule", symbol: "power", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
-                        .frame(width: AOMSize.ruleSwitch)
+                    Toggle("Automatic Rule", isOn: Binding(get: { savedEnabled(rule) }, set: { model.setEnabled($0) }))
+                        .toggleStyle(.switch)
                         .help(savedEnabled(rule) ? "Turns this rule off" : "Shows what the rule would do, then turns it on")
-                        .accessibilityLabel(rule.name.isEmpty ? "Rule" : "Rule: " + rule.name)
+                        .accessibilityLabel(rule.name.isEmpty ? "Automatic rule" : "Automatic rule: " + rule.name)
                         .accessibilityHint(savedEnabled(rule) ? "Turns this rule off" : "Review matching items before turning this rule on")
                 }
                 if let preview = model.turnOnPreview, preview.ruleID == rule.id {
                     FolderRulesTurnOnPreview(model: model, preview: preview)
-                } else if model.showsInlinePreview {
-                    FolderRulesInspector(model: model, engine: engine, inline: true)
                 }
                 if model.hasConflict {
                     AOMNotice(.warning, "The saved rule changed", detail: "Your edits are still here. Reloading discards them and shows the current permissions.") {
@@ -44,7 +58,7 @@ struct FolderRulesRuleEditor: View {
                 }
                 if let stopped = engine.stoppedRules[rule.id] {
                     AOMNotice(.warning, "Turned off to stop a loop", detail: "It \(stopped). Check its actions, then turn it on again.") {
-                        Button("Check Its Actions") { editorOpen = true }
+                        Button("Check Its Actions") { show(.rule, rule: rule) }
                     }
                 }
                 if !rule.problems.isEmpty {
@@ -54,67 +68,101 @@ struct FolderRulesRuleEditor: View {
                         }
                     }
                 }
-                // 7.67 (redesign P1): the rule reads first — what it looks
-                // for and what it does, in two lines — with the items it
-                // matches right under it; editing is a button, not a tab.
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    if !FolderRulesPageSamples.enabled {
-                        ruleTitle(rule)
-                            .onChange(of: rule.id, initial: true) { _, id in
-                                if !rule.problems.isEmpty { model.editingNewRule = id }
-                            }
+                // These destinations are visible regardless of how many
+                // conditions, actions or matches a rule has.
+                ruleNavigation(rule)
+                if model.turnOnPreview == nil {
+                    if model.showsInlinePreview {
+                        FolderRulesInspector(model: model, engine: engine, inline: true)
                     }
-                    if editing(rule) {
+                    if area == .rule && !FolderRulesPageSamples.enabled {
                         AOMSettingRow("Name", showsDivider: false) {
                             TextField("Rule name", text: model.binding(\.name, fallback: rule.name))
                                 .textFieldStyle(.roundedBorder)
                                 .accessibilityLabel("Rule name")
+                        }.aomCard(padding: 0)
+                        conditions(rule)
+                        actions(rule)
+                        options(rule)
+                        HStack {
+                            Spacer()
+                            Button("Preview Matches", systemImage: "eye") { show(.matches, rule: rule) }
+                                .aomPrimaryButton()
+                                .help("Checks the folder without moving or modifying any item")
                         }
-                        .aomCard(padding: 0)
-                    } else if FolderRulesPageSamples.enabled {
-                        Text(AutomationSentence.text(FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name)))
-                            .aomText(AOMFont.body, AOMColor.text)
-                            .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        AutomationSentenceView(parts: FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name),
-                                               stepHelp: "Change this", open: { id in
-                            if id == rule.folderID { model.selection = .folder(id) } else { editorOpen = true }
-                        }, scopes: { EmptyView() })
+                        if FolderRulesPageSamples.enabled {
+                            Text(AutomationSentence.text(FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name)))
+                                .aomText(AOMFont.body, AOMColor.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            AutomationSentenceView(parts: FolderRuleSentence.parts(rule, folder: model.config.folder(rule.folderID)?.name),
+                                                   stepHelp: "Change this", open: { id in
+                                if id == rule.folderID { model.selection = .folder(id) }
+                                else { show(.rule, rule: rule) }
+                            }, scopes: { EmptyView() })
+                        }
+                        FolderRulesResultTable(model: model, engine: engine, rule: rule)
                     }
                 }
-                if editing(rule) {
-                    conditions(rule)
-                    actions(rule)
-                    options(rule)
-                }
-                if model.turnOnPreview == nil {
-                    FolderRulesResultTable(model: model, engine: engine, rule: rule)
-                }
+            }
+            .onChange(of: rule.id, initial: true) { _, id in
+                area = FolderRuleEditorArea.initial(incomplete: !rule.problems.isEmpty,
+                    newRule: model.editingNewRule == id, prefersEdit: editorOpen, readOnly: FolderRulesPageSamples.enabled)
+            }
+            .onChange(of: model.editingNewRule) { _, id in
+                if id == rule.id { area = .rule }
             }
         }
     }
 
-    private func editing(_ rule: FolderRule) -> Bool {
-        model.editingNewRule == rule.id || editorOpen || !rule.problems.isEmpty
+    private func show(_ next: FolderRuleEditorArea, rule: FolderRule) {
+        guard model.turnOnPreview == nil else { return }
+        area = next
+        editorOpen = next == .rule
+        if next == .matches {
+            model.editingNewRule = nil
+            if model.preview == nil || model.isPreviewStale {
+                if !model.previewLoading { model.refreshPreview() }
+            }
+        }
     }
 
-    private func ruleTitle(_ rule: FolderRule) -> some View {
-        let open = editing(rule)
-        return AOMSectionTitle(open ? "Edit Rule" : "Rule") {
-            // A rule that can't run yet keeps its editor open.
-            if rule.problems.isEmpty {
-                Button(open ? "Done" : "Edit Rule") {
-                    model.editingNewRule = nil
-                    editorOpen = !open
+    private func ruleNavigation(_ rule: FolderRule) -> some View {
+        let selection = Binding(get: { area }, set: { next in show(next, rule: rule) })
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    areaPicker(selection)
+                    fileTestButton
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    areaPicker(selection)
+                    fileTestButton
                 }
-                .help(open ? "Back to the rule in two lines" : "Change the conditions, the actions and the options")
             }
-            Button(action: toggleInspector) {
-                Label(inspectorOpen ? "Hide File Test" : "Test a File", systemImage: "doc.text.magnifyingglass")
-            }
-            .help("Test a file and review this rule’s history (⌥⌘I)")
+        }
+        .disabled(model.turnOnPreview != nil)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("folderRules.workspace", ["area": area.rawValue, "inspectorOpen": inspectorOpen,
+                        "turnOnReview": model.turnOnPreview != nil])
+#endif
+    }
+
+    private func areaPicker(_ selection: Binding<FolderRuleEditorArea>) -> some View {
+        Picker("Folder rule detail", selection: selection) {
+            ForEach(FolderRuleEditorArea.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+        .accessibilityLabel("Folder rule detail")
+    }
+
+    private var fileTestButton: some View {
+        Button(action: toggleInspector) {
+            Label(inspectorOpen ? "Hide File Test & History" : "File Test & History", systemImage: "doc.text.magnifyingglass")
         }
         .buttonStyle(AOMSoftButtonStyle())
+        .accessibilityHint("Test one file without changing it; see this rule's history")
     }
 
     private func savedEnabled(_ rule: FolderRule) -> Bool { model.draftBase?.isEnabled ?? rule.isEnabled }
@@ -125,12 +173,11 @@ struct FolderRulesRuleEditor: View {
     }
 
     private func status(_ rule: FolderRule) -> AOMStatus? {
-        if !rule.problems.isEmpty { return AOMStatus("Incomplete", tone: .warning) }
+        if !rule.problems.isEmpty { return AOMStatus(model.hasUnappliedChanges ? "Draft incomplete" : "Incomplete", tone: .warning) }
         if savedEnabled(rule) {
             if !engine.moduleOn || !engine.config.isEnabled || !engine.gateIsOpen() { return AOMStatus("Paused", tone: .neutral) }
         }
-        // The switch already announces its value. Reserve status for exceptions.
-        return nil
+        return AOMStatus(savedEnabled(rule) ? "Automatic on" : "Automatic off", tone: .neutral)
     }
 
     // MARK: Conditions
@@ -940,9 +987,9 @@ struct FolderRulesResultTable: View {
         // still ask the model for the live items and the precise review ticket.
         let currentPicks = FolderRulesPreviewFreshness.canRun(
             picked: tally?.pickedReady ?? 0, loading: model.previewLoading, stale: stale)
-        return AOMSection("Preview", detail: tally?.summary) {
+        return AOMSection("Matching Items", detail: tally.map { "\($0.ready) would run" }) {
             if !FolderRulesPageSamples.enabled {
-                Button("Refresh", systemImage: "arrow.clockwise") { model.refreshPreview() }
+                Button("Check Folder", systemImage: "arrow.clockwise") { model.refreshPreview() }
                     .help("Checks the folder without changing its contents")
                     .disabled(model.previewLoading)
             }
@@ -960,6 +1007,14 @@ struct FolderRulesResultTable: View {
                 } else if preview.items.isEmpty {
                     AOMInlineEmpty(symbol: "checkmark.circle", message: "Checked \(preview.scanned) \(preview.scanned == 1 ? "item" : "items"). Nothing will change.")
                 } else if let tally {
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Text(tally.summary).aomText(AOMFont.headline, AOMColor.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let observed = model.previewObservedAt, !FolderRulesPageSamples.enabled {
+                            Text("Checked at \(observed.aomTimeSeconds). Files may change after this check.")
+                                .aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }.padding(AOMSpace.rowInset)
                     results(preview, tally: tally, currentPicks: currentPicks)
                 }
             } else {
@@ -1081,7 +1136,7 @@ struct FolderRulesResultTable: View {
         let available = gateOpen && (currentPicks || count == 0) && !FolderRulesPageSamples.enabled
             && !model.hasConflict && !engine.isRunning && rule.problems.isEmpty
         let guidance = reviewGuidance(count: count, available: available, gateOpen: gateOpen)
-        HStack(spacing: AOMSpace.x2) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             if scope == .picked {
                 Button("Show All Results") { show(.all) }.buttonStyle(AOMSoftButtonStyle())
             } else {
@@ -1093,7 +1148,6 @@ struct FolderRulesResultTable: View {
                         "Select \(readyCount) eligible \(readyCount == 1 ? "item" : "items") across all pages")
                     .help("Select or clear all files that would run, including other pages")
             }
-            Spacer(minLength: 0)
             // 7.67 (redesign P1): the preview is the review; running is its
             // own step, with a last look that gives the counts and the clashes.
             Button(count == 0 ? "Review All Matches (\(readyCount))…" : "Review Selected (\(count))…") {
@@ -1119,6 +1173,11 @@ struct FolderRulesResultTable: View {
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.top, AOMSpace.rowInset)
+        Text(FolderRuleEditorArea.previewSelection(picked: count, ready: readyCount))
+            .aomText(AOMFont.body, AOMColor.textGuide)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, AOMSpace.rowInset)
+            .padding(.top, AOMSpace.x1)
         if let guidance {
             Text(guidance)
                 .aomText(AOMFont.callout, AOMColor.textGuide)

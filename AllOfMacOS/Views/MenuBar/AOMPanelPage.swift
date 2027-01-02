@@ -307,7 +307,11 @@ struct AOMNowPage: View {
 
     private func open(_ page: AOMMainTab) {
         actions.close()
-        DispatchQueue.main.async { AppDelegate.current?.showMainWindow(on: page) }
+        DispatchQueue.main.async {
+            // The calendar and the day's line are on Today, not in All Tools.
+            if page == .home { AOMWorkspaceDestination.open(.today, in: .shared) }
+            AppDelegate.current?.showMainWindow(on: page)
+        }
     }
 
     private func open(_ item: AOMBoardItem) {

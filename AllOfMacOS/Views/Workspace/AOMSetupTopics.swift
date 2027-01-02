@@ -110,19 +110,19 @@ extension AOMSetupRoute {
                          keywords: "customize pins edit menu favorites 패널 메뉴 편집 고정 즐겨찾기 빠른동작 순서")
         case .layout:
             return Topic(goal: "Hide or rearrange menu bar icons",
-                         destination: "Menu Bar › Layout",
-                         nextStep: "If hiding is off, click Turn On. Allow Accessibility if prompted, then drag icons between Shown and Hidden.",
+                         destination: "Menu Bar › Arrange Icons",
+                         nextStep: "If hiding is off, click Turn On Hiding. Allow Accessibility if prompted, select an icon by name, then choose Move to. Drag Layout is also available.",
                          symbol: "menubar.rectangle",
                          keywords: "bartender ice organize items hiding show 아이콘 아이콘숨기기 숨기기 숨김 정리 배치 레이아웃 표시 바텐더")
         case .weather:
             return Topic(goal: "Show the weather for your city",
-                         destination: "Menu Bar › Settings › Weather",
+                         destination: "Menu Bar › Weather",
                          nextStep: "Choose a city, then turn on Show in menu bar.",
                          symbol: "cloud.sun",
                          keywords: "temperature forecast location 날씨 기온 온도 도시 위치")
         case .hotkeys:
             return Topic(goal: "Open menu bar items with the keyboard",
-                         destination: "Menu Bar › Settings › Hotkeys",
+                         destination: "Menu Bar › Keyboard Shortcuts",
                          nextStep: "Click the shortcut field beside an action and press the keys you want to use.",
                          symbol: "keyboard",
                          keywords: "shortcuts record keybinding 단축키 핫키 키보드")

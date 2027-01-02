@@ -167,10 +167,16 @@ struct AllOfMacOSApp: App {
                     Button(tab.title) {
                         // 8.12.1: ⌘1–⌘9 meant for the app under an AOM overlay.
                         guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
-                        appState.selectedMainTab = tab
+                        if tab == .home { AOMWorkspaceDestination.open(.today, in: appState.navigation) }
+                        else { appState.selectedMainTab = tab }
                         appDelegate.showMainWindow()
                     }
                     .keyboardShortcut(tab.pageShortcut)
+                }
+                Button(AOMWorkspaceDestination.allTools.title) {
+                    guard AOMOverlayActivation.mainWindowMenuCommandAllowed() else { return }
+                    AOMWorkspaceDestination.open(.allTools, in: appState.navigation)
+                    appDelegate.showMainWindow()
                 }
                 Divider()
                 AOMSearchMenuItem(showLauncher: { AOMLauncherController.shared.show() },

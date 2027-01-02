@@ -10,6 +10,7 @@ struct SensorsView: View {
     @StateObject private var observation = AOMPageObservation([SensorHistory.shared.aomChanges, HardwareCareModel.shared.aomChanges])
     /// Shows the fans' curve; nil where it is on show already.
     var openCurve: (() -> Void)?
+    @State private var showsHistory = false
 
     var body: some View {
         // 8.3: the readings sit at the row inset (aomRowInset) so they line
@@ -17,14 +18,30 @@ struct SensorsView: View {
         AOMSection("Sensors") {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 if let latest = history.entries.last, !latest.readings.isEmpty {
-                    let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), spacing: AOMSpace.x3) {
+                    Text("Last read \(latest.time.aomTime)")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    AOMFlowLayout(spacing: AOMSpace.x5, lineSpacing: AOMSpace.x2) {
                         ForEach(latest.readings) { reading in
-                            readingCard(reading, time: latest.time, entries: previous)
+                            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                                Text(reading.title).aomText(AOMFont.callout, AOMColor.textGuide)
+                                Text(String(format: reading.id == "battery" ? "%+.1f %@" : "%.1f %@",
+                                            reading.value, reading.unit))
+                                    .aomText(AOMFont.body.monospacedDigit(), AOMColor.text)
+                            }.accessibilityElement(children: .combine)
+                        }
+                    }
+                    AOMFoldButton("Last Minute Charts", isExpanded: $showsHistory)
+                        .help("Show the history for the current readings")
+                    if showsHistory {
+                        let previous = history.entries.filter { latest.time.timeIntervalSince($0.time) <= 60 }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.moduleHeader), spacing: AOMSpace.x3, alignment: .leading)], spacing: AOMSpace.x3) {
+                            ForEach(latest.readings) { reading in
+                                readingCard(reading, time: latest.time, entries: previous)
+                            }
                         }
                     }
                 } else {
-                    Text("Temperature, power and fan readings, where this Mac has them")
+                    Text("Waiting for the Mac’s reported temperature, power and fan readings.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 if hardware.sample.fanCount ?? 0 > 0, let openCurve {

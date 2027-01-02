@@ -14,6 +14,7 @@ struct AOMRecapPoster: View {
     var selectedDay: Date?
     var chooseDay: ((Date) -> Void)?
     var showsHours: Binding<Bool>?
+    var jumpToLog: (() -> Void)?
     var save: (() -> Void)?
     @Environment(\.aomContrast) private var contrast
 
@@ -22,35 +23,7 @@ struct AOMRecapPoster: View {
             if exporting {
                 poster
             } else {
-                VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                    HStack {
-                        Text(recap.span.barsTitle).aomText(AOMFont.cardTitle, AOMColor.text)
-                            .accessibilityAddTraits(.isHeader)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: AOMSpace.x2)
-                        if let showsHours {
-                            AOMFoldButton("Runs by Hour", isExpanded: showsHours)
-                                .help("Show when automations ran by hour")
-                        }
-                        if let save {
-                            Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
-                                .help("Save a poster without app names or window titles")
-                        }
-                    }
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: AOMSpace.x6) {
-                            metrics.fixedSize()
-                            Spacer(minLength: 0)
-                            bars.frame(width: AOMSize.recapBars.width)
-                        }
-                        VStack(alignment: .leading, spacing: AOMSpace.x3) {
-                            metrics
-                            bars
-                        }
-                    }
-                }
-                .padding(AOMSpace.cardPadding)
-                .aomCardBackground()
+                overview
             }
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -61,14 +34,119 @@ struct AOMRecapPoster: View {
 #endif
     }
 
+    /// Match the seven calendar-day poster, the 24-hour rolling report and
+    /// retained all-time chart to the actual scope, not a shared generic label.
+    static func periodTitle(_ span: AOMRecap.Span) -> String {
+        switch span {
+        case .day: "Last 24 hours"
+        case .week: "Today and the previous 6 days"
+        case .all: "Recorded history"
+        }
+    }
+
+    static func chartTitle(_ span: AOMRecap.Span) -> String {
+        switch span {
+        case .day: "Activity by 3-hour interval"
+        case .week: "Activity by day"
+        case .all: "Recent weeks of activity"
+        }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: AOMSpace.x4) {
+                    summaryHeading.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: AOMSpace.x2)
+                    overviewActions
+                }
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    summaryHeading
+                    overviewActions
+                }
+            }
+            ViewThatFits(in: .horizontal) {
+                metrics
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    ForEach(recap.figures) { figure in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(figure.isDuration ? "Focus time" : figure.title)
+                                .aomText(AOMFont.body, AOMColor.textGuide)
+                            Spacer()
+                            Text(figure.displayValue).aomText(AOMFont.metricLarge, AOMColor.text)
+                            if let change = figure.change {
+                                Text(change).aomText(AOMFont.callout, AOMColor.textGuide)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            AOMDivider()
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Text(Self.chartTitle(recap.span)).aomText(AOMFont.section, AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                bars
+                Text(recap.span == .all
+                     ? "Bars count retained runs, captures and copies from up to eight recent weeks; totals above cover recorded history."
+                     : "Bars count automation runs, captures and copies, not focus minutes.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let chooseDay {
+                    if let selectedDay {
+                        AOMFlowLayout(spacing: AOMSpace.x2) {
+                            Label("Event log: \(selectedDay.formatted(date: .abbreviated, time: .omitted))", systemImage: "line.3.horizontal.decrease.circle")
+                                .aomText(AOMFont.callout, AOMColor.text)
+                            Button("Clear Day Filter") { chooseDay(selectedDay) }
+                                .buttonStyle(AOMSoftButtonStyle())
+                        }
+                    } else {
+                        Text("Choose a day in the chart to see its automation events in the log.")
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var summaryHeading: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            Text("Activity Summary").aomText(AOMFont.headline, AOMColor.text)
+                .accessibilityAddTraits(.isHeader)
+            Text(Self.periodTitle(recap.span)).aomText(AOMFont.callout, AOMColor.textGuide)
+        }
+    }
+
+    private var overviewActions: some View {
+        AOMFlowLayout(spacing: AOMSpace.x2) {
+            if let jumpToLog {
+                Button("Event Log", systemImage: "list.bullet.rectangle", action: jumpToLog)
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .help("Jump to recorded automation events")
+            }
+            if let showsHours {
+                AOMFoldButton("Runs by Hour", isExpanded: showsHours)
+                    .help("Show when automations ran by hour")
+            }
+            if let save {
+                Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .help("Save a poster without app names or window titles")
+            }
+        }
+    }
+
     private var metrics: some View {
-        HStack(alignment: .top, spacing: AOMSpace.x6) {
+        HStack(alignment: .top, spacing: AOMSpace.x5) {
             ForEach(recap.figures) { figure in
                 VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(figure.isDuration ? "Focus" : figure.title).aomText(AOMFont.body, AOMColor.textGuide)
+                    Text(figure.isDuration ? "Focus time" : figure.title).aomText(AOMFont.body, AOMColor.textGuide)
                     Text(figure.displayValue).aomText(AOMFont.display, AOMColor.text)
                     if let change = figure.change { Text(change).aomText(AOMFont.callout, AOMColor.textGuide) }
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
         }

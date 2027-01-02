@@ -15,10 +15,10 @@ final class AOM90SettingsTests: XCTestCase {
 
     func testSidebarRunsGeneralToAdvancedWithEachToolUnderModules() {
         let order = SettingsPaneGroup.allCases.flatMap(\.categories)
-        XCTAssertEqual(order.map(\.title), ["Changed", "General", "Appearance", "Shortcuts", "Contexts",
+        XCTAssertEqual(order.map(\.title), ["General", "Appearance", "Shortcuts", "AI & Agents", "Contexts", "Changed",
                                             "Modules", "Menu Bar", "Windows & Gestures", "Typing & Input",
                                             "Capture", "Clipboard", "Automation",
-                                            "Privacy", "AI", "Advanced", "About"])
+                                            "Privacy", "Data & Backup", "About"])
         XCTAssertEqual(Set(order), Set(SettingsCategory.allCases))
         XCTAssertEqual(SettingsPaneGroup.allCases.compactMap(\.header), ["Modules"])
         XCTAssertEqual(AOMModuleSettingsLinks.panes, SettingsPaneGroup.modules.categories.filter { $0 != .modules })

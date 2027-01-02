@@ -857,7 +857,7 @@ struct MenuBarTokensSection: View {
     /// Which of the agents tell their limits, and which need a sign-in.
     private static func connections() -> String {
         let monitor = AgentLimitsMonitor.shared, cells = monitor.cells(now: Date())
-        guard AOMExtras.isOn(.agentLimits) else { return "Agent Limits is off in Settings › AI" }
+        guard AOMExtras.isOn(.agentLimits) else { return "Agent Limits is off in Settings › AI & Agents" }
         let read = cells.filter { $0.percent != nil }.map(\.agent.name), waiting = cells.filter(\.canSetUp).map(\.agent.name)
         let parts = [read.isEmpty ? nil : "\(read.formatted()) connected", waiting.isEmpty ? nil : "\(waiting.formatted()) to set up"].compactMap { $0 }
         return parts.isEmpty ? "Claude Code, Codex and Antigravity" : parts.joined(separator: "; ")

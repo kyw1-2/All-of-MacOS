@@ -25,7 +25,8 @@ struct AOMSidebar: View, Equatable {
 
     @State private var pending = AOMSidebarSelection()
     private var selection: Binding<AOMMainTab?> {
-        Binding(get: { selected }, set: { value in
+        Binding(get: { showsDirectory ? nil : selected }, set: { value in
+            if value == .home { homeToday = true }
             if let apply = pending.request(value, from: selected, in: appState.navigation) {
                 DispatchQueue.main.async { apply() }
             }
@@ -51,6 +52,11 @@ struct AOMSidebar: View, Equatable {
     @AppStorage(AOMSidebarFirstPages.key) private var firstRaw = ""
     @AppStorage(AOMSidebarFirstPages.allKey) private var showsAllPages = false
     @AppStorage(AOMSidebarFirstPages.moreKey) private var moreOpen = false
+    /// 9.23: Today or All Tools, the two places of the first page.
+    @AppStorage(AOMWorkspaceDestination.key) private var homeToday = true
+    private var showsDirectory: Bool {
+        selected == .home && AOMWorkspaceDestination.visible(showingToday: homeToday) == .allTools
+    }
 
     /// The system's own sidebar header: a quiet semibold word, no capitals.
     private func sectionHeader(_ title: String) -> some View {
@@ -123,11 +129,11 @@ struct AOMSidebar: View, Equatable {
                 .help(moreOpen ? "Hide the other pages" : "Show \(tabs.count) more pages")
                 .accessibilityLabel("More Pages")
                 .accessibilityValue(moreOpen ? "Expanded" : "Collapsed, \(tabs.count) pages")
-                if moreOpen { ForEach(tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                if moreOpen { rows(tabs, pinned: pinned, short: short) }
             }
         } else {
             Section {
-                if moreOpen { ForEach(tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                if moreOpen { rows(tabs, pinned: pinned, short: short) }
             } header: {
                 foldingHeader("More Pages", of: tabs, open: moreOpen, pages: "the other pages", fold: fold)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -146,10 +152,10 @@ struct AOMSidebar: View, Equatable {
     @ViewBuilder
     private func groupSection(_ section: AOMSidebarRoutes.Group, pinned: [AOMMainTab], short: Bool) -> some View {
         if rail {
-            Section { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+            Section { rows(section.tabs, pinned: pinned, short: short) }
         } else {
             Section {
-                if isOpen(section.id) { ForEach(section.tabs) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                if isOpen(section.id) { rows(section.tabs, pinned: pinned, short: short) }
             } header: { groupHeader(section) }
         }
     }
@@ -191,11 +197,11 @@ struct AOMSidebar: View, Equatable {
         // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
         // Arrange, Run and Machine, each foldable. 9.18: unless all pages are
         // asked for, Today, Favorites, the first pages and More Pages.
-        return List(selection: selection) {
+        return ScrollViewReader { proxy in List(selection: selection) {
             if showsAllPages {
                 ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned, short: short) }
             } else {
-                Section { ForEach(pinned.isEmpty ? places.first : [.home]) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                Section { rows(pinned.isEmpty ? places.first : [.home], pinned: pinned, short: short) }
             }
             if !pinned.isEmpty {
                 Section {
@@ -211,7 +217,7 @@ struct AOMSidebar: View, Equatable {
             } else {
                 let others = places.first.filter { $0 != .home }
                 if !pinned.isEmpty, !others.isEmpty {
-                    Section { ForEach(others) { tab in navigationItem(tab, pinned: pinned, short: short) } }
+                    Section { rows(others, pinned: pinned, short: short) }
                 }
                 if !places.more.isEmpty { moreSection(places.more, pinned: pinned, short: short) }
             }
@@ -222,7 +228,14 @@ struct AOMSidebar: View, Equatable {
         .listStyle(.sidebar)
         .aomWindowPart(.sidebar)
         .aomSoftSelection()
-        .onChange(of: selected, initial: true) { _, tab in openGroup(of: tab) }
+        .onChange(of: selected, initial: true) { _, tab in
+            openGroup(of: tab)
+            // 9.23: a page opened by its key or a link may stand out of sight.
+            DispatchQueue.main.async {
+                guard tab != .home, appState.navigation.selected == tab else { return }
+                proxy.scrollTo(tab)
+            }
+        }
         .modifier(AOMSidebarRailLabels(rail: rail))
         // The smallest window takes macOS's small sidebar rows, unless the
         // person chose Large; elsewhere their own size stands. (The list's
@@ -261,8 +274,38 @@ struct AOMSidebar: View, Equatable {
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("sidebar.groups", ["groups": routes.sections.map(\.id.rawValue), "rail": rail,
                                               "collapsed": collapsedRaw, "all": showsAllPages,
-                                              "first": places.first.map(\.rawValue), "moreOpen": moreOpen])
+                                              "first": places.first.map(\.rawValue), "moreOpen": moreOpen,
+                                              "directory": showsDirectory])
 #endif
+        }
+    }
+
+    private func rows(_ tabs: [AOMMainTab], pinned: [AOMMainTab], short: Bool) -> some View {
+        ForEach(tabs) { tab in
+            navigationItem(tab, pinned: pinned, short: short)
+            if tab == .home { directoryItem(short: short) }
+        }
+    }
+
+    /// 9.23: every page and utility by what it is for, one press from anywhere.
+    /// It was the second half of a switch in Today's toolbar.
+    private func directoryItem(short: Bool) -> some View {
+        Button {
+            pending.invalidate()
+            AOMWorkspaceDestination.open(.allTools, in: appState.navigation)
+        } label: {
+            Label {
+                AOMSidebarRowTitle(title: AOMWorkspaceDestination.allTools.title, selected: showsDirectory, shortcut: nil, short: short) { EmptyView() }
+            } icon: {
+                AOMToolGlyph(AOMWorkspaceDestination.allTools.symbol, ink: AOMMainTab.home.identity.color,
+                             size: short ? AOMIcon.row : AOMIcon.sidebarTile)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .aomRowPlate(showsDirectory)
+        .help("Every page, utility and setup topic, by what it is for")
+        .accessibilityAddTraits(.aomSelected(showsDirectory, base: .isButton))
     }
 
     private var settingsButton: some View {
@@ -448,11 +491,13 @@ struct AOMSidebar: View, Equatable {
         }
     }
 
+    private func isShown(_ tab: AOMMainTab) -> Bool { selected == tab && !(tab == .home && showsDirectory) }
+
     private func navigationItem(_ tab: AOMMainTab, pinned: [AOMMainTab], short: Bool) -> some View {
         let shortcut = AOMSidebarRoutes.shortcuts[tab]
         let hint = shortcut.map { "\(tab.subtitle) (\($0))" } ?? tab.subtitle
         return Label {
-            AOMSidebarRowTitle(title: tab.title, selected: selected == tab, shortcut: shortcut, short: short) {
+            AOMSidebarRowTitle(title: tab.title, selected: isShown(tab), shortcut: shortcut, short: short) {
                 statusBadge(for: tab)
             }
         } icon: {
@@ -473,7 +518,8 @@ struct AOMSidebar: View, Equatable {
         }
 #endif
         .tag(tab)
-        .aomRowPlate(selected == tab)
+        .id(tab)
+        .aomRowPlate(isShown(tab))
         .help("\(tab.title) · \(hint)")
         .accessibilityHint(Text(hint))
         .contextMenu { rowMenu(tab, pinned: pinned) }

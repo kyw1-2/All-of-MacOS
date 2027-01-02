@@ -103,7 +103,6 @@ struct AutomationListRow: View, Equatable {
     let setEnabled: (Bool) -> Void
     /// The menu.
     let actions: @MainActor () -> [AOMBarAction]
-    @State private var isHovered = false
     @State private var isMenuOpen = false
     /// "…" is.
     @State private var isListOpen = false
@@ -186,17 +185,17 @@ struct AutomationListRow: View, Equatable {
                 flow
                 if let flowMeta {
                     Text(flowMeta)
-                        .aomText(AOMFont.caption, AOMColor.textGuide)
-                        .lineLimit(1)
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // The switch is always there, so "…" lies over the end of the words.
-            .overlay(alignment: .trailing) {
-                if mark == nil, isHovered || isListOpen {
-                    AOMRowActions(target: "Automation", isOpen: $isListOpen, actions: actions)
-                        .background(AOMColor.raised, in: Circle())
-                }
+            // Reserve a real, visible More control; it never covers an
+            // action summary and doesn't require discovering a hover gesture.
+            if mark == nil {
+                AOMRowActions(target: "Automation", isOpen: $isListOpen, actions: actions)
+                    .accessibilityLabel("Actions for \(trigger.aomListTitle)")
             }
             Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
                 .labelsHidden()
@@ -219,9 +218,8 @@ struct AutomationListRow: View, Equatable {
             if isMenuOpen || isAtCursor { shape.strokeBorder(AOMColor.accent, lineWidth: 2) }
         }
         .contentShape(shape)
-        .onHover { isHovered = $0 }
         .help(detail)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .aomActionMenu(isOpen: $isMenuOpen, actions)
         .accessibilityLabel(trigger.aomListTitle)
         .accessibilityValue("\(isPreviewed ? "Shown in editor, not selected, " : "")\(enabled ? "On" : "Off"), \(detail)\(sharedInput ? ", shared input" : "")")
@@ -229,28 +227,26 @@ struct AutomationListRow: View, Equatable {
     }
 
     private var flow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
             if trigger.aomHasCustomName {
-                if case .keyboardShortcut(let shortcut) = trigger.input {
-                    AOMShortcutKeys(shortcut: shortcut)
-                } else if let input = trigger.aomFlowInput {
-                    // 9.15: a usual input is read whole and the action gives way;
-                    // "4 Finge…inch Out → Maximi…dow" was neither.
-                    Text(input).lineLimit(1).truncationMode(.middle)
-                        .layoutPriority(input.count <= 24 ? 1 : 0)
+                HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+                    Text("When").font(AOMFont.callout.weight(.medium))
+                    if case .keyboardShortcut(let shortcut) = trigger.input {
+                        AOMShortcutKeys(shortcut: shortcut)
+                    } else if let input = trigger.aomFlowInput {
+                        Text(input).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
-            Image(systemName: "arrow.right").font(AOMFont.caption)
-                .accessibilityHidden(true)
-            // One line: the count of further steps ("+1") is the last word and
-            // stood alone on a second one.
-            Text(trigger.aomActionSummary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x1) {
+                Text("Then").font(AOMFont.callout.weight(.medium))
+                Text(trigger.aomActionSummary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .aomText(AOMFont.callout, AOMColor.textGuide)
-        .fixedSize(horizontal: false, vertical: true)
+        .aomText(AOMFont.body, AOMColor.textGuide)
+        .help(detail)
     }
+
 }
 
 /// 6.11 (BTT's trigger list): the gesture itself, not one hand for every
