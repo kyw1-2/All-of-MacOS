@@ -274,6 +274,12 @@ enum ClipboardMCPHandler {
         return board
     }
 
+    // NSNumber also bridges JSON 1 to true. Only a JSON boolean grants deletion.
+    private static func confirmed(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+        return number.boolValue
+    }
+
     static func call(_ name: String, _ arguments: [String: Any], store: ClipboardStore) throws -> [String: Any] {
         switch name {
         case "search":
@@ -307,7 +313,7 @@ enum ClipboardMCPHandler {
             return summary(store.entries.first { $0.id == item.id } ?? item, store: store)
         case "delete_item":
             let item = try entry(arguments, store: store)
-            guard arguments["confirm"] as? Bool == true else {
+            guard confirmed(arguments["confirm"]) else {
                 return ["preview": summary(item, store: store),
                         "message": "This would delete this item from history and its pinboards, for good. Call again with confirm: true to delete."]
             }
@@ -338,8 +344,8 @@ enum ClipboardMCPHandler {
             return ["id": target.id.uuidString, "name": store.boards.first { $0.id == target.id }?.name ?? target.name]
         case "delete_pinboard":
             let target = try board(arguments, store: store)
-            let deletingItems = arguments["delete_items"] as? Bool == true
-            guard arguments["confirm"] as? Bool == true else {
+            let deletingItems = confirmed(arguments["delete_items"])
+            guard confirmed(arguments["confirm"]) else {
                 let items = store.itemsOnlyOnBoard(target.id)
                 return ["message": deletingItems
                     ? "This would delete pinboard \"\(target.name)\" and the \(items) item(s) that are on no other pinboard. Call again with confirm: true."

@@ -267,6 +267,24 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testMCPDeletionNeedsABooleanConfirmation() async throws {
+        let store = try await store(["keep this"])
+        let id = try XCTUnwrap(store.entries.first?.id)
+        let board = store.createBoard(name: "Fixture")
+        store.pin(entryID: id, boardID: board.id)
+        let one = NSNumber(value: 1)
+        _ = try await call("delete_item", ["id": id.uuidString, "confirm": one], store)
+        XCTAssertTrue(store.entries.contains { $0.id == id })
+        _ = try await call("delete_pinboard", ["pinboard_id": board.id.uuidString, "confirm": one], store)
+        XCTAssertTrue(store.boards.contains { $0.id == board.id })
+        _ = try await call("delete_pinboard", ["pinboard_id": board.id.uuidString, "confirm": true, "delete_items": one], store)
+        XCTAssertFalse(store.boards.contains { $0.id == board.id })
+        XCTAssertTrue(store.entries.contains { $0.id == id })
+        _ = try await call("delete_item", ["id": id.uuidString, "confirm": true], store)
+        XCTAssertFalse(store.entries.contains { $0.id == id })
+        await store.flush()
+    }
+
     func testDatesFromAnAIToolAreReadInEachCommonForm() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))
