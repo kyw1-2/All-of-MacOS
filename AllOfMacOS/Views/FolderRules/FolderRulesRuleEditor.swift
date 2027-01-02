@@ -150,11 +150,11 @@ struct FolderRulesRuleEditor: View {
     }
 
     private func areaPicker(_ selection: Binding<FolderRuleEditorArea>) -> some View {
-        Picker("Folder rule detail", selection: selection) {
+        AOMSegmented("Part of this rule", selection: selection) {
             ForEach(FolderRuleEditorArea.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
-        .pickerStyle(.segmented).labelsHidden()
-        .accessibilityLabel("Folder rule detail")
+        .labelsHidden()
+        .accessibilityLabel("Part of this rule")
     }
 
     private var fileTestButton: some View {
@@ -177,7 +177,8 @@ struct FolderRulesRuleEditor: View {
         if savedEnabled(rule) {
             if !engine.moduleOn || !engine.config.isEnabled || !engine.gateIsOpen() { return AOMStatus("Paused", tone: .neutral) }
         }
-        return AOMStatus(savedEnabled(rule) ? "Automatic on" : "Automatic off", tone: .neutral)
+        // The switch already announces its value. Reserve status for exceptions.
+        return nil
     }
 
     // MARK: Conditions
