@@ -400,15 +400,15 @@ struct AOMUtilityLink: Identifiable {
 
     var group: AOMFeatureGroup {
         switch id {
-        case "colorStudio", "convert", "fitSize", "hangulText", "excelCSV", "pictureSteps", "clickHints": .make
-        case "displays", "floatingMenus": .arrange
-        case "cheatSheet", "hyperKey", "shortcuts": .run
+        case "colorStudio", "convert", "fitSize", "hangulText", "excelCSV", "pictureSteps", "clickHints", "clipFile", "reviewScreenText": .make
+        case "displays", "floatingMenus", "compareConflict", "downloadSource", "sharePreparation": .arrange
+        case "cheatSheet", "hyperKey", "shortcuts", "explainShortcut": .run
         default: .machine
         }
     }
 
-    /// Cleaning Mode covers the screen the moment it is pressed.
-    var startsAtOnce: Bool { id == "cleaning" }
+    /// These require an explicit Start click; submitting a search never captures the screen.
+    var startsAtOnce: Bool { id == "cleaning" || id == "reviewScreenText" }
 
     /// What it is looked for by, besides its name.
     private static let words: [String: String] = [
@@ -430,6 +430,14 @@ struct AOMUtilityLink: Identifiable {
         "inputSources": "language keyboard 입력 소스 한영 전환 언어",
         "linkRules": "default browser url router 브라우저 링크 기본 주소",
         "shortcuts": "hotkeys keyboard 단축키 키보드",
+        "clipFile": "clipboard save export drag as file picture text 클립보드 파일 저장 드래그",
+        "compareConflict": "compare conflict duplicate taken name replace transfer files 파일 비교 이름 충돌 중복",
+        "downloadSource": "origin URL metadata wherefroms 다운로드 출처 원본 주소",
+        "sharePreparation": "submission images metadata privacy PNG photo copy GPS 공유 사본 준비 사진 제출 메타데이터",
+        "reviewScreenText": "OCR review edit numbers text capture 화면 글자 검토 숫자 교정 복사",
+        "ejectDiagnostics": "disk USB volume unmount error 외장 디스크 추출 실패",
+        "explainShortcut": "gesture automation collision diagnostics 단축키 충돌 진단",
+        "networkConnections": "listeners ports sockets traffic nettop firewall outbound 네트워크 연결 포트 트래픽",
     ]
 
     /// Those that hold every word of a search.
@@ -478,7 +486,23 @@ struct AOMUtilityLink: Identifiable {
         .init(id: "linkRules", title: "Browser Links", detail: "Which browser opens a link, without trackers", symbol: "arrow.triangle.branch", tint: .orange,
               target: .settings("sheet:linkRules")),
         .init(id: "shortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys", symbol: "command.square.fill", tint: .steel,
-              target: .settings("shortcuts"))
+              target: .settings("shortcuts")),
+        .init(id: "clipFile", title: "Save or Drag Clipboard as File", detail: "Open Clipboard, then select a picture or text", symbol: "doc.badge.plus", tint: .purple,
+              target: .page(.clipboard)),
+        .init(id: "compareConflict", title: "Compare Before You Replace", detail: "Open Files for a transfer; Compare appears when a name is taken", symbol: "doc.on.doc", tint: .blue,
+              target: .page(.files)),
+        .init(id: "downloadSource", title: "Download Source", detail: "See the recorded source of a selected file", symbol: "arrow.down.circle", tint: .sky,
+              target: .run { DownloadSourceWindow.pick() }),
+        .init(id: "sharePreparation", title: "Prepare Sharing Copies", detail: "Choose pictures and check known metadata in new PNG copies", symbol: "photo.badge.checkmark", tint: .teal,
+              target: .run { SharePreparationWindow.pick() }),
+        .init(id: "reviewScreenText", title: "Review Text Before Copying", detail: "Select a screen region and check recognized text before copying", symbol: "text.viewfinder", tint: .purple,
+              target: .run { CaptureCoordinator.shared.reviewTextBeforeCopying() }),
+        .init(id: "ejectDiagnostics", title: "Eject Diagnostics", detail: "Identify a volume and explain normal eject errors", symbol: "eject", tint: .graphite,
+              target: .run { AOMEjectDiagnosticsWindow.show() }),
+        .init(id: "explainShortcut", title: "Explain This Shortcut", detail: "Observe one AOM binding without suppressing its behavior", symbol: "questionmark.diamond", tint: .teal,
+              target: .run { ShortcutExplanationView.show() }),
+        .init(id: "networkConnections", title: "Network Connections", detail: "Observed listeners, connections and per-app traffic", symbol: "point.3.connected.trianglepath.dotted", tint: .blue,
+              target: .run { AOMFileToolsLauncher.connections() })
     ]
 }
 

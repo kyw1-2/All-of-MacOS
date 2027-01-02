@@ -306,7 +306,7 @@ FIXTURES = {
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json", readOnly=True),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-read-only"),
     "workspace-tools": page(1, "All Tools", SIZES[0], "workspace.tools",
-        dict(count=12, utilities=18, filtered=False, scope="All Tools"), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
+        dict(count=12, utilities=26, filtered=False, scope="All Tools"), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
     "workspace-paused": page(1, "Today", SIZES[0], "workspace.status",
         dict(state="paused", overview=True), "--aom-preview-workspace-paused"),
     # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
@@ -447,7 +447,7 @@ def check_fixture(folder, key, mode):
         raise ValueError(f"{prefix}: Resume AOM is missing or clipped")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})
-        if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("utilities") != 18
+        if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("utilities") != 26
                 or grid.get("scope") != "All Tools" or grid.get("appearance") != mode or not full_marker(grid)):
             raise ValueError(f"{prefix}: incomplete directory inventory or clipped scope/summary control")
     if key == "audio-channels":
