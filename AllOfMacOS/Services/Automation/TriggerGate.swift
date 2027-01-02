@@ -37,9 +37,15 @@ enum TriggerGate {
             let waiting = pending[triggerID] ?? []
             if !waiting.isEmpty {
                 switch trigger.executionPolicy {
-                case .ignoreWhileRunning: return false
+                case .ignoreWhileRunning:
+                    AutomationRuns.missed([triggerID], .busy)
+                    return false
                 case .restart: pending[triggerID] = []
-                case .parallel: guard waiting.count < 4 else { return false }
+                case .parallel:
+                    guard waiting.count < 4 else {
+                        AutomationRuns.missed([triggerID], .busy)
+                        return false
+                    }
                 }
             }
             let token = UUID()
