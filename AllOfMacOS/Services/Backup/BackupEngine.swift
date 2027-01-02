@@ -140,7 +140,7 @@ struct BackupEntry: Equatable {
     var modified: Date
     var leaf: BackupEngine.CopyLeaf? = nil
     /// Links are backed up as links; the target text, not its destination, is the payload.
-    var linkTarget: String? = nil
+    var linkTarget: Data? = nil
 }
 
 struct BackupPlan: Equatable {
@@ -432,7 +432,7 @@ enum BackupEngine {
                             guard let leaf = try CopyLeaf(url) else { continue }
                             entry.leaf = leaf
                             if leaf.kind == S_IFLNK {
-                                entry.linkTarget = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+                                entry.linkTarget = Data(try FileManager.default.destinationOfSymbolicLink(atPath: url.path).utf8)
                             }
                         } catch {
                             problems.paths.append("\(path): could not verify this item")
@@ -780,11 +780,13 @@ enum BackupEngine {
     /// they pushed out what other apps had there.
     static func sha256(_ url: URL, fromDisk: Bool = false, isCancelled: () -> Bool = { false },
                        read: (Int64) -> Void = { _ in }) -> SHA256.Digest? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        let file = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard file >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         defer { try? handle.close() }
-        let file = handle.fileDescriptor
         var info = stat()
-        if fromDisk, fstat(file, &info) == 0, info.st_size > 0 {
+        guard fstat(file, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        if fromDisk, info.st_size > 0 {
             fsync(file)
             if let pages = mmap(nil, Int(info.st_size), PROT_READ, MAP_SHARED, file, 0), pages != MAP_FAILED {
                 msync(pages, Int(info.st_size), MS_INVALIDATE)
