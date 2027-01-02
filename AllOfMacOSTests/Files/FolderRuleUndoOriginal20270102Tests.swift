@@ -52,6 +52,18 @@ final class FolderRuleUndoOriginal20270102Tests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: f.original.path))
     }
 
+    func testAnEarlierUndoWithoutIdentityRequiresManualRecovery() throws {
+        let f = try fixture()
+        let legacy = FolderRuleStepRecord(action: .optimizeImage, result: .done, summary: "",
+            undo: .restoreOriginal(trashed: f.trashed.path, original: f.original.path, replacement: f.optimized.path))
+        var env = FolderRulesEnvironment.live
+        env.trash = { _ in XCTFail("An unverified undo must not move the optimized file"); throw FolderRuleFailure("Unexpected") }
+        let result = FolderRuleExecutor(environment: env).undo([legacy])
+        XCTAssertTrue(try XCTUnwrap(result.failure).contains("manually"))
+        XCTAssertEqual(try Data(contentsOf: f.optimized), Data("optimized".utf8))
+        XCTAssertEqual(try Data(contentsOf: f.trashed), Data("original".utf8))
+    }
+
     func testUndoRecordRoundTripsAndStillReadsEarlierRecordWithoutTrashIdentity() throws {
         let f = try fixture()
         let encoded = try JSONEncoder().encode(f.step)

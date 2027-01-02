@@ -591,9 +591,15 @@ public struct FolderRuleExecutor {
             let trashedURL = URL(fileURLWithPath: trashed), originalURL = URL(fileURLWithPath: original)
             let replacementURL = URL(fileURLWithPath: replacement)
             try checkCanMoveBack(trashedURL, to: originalURL)
+            guard let trashedIdentity else {
+                throw FolderRuleFailure("This earlier undo did not record the original's identity. Check and restore “\(trashedURL.lastPathComponent)” manually from \(FolderRulesSafety.display(trashedURL.deletingLastPathComponent())). The optimized file was kept.")
+            }
             try checkIdentity(trashedURL, trashedIdentity)
             var parked: (url: URL, identity: String?)?
             if FolderRulesSafety.exists(replacement) {
+                guard let identity else {
+                    throw FolderRuleFailure("This undo did not record the optimized file's identity. The optimized file was kept; check both files manually.")
+                }
                 try checkIdentity(replacementURL, identity)
                 let place = try environment.trash(replacementURL)
                 parked = (place, FolderRulesSafety.identity(place))
