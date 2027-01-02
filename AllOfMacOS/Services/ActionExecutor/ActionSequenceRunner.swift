@@ -97,13 +97,31 @@ final class ActionSequenceRunner {
     /// the step in it that failed, and of a step that repeats, the turns that
     /// are left. All of it ran again: a window opened twice, and a toggle went
     /// the other way.
-    private func attempt(_ action: TriggerAction, mayRetry: Bool, turns: Int? = nil, completion: @escaping (Bool) -> Void) {
+    private func attempt(_ action: TriggerAction, mayRetry: Bool, completion: @escaping (Bool) -> Void) {
         let isGroup = action.actionType.canContainChildren
-        iteration(action, remaining: turns ?? action.parameters.repeatCount ?? 1, retries: mayRetry && isGroup) { ok in
+        let turns = action.parameters.repeatCount ?? 1
+        let check = mayRetry || turns > 1 ? inputDestination(action) : nil
+        iteration(action, remaining: turns, retries: mayRetry && isGroup, check: check) { ok in
             guard !ok, mayRetry, !isGroup, self.outcome(ofFailed: action) != .stopped else { completion(ok); return }
             let left = self.turnsLeft
-            self.later(ActionParameters.retryDelayMs) { self.attempt(action, mayRetry: false, turns: left, completion: completion) }
+            self.later(ActionParameters.retryDelayMs) {
+                guard check?() != false else { completion(false); return }
+                self.iteration(action, remaining: left, check: check, completion: completion)
+            }
         }
+    }
+
+    // Each invocation of Type Text or Paste otherwise captures a fresh app,
+    // even when the preceding attempt failed because focus moved away.
+    private func inputDestination(_ action: TriggerAction) -> (() -> Bool)? {
+        guard action.actionType == .typeText || action.actionType == .pasteString else { return nil }
+        let matches = self.matches
+        if action.actionType == .typeText, action.parameters.keychainItem?.isEmpty == false {
+            let target = TypingTarget.current()
+            return { !ScreenLock.isLocked && matches(action) && target?.isSame == true }
+        }
+        let app = NSWorkspace.shared.frontmostApplication
+        return { !ScreenLock.isLocked && matches(action) && app != nil && TypingTarget.isInFront(app) }
     }
     /// Of the step that failed last, that turn included.
     private var turnsLeft = 1
@@ -122,7 +140,8 @@ final class ActionSequenceRunner {
         return lastFailure
     }
 
-    private func iteration(_ action: TriggerAction, remaining: Int, retries: Bool = false, completion: @escaping (Bool) -> Void) {
+    private func iteration(_ action: TriggerAction, remaining: Int, retries: Bool = false,
+                           check: (() -> Bool)? = nil, completion: @escaping (Bool) -> Void) {
         guard !cancelled else { return }
         var replied = false
         let done: (Bool) -> Void = { ok in
@@ -131,7 +150,14 @@ final class ActionSequenceRunner {
             guard remaining > 1, !self.breakPending else { completion(true); return }
             // Yield even for a zero interval to avoid deep synchronous recursion.
             DispatchQueue.main.async {
-                self.later(action.parameters.repeatIntervalMs ?? 0) { self.iteration(action, remaining: remaining - 1, retries: retries, completion: completion) }
+                self.later(action.parameters.repeatIntervalMs ?? 0) {
+                    guard check?() != false else {
+                        self.turnsLeft = remaining - 1
+                        completion(false)
+                        return
+                    }
+                    self.iteration(action, remaining: remaining - 1, retries: retries, check: check, completion: completion)
+                }
             }
         }
         if action.actionType == .actionGroup {
