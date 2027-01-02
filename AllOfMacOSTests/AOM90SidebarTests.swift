@@ -6,7 +6,7 @@ import XCTest
 /// context switcher's keys and the icon rail (redesign spec, "사이드바").
 final class AOM90SidebarTests: XCTestCase {
     func testFiveGroupsInTheSpecOrder() {
-        XCTAssertEqual(AOMFeatureGroup.allCases.map(\.title), ["Now", "Make", "Arrange", "Run", "Machine"])
+        XCTAssertEqual(AOMFeatureGroup.allCases.map(\.title), ["Overview", "Capture & Text", "Windows & Files", "Automation & Focus", "Mac & Audio"])
         XCTAssertEqual(AOMFeatureGroup.now.tabs, [.home, .insights])
         XCTAssertEqual(AOMFeatureGroup.make.tabs, [.capture, .clipboard, .textActions])
         XCTAssertEqual(AOMFeatureGroup.arrange.tabs, [.snapping, .menuBar, .files])

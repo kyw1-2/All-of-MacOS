@@ -12,11 +12,11 @@ enum AOMFeatureGroup: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .now: "Now"
-        case .make: "Make"
-        case .arrange: "Arrange"
-        case .run: "Run"
-        case .machine: "Machine"
+        case .now: "Overview"
+        case .make: "Capture & Text"
+        case .arrange: "Windows & Files"
+        case .run: "Automation & Focus"
+        case .machine: "Mac & Audio"
         }
     }
 
@@ -102,9 +102,20 @@ extension SettingsCategory {
 
 /// All Tools' scopes: every page, one group, or the Setup Guide's topics.
 enum AOMDirectoryScope: Hashable {
-    case all, group(AOMFeatureGroup), setup
+    case all, group(AOMFeatureGroup), utilities, setup
 
     var group: AOMFeatureGroup? { if case .group(let group) = self { group } else { nil } }
+
+    var name: String {
+        switch self {
+        case .all: "All Tools"
+        case .group(let group): group.title
+        case .utilities: "Utilities"
+        case .setup: "Setup Guide"
+        }
+    }
+
+    var searchesSettings: Bool { self == .all }
 }
 
 struct AOMFeatureDirectory: View {
@@ -119,83 +130,92 @@ struct AOMFeatureDirectory: View {
     private static let language = SetupGuideLanguage.preferred(Locale.preferredLanguages)
 
     private var searchPrompt: String {
-        if scope == .setup {
-            return Self.language == .korean ? "설정 가이드 검색" : "Search Setup Guide"
+        switch scope {
+        case .all: Self.language == .korean ? "모든 도구 및 설정 검색" : "Search all tools and settings"
+        case .setup: Self.language == .korean ? "설정 가이드 검색" : "Search Setup Guide"
+        default: "Search \(scope.name)"
         }
-        return Self.language == .korean ? "도구 및 설정 검색" : "Search tools and settings"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+        let found = self.found
+        return VStack(alignment: .leading, spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x2) {
                 Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
                 TextField(searchPrompt, text: $query)
-                    .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused).accessibilityLabel("Find a tool or task")
-                    .onSubmit {
-                        let found = self.found
-                        if found.pages.count == 1, let tab = found.pages.first { open(tab) }
-                        else if found.pages.isEmpty, found.utilities.count == 1, let link = found.utilities.first { openUtility(link) }
-                        else if found.pages.isEmpty, let topic = found.topics.first { topic.open() }
-                        // Only a Settings pane answers: Return did nothing (9.3.1).
-                        else if found.pages.isEmpty, let category = found.settings.first { AOMSettingsLink.open(category) }
-                    }
+                    .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused)
+                    .accessibilityLabel(searchPrompt)
+                    .onSubmit { openUniqueNavigation() }
                 if !query.isEmpty {
                     AOMIconButton("xmark.circle.fill", label: "Clear tool search") { query = ""; searchFocused = true }
                 } else { AOMKeycap(text: "⌘F") }
             }
             .font(AOMFont.entry)
-            .padding(.horizontal, AOMSpace.x4)
-            .frame(height: ClipboardSearchBar.height)
-            .aomCardBackground(radius: ClipboardSearchBar.height / 2)
-            .overlay { if searchFocused { Capsule().aomInnerLine(AOMColor.accent, width: 2) } }
-            AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
-                .onChange(of: scope) { _, value in if value == .setup { searchFocused = true } }
-            let found = self.found
-            let results = found.pages
-            let matchedSettings = found.settings
-            let matchedTopics = found.topics
-            let matchedUtilities = found.utilities
+            .padding(.horizontal, AOMSpace.x3)
+            .frame(minHeight: ClipboardSearchBar.height)
+            .background(AOMColor.sunken, in: RoundedRectangle(cornerRadius: AOMRadius.control))
+            .overlay {
+                if searchFocused { RoundedRectangle(cornerRadius: AOMRadius.control).aomInnerLine(AOMColor.accent, width: 2) }
+            }
+            AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Tool directory scope", wrapsLabels: true)
+            HStack(spacing: AOMSpace.x2) {
+                Text(scope.name).aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
+                Text(query.aomIsBlank ? found.summary : "\(found.count) matching items")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                Spacer(minLength: 0)
+                if scope != .all { Button("Search All Tools") { scope = .all; searchFocused = true }.controlSize(.small) }
+            }
             if found.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
-                              message: "Try a task like screenshot, clipboard or audio, or browse all tools.") {
-                    Button("Show All Tools") { query = ""; scope = .all }
+                              message: "Try a different task or broaden the search to All Tools.") {
+                    Button("Browse All Tools") { query = ""; scope = .all }
                 }
             } else {
-                if !results.isEmpty {
-                    // 9.16: by what they are for; a search is one list, best first.
-                    VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                        ForEach(query.aomIsBlank ? Self.byPurpose(results) : [(AOMFeatureGroup?.none, results)], id: \.0) { group, tabs in
+                if query.aomIsBlank, let group = scope.group {
+                    Text(group.purpose).aomText(AOMFont.body, AOMColor.textGuide)
+                }
+                if query.aomIsBlank && scope == .all {
+                    // A task is grouped once, rather than making a second
+                    // undifferentiated wall of utility cards after the pages.
+                    ForEach(AOMFeatureGroup.allCases) { group in
+                        let pages = group.tabs.filter(found.pages.contains)
+                        let utilities = found.utilities.filter { $0.group == group }
+                        if !pages.isEmpty || !utilities.isEmpty {
                             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                                if let group { AOMSectionTitle(group.title, detail: group.purpose) }
-                                AOMDirectoryGrid { ForEach(tabs) { tab in AOMDirectoryRow(tab: tab) { open(tab) } } }
+                                AOMSectionTitle(group.title, detail: group.purpose)
+                                directoryRows(pages: pages, utilities: utilities)
                             }
                         }
                     }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-                    .aomPreviewSection("workspace.tools", ["count": results.count, "filtered": !query.isEmpty])
-#endif
-                }
-                if !matchedUtilities.isEmpty {
-                    VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                        AOMSectionTitle("Utilities")
-                        AOMDirectoryGrid { ForEach(matchedUtilities) { AOMDirectoryRow(link: $0, open: openUtility) } }
+                } else {
+                    if !found.pages.isEmpty {
+                        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                            AOMSectionTitle("Pages")
+                            directoryRows(pages: found.pages, utilities: [])
+                        }
+                    }
+                    if !found.utilities.isEmpty {
+                        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                            AOMSectionTitle("Utilities")
+                            directoryRows(pages: [], utilities: found.utilities)
+                        }
                     }
                 }
-                if !matchedTopics.isEmpty {
+                if !found.topics.isEmpty {
                     AOMSection(scope == .setup ? nil : "Setup Guide") {
-                        ForEach(matchedTopics) { route in setupRow(route) }
+                        ForEach(found.topics) { route in setupRow(route) }
                     }
                 }
-                if !matchedSettings.isEmpty {
+                if !found.settings.isEmpty {
                     AOMSection("Matching Settings") {
-                        ForEach(matchedSettings) { category in
+                        ForEach(found.settings) { category in
                             Button { AOMSettingsLink.open(category) } label: {
                                 HStack {
                                     Label { Text("\(category.title) Settings") } icon: {
                                         AOMIconTile(identity: category.identity)
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right")
+                                    Image(systemName: "chevron.right").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                                 }
                                 .padding(AOMSpace.x3).contentShape(Rectangle())
                             }.buttonStyle(AOMRowButtonStyle())
@@ -204,25 +224,47 @@ struct AOMFeatureDirectory: View {
                 }
             }
         }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("workspace.tools", ["count": found.pages.count, "filtered": !query.isEmpty])
+#endif
         .onChange(of: focusSearch, initial: true) { _, requested in
             if requested { searchFocused = true; focusSearch = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: AOMToolbarSearchField.previewSearch)) { note in
             if PresetManager.isUIPreview, let text = note.object as? String { query = text }
         }
-        .onChange(of: query) { _, value in
-            if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, scope.group != nil { scope = .all }
+    }
+
+    private func directoryRows(pages: [AOMMainTab], utilities: [AOMUtilityLink]) -> some View {
+        AOMDirectoryGrid {
+            ForEach(pages) { tab in AOMDirectoryRow(tab: tab) { open(tab) } }
+            ForEach(utilities) { link in AOMDirectoryRow(link: link, open: openUtility) }
         }
     }
 
-    /// What the search finds: pages but this one, utilities, Settings panes
-    /// and the Setup Guide's topics (all of them in its own scope).
+    /// Return opens only one unambiguous navigation target. A utility that
+    /// starts something (e.g. Cleaning Mode) needs its explicit action row.
+    private func openUniqueNavigation() {
+        guard !query.aomIsBlank else { return }
+        let found = self.found
+        guard AOMDirectorySearchPolicy.uniqueNavigation(pages: found.pages.count, utilities: found.utilities.count,
+                                                       settings: found.settings.count, topics: found.topics.count) else { return }
+        if let tab = found.pages.first { open(tab) }
+        else if let topic = found.topics.first { topic.open() }
+        else if let category = found.settings.first { AOMSettingsLink.open(category) }
+    }
+
     private struct Found {
         var pages: [AOMMainTab] = []
         var utilities: [AOMUtilityLink] = []
         var settings: [SettingsCategory] = []
         var topics: [AOMSetupRoute] = []
-        var isEmpty: Bool { pages.isEmpty && utilities.isEmpty && settings.isEmpty && topics.isEmpty }
+        var count: Int { pages.count + utilities.count + settings.count + topics.count }
+        var isEmpty: Bool { count == 0 }
+        var summary: String {
+            [pages.isEmpty ? nil : "\(pages.count) pages", utilities.isEmpty ? nil : "\(utilities.count) utilities",
+             topics.isEmpty ? nil : "\(topics.count) topics", settings.isEmpty ? nil : "\(settings.count) settings"].compactMap { $0 }.joined(separator: " · ")
+        }
     }
 
     private var found: Found {
@@ -232,11 +274,17 @@ struct AOMFeatureDirectory: View {
     }
 
     private func places(for query: String) -> Found {
-        let searching = !query.aomIsBlank, setup = scope == .setup
-        return Found(pages: setup ? [] : AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home },
-                     utilities: setup || !searching ? [] : AOMUtilityLink.matching(query),
-                     settings: searching ? SettingsCategory.allCases.filter { $0.matchesDiscovery(query) } : [],
-                     topics: setup || searching ? AOMSetupRoute.matching(query) : [])
+        let searching = !query.aomIsBlank
+        if scope == .setup {
+            return Found(topics: AOMSetupRoute.matching(query))
+        }
+        let candidates = searching ? AOMUtilityLink.matching(query) : AOMUtilityLink.all
+        let utilities = candidates.filter { scope.group == nil || $0.group == scope.group }
+        if scope == .utilities { return Found(utilities: utilities) }
+        return Found(pages: AOMFeatureSearch.results(query: query, group: scope.group).filter { $0 != .home },
+                     utilities: utilities,
+                     settings: searching && scope.searchesSettings ? SettingsCategory.allCases.filter { $0.matchesDiscovery(query) } : [],
+                     topics: searching && scope.searchesSettings ? AOMSetupRoute.matching(query) : [])
     }
 
     /// A topic: what you want to do, the next step and where; opens the place.
@@ -265,18 +313,24 @@ struct AOMFeatureDirectory: View {
 
     private static let scopes: [AOMScopeItem<AOMDirectoryScope>] = [AOMScopeItem(id: .all, title: "All")]
         + AOMFeatureGroup.allCases.map { AOMScopeItem(id: .group($0), title: $0.title) }
-        + [AOMScopeItem(id: .setup, title: "Setup Guide")]
+        + [AOMScopeItem(id: .utilities, title: "Utilities"), AOMScopeItem(id: .setup, title: "Setup Guide")]
 }
 
-/// The places and utilities as cards, two or three to a row; every page fits
+/// The places and utilities as quiet grouped rows, one or two to a row; every page fits
 /// at the minimum window size.
 struct AOMDirectoryGrid<Rows: View>: View {
     @ViewBuilder let rows: Rows
+    @State private var columns = 1
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: AOMSpace.x2)],
-                  alignment: .leading, spacing: AOMSpace.x2) { rows }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x4), count: columns),
+                  alignment: .leading, spacing: AOMSpace.x1) { rows }
+        .onGeometryChange(for: Int.self, of: { AOMDirectoryColumnPolicy.columns(width: $0.size.width) }) { columns = $0 }
     }
+}
+
+enum AOMDirectoryColumnPolicy {
+    nonisolated static func columns(width: CGFloat) -> Int { width >= 720 ? 2 : 1 }
 }
 
 /// A place or a utility: its icon tile, its name and what it is for.
@@ -285,6 +339,7 @@ struct AOMDirectoryRow: View {
     let title: String
     let detail: String
     var keys: String?
+    let verb: String
     let action: () -> Void
 
     init(tab: AOMMainTab, action: @escaping () -> Void) {
@@ -292,6 +347,7 @@ struct AOMDirectoryRow: View {
         title = tab.title
         detail = tab.subtitle
         keys = tab.pageShortcutLabel
+        verb = "Open"
         self.action = action
     }
 
@@ -299,6 +355,7 @@ struct AOMDirectoryRow: View {
         identity = AOMIdentity(symbol: link.symbol, color: link.tint.bottomColor, tint: link.tint)
         title = link.title
         detail = link.detail
+        verb = link.actionTitle
         action = { open(link) }
     }
 
@@ -307,20 +364,24 @@ struct AOMDirectoryRow: View {
             HStack(spacing: AOMSpace.x3) {
                 AOMIconTile(identity: identity, size: AOMIcon.actionTile)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).aomText(AOMFont.headline.weight(.semibold), AOMColor.text).lineLimit(1)
-                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(title).aomText(AOMFont.body.weight(.semibold), AOMColor.text).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.
-                if let keys { Text(keys).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide) }
+                VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
+                    Text(verb).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                    if let keys { Text(keys).aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide) }
+                }.fixedSize()
+                Image(systemName: "chevron.right").foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
             }
-            .padding(.horizontal, AOMSpace.x4)
+            .padding(.horizontal, AOMSpace.x2)
             .padding(.vertical, AOMSpace.x2)
             .frame(maxWidth: .infinity, minHeight: AOMSize.directoryRow, alignment: .leading)
         }
-        .buttonStyle(AOMModuleButtonStyle())
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
         .help(detail)
-        .accessibilityLabel("Open \(title)")
+        .accessibilityLabel("\(verb) \(title)")
         .accessibilityHint(detail)
     }
 }
@@ -338,6 +399,23 @@ struct AOMUtilityLink: Identifiable {
     let symbol: String
     let tint: AOMTint
     let target: Target
+
+    var group: AOMFeatureGroup {
+        switch id {
+        case "colorStudio", "convert", "fitSize", "hangulText", "excelCSV", "pictureSteps", "clickHints": .make
+        case "displays", "floatingMenus": .arrange
+        case "cheatSheet", "hyperKey", "shortcuts": .run
+        default: .machine
+        }
+    }
+
+    var actionTitle: String {
+        switch target {
+        case .settings: "Settings"
+        case .page: "Open"
+        case .run: id == "cleaning" ? "Start" : "Open"
+        }
+    }
 
     /// What it is looked for by, besides its name.
     private static let words: [String: String] = [
@@ -409,4 +487,13 @@ struct AOMUtilityLink: Identifiable {
         .init(id: "shortcuts", title: "Shortcuts", detail: "Capture, clipboard and tool keys", symbol: "command.square.fill", tint: .steel,
               target: .settings("shortcuts"))
     ]
+}
+
+
+/// Keyboard submit is for exactly one navigable result, never an unreviewed
+/// action command or the first of several possible targets.
+enum AOMDirectorySearchPolicy {
+    static func uniqueNavigation(pages: Int, utilities: Int, settings: Int, topics: Int) -> Bool {
+        utilities == 0 && pages + settings + topics == 1
+    }
 }

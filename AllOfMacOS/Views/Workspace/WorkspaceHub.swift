@@ -26,3 +26,14 @@ enum WorkspaceEntryPolicy {
     /// not a new start.
     static func needsFirstAutomation(hasTriggers: Bool, hasFired: Bool) -> Bool { !hasTriggers && !hasFired }
 }
+
+
+/// Two discoverable destinations in one persisted Home page, preserving the
+/// existing bool preference and the stable AOMMainTab.home route.
+enum AOMWorkspaceDestination: String, CaseIterable, Hashable {
+    static let key = "AOMWorkspaceShowsNow"
+    case today, allTools
+    init(showingToday: Bool) { self = showingToday ? .today : .allTools }
+    var title: String { self == .today ? "Today" : "All Tools" }
+    var symbol: String { self == .today ? "calendar" : "square.grid.2x2" }
+}

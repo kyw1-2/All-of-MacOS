@@ -13,9 +13,10 @@ import SwiftUI
 // Nothing here asks a tool to work: what isn't known is left out.
 
 enum AOMSidebarContent {
-    /// View › Show Content in Sidebar, on from the start. Off, every tile is
+    /// View › Show Content in Sidebar. Off by default, every tile is
     /// its tool's icon and only warnings stand at the end of a row.
     static let key = "AOMSidebarShowsContent"
+    static let showsByDefault = false
 }
 
 // MARK: - Tiles
@@ -24,7 +25,7 @@ enum AOMSidebarContent {
 struct AOMSidebarTile: View {
     let tab: AOMMainTab
     let size: CGFloat
-    @AppStorage(AOMSidebarContent.key) private var showsContent = true
+    @AppStorage(AOMSidebarContent.key) private var showsContent = AOMSidebarContent.showsByDefault
 
     var body: some View {
         if showsContent {
@@ -216,7 +217,7 @@ private struct AOMSidebarFocusTile: View {
 /// The end of a row when nothing there needs a warning.
 struct AOMSidebarValue: View {
     let tab: AOMMainTab
-    @AppStorage(AOMSidebarContent.key) private var showsContent = true
+    @AppStorage(AOMSidebarContent.key) private var showsContent = AOMSidebarContent.showsByDefault
 
     var body: some View {
         if showsContent {

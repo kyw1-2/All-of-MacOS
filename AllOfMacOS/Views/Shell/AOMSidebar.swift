@@ -45,11 +45,12 @@ struct AOMSidebar: View, Equatable {
     @AppStorage(AOMSidebarDensity.collapsedKey) private var collapsedRaw = ""
     @AppStorage(AOMSidebarDensity.railKey) private var rail = false
     /// 9.4: tiles that show what the tool last held, and a value beside them.
-    @AppStorage(AOMSidebarContent.key) private var showsContent = true
+    @AppStorage(AOMSidebarContent.key) private var showsContent = AOMSidebarContent.showsByDefault
     /// 9.18: the pages that stand in the sidebar, the others under More Pages;
     /// or all of them, in their five groups.
     @AppStorage(AOMSidebarFirstPages.key) private var firstRaw = ""
-    @AppStorage(AOMSidebarFirstPages.allKey) private var showsAllPages = false
+    @AppStorage(AOMSidebarFirstPages.allKey) private var showsAllPages = AOMSidebarFirstPages.showsAllByDefault
+    @AppStorage(AOMWorkspaceDestination.key) private var homeToday = true
     @AppStorage(AOMSidebarFirstPages.moreKey) private var moreOpen = false
 
     /// The system's own sidebar header: a quiet semibold word, no capitals.
@@ -188,15 +189,11 @@ struct AOMSidebar: View, Equatable {
         let routes = AOMSidebarRoutes(raw: favoritesRaw, showsActivity: showsActivity, selected: selected)
         let pinned = routes.favorites
         let places = routes.places(first: AOMSidebarFirstPages(raw: firstRaw))
+        let groups = routes.moduleSections
         // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
         // Arrange, Run and Machine, each foldable. 9.18: unless all pages are
         // asked for, Today, Favorites, the first pages and More Pages.
         return List(selection: selection) {
-            if showsAllPages {
-                ForEach(routes.sections.filter { $0.id == .now }) { section in groupSection(section, pinned: pinned, short: short) }
-            } else {
-                Section { ForEach(pinned.isEmpty ? places.first : [.home]) { tab in navigationItem(tab, pinned: pinned, short: short) } }
-            }
             if !pinned.isEmpty {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned, short: short) }
@@ -207,12 +204,10 @@ struct AOMSidebar: View, Equatable {
                 } header: { if !rail { sectionHeader("Favorites") } }
             }
             if showsAllPages {
-                ForEach(routes.sections.filter { $0.id != .now }) { section in groupSection(section, pinned: pinned, short: short) }
+                ForEach(groups) { section in groupSection(section, pinned: pinned, short: short) }
             } else {
                 let others = places.first.filter { $0 != .home }
-                if !pinned.isEmpty, !others.isEmpty {
-                    Section { ForEach(others) { tab in navigationItem(tab, pinned: pinned, short: short) } }
-                }
+                if !others.isEmpty { Section { ForEach(others) { tab in navigationItem(tab, pinned: pinned, short: short) } } }
                 if !places.more.isEmpty { moreSection(places.more, pinned: pinned, short: short) }
             }
         }
@@ -231,14 +226,33 @@ struct AOMSidebar: View, Equatable {
         .transformEnvironment(\.sidebarRowSize) { if short { $0 = .small } }
         .contentMargins(.top, AOMSpace.x1, for: .scrollContent)
         .aomSidebarTop {
-            Group {
-                if rail {
-                    VStack(spacing: AOMSpace.x1) {
-                        railToggle
-                        AOMSidebarLauncher(keys: paletteKeys, iconOnly: true)
+            VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                if rail { railToggle.frame(maxWidth: .infinity) }
+                AOMSidebarLauncher(keys: paletteKeys, iconOnly: rail)
+                homeButton(.today, short: short)
+                homeButton(.allTools, short: short)
+                if !rail {
+                    HStack {
+                        sectionHeader("Your tools")
+                        Spacer()
+                        Button(showsAllPages ? "Compact" : "Show All") {
+                            withAnimation(AOMMotion.panelCurve) { showsAllPages.toggle() }
+                        }
+                        .buttonStyle(AOMSoftButtonStyle()).controlSize(.small)
+                        .help(showsAllPages ? "Show your short list and More Pages" : "Keep every tool visible in its group")
+                        .accessibilityLabel(showsAllPages ? "Use compact sidebar list" : "Show all tool pages")
                     }
+                    .padding(.horizontal, AOMSpace.x1)
+                    .padding(.top, AOMSpace.x2)
                 } else {
-                    AOMSidebarLauncher(keys: paletteKeys)
+                    Button {
+                        withAnimation(AOMMotion.panelCurve) { showsAllPages.toggle() }
+                    } label: {
+                        Label(showsAllPages ? "Compact tool list" : "Show all tool pages", systemImage: "list.bullet")
+                            .labelStyle(.iconOnly)
+                    }.buttonStyle(.borderless)
+                    .frame(maxWidth: .infinity)
+                    .help(showsAllPages ? "Compact tool list" : "Show all tool pages")
                 }
             }
             .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
@@ -265,6 +279,36 @@ struct AOMSidebar: View, Equatable {
 #endif
     }
 
+    /// Today and the directory are siblings, not a mode hidden under a
+    /// page. Both are keyboard buttons even when the List has another row.
+    private func homeButton(_ destination: AOMWorkspaceDestination, short: Bool) -> some View {
+        let active = selected == .home && destination == AOMWorkspaceDestination(showingToday: homeToday)
+        return Button {
+            pending.invalidate()
+            homeToday = destination == .today
+            appState.selectedMainTab = .home
+        } label: {
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: destination.symbol).font(AOMFont.body.weight(.medium))
+                    .foregroundStyle(AOMColor.text).frame(width: AOMIcon.hitArea)
+                    .accessibilityHidden(true)
+                if !rail {
+                    Text(destination.title).aomText(AOMFont.body.weight(active ? .semibold : .regular), AOMColor.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if destination == .today { statusBadge(for: .home) }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: short ? AOMSize.sidebarRowShort : AOMSize.sidebarRow, alignment: rail ? .center : .leading)
+            .background(AOMRowPlate(selected: active, radius: AOMRadius.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control))
+        .accessibilityLabel(destination.title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .help(destination == .today ? "Open today's workspace and current activity" : "Browse every tool, utility and setup topic")
+    }
+
     private var settingsButton: some View {
         AOMIconButton("gearshape", label: "Settings") { openSettings() }
         .help("Settings (⌘,)")
@@ -274,12 +318,22 @@ struct AOMSidebar: View, Equatable {
     /// One row: whether AOM is on, then the context, More and Settings. The
     /// first pass had two rows, three unlabelled circles and a cut-off name.
     private func sidebarFooter(pinned: [AOMMainTab], short: Bool) -> some View {
-        HStack(spacing: AOMSpace.x0_5) {
-            engineSwitch
-            Spacer(minLength: AOMSpace.x1)
-            AOMContextSwitcher()
-            moreMenu(pinned)
-            settingsButton
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            HStack(spacing: AOMSpace.x1) {
+                engineSwitch
+                Spacer(minLength: 0)
+                AOMContextSwitcher()
+            }
+            HStack(spacing: AOMSpace.x2) {
+                Button { openSettings() } label: {
+                    Label("Settings", systemImage: "gearshape").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+                .help("Settings (⌘,)")
+                .aomCoachAnchor("shell.settings")
+                Spacer(minLength: 0)
+                moreMenu(pinned)
+            }
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x2)
@@ -505,6 +559,7 @@ struct AOMSidebarFolding: Equatable {
 struct AOMSidebarFirstPages: Equatable {
     static let key = "AOMSidebarFirstPages"
     static let allKey = "AOMSidebarShowsAllPages"
+    static let showsAllByDefault = true
     static let moreKey = "AOMSidebarMoreOpen"
 
     /// What most people open AOM's window for.
@@ -597,6 +652,15 @@ struct AOMSidebarRoutes {
                 !pinned.contains($0) && ($0 != .insights || showsActivity || selected == .insights)
             }
             return tabs.isEmpty ? nil : Group(id: group, tabs: tabs)
+        }
+    }
+
+    /// Home has two explicit routes above this list. Keep every other
+    /// visible page exactly once, including favorites in their own section.
+    var moduleSections: [Group] {
+        sections.compactMap { section in
+            let tabs = section.tabs.filter { $0 != .home }
+            return tabs.isEmpty ? nil : Group(id: section.id, tabs: tabs)
         }
     }
 
