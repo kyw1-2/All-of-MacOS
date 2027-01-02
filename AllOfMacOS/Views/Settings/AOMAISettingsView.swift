@@ -45,15 +45,16 @@ struct AOMAISettingsView: View {
                 pane(.agents) { agents }
             }
         }
-        .onAppear {
-            if let destination = AOMAISettingsArea.destination(for: visit) { area = destination }
-        }
-        .onChange(of: visitToken) { _, _ in
-            if let destination = AOMAISettingsArea.destination(for: visit) { area = destination }
-        }
+        .onAppear(perform: selectVisit)
+        .onChange(of: visitToken) { _, _ in selectVisit() }
         .task { await AOMAIConfig.probeLocalProxy(); refresh &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in refresh &+= 1 }
         .onDisappear(perform: saveInstructions)
+    }
+
+    private func selectVisit() {
+        if let destination = AOMAISettingsArea.destination(for: visit) { area = destination }
+        if visit == AOMAISettingsSection.providerImport.rawValue { showProviderImport = true }
     }
 
     private func pane<Content: View>(_ kind: AOMAISettingsArea, @ViewBuilder content: @escaping () -> Content) -> some View {
@@ -135,6 +136,7 @@ struct AOMAISettingsView: View {
                 }
                 .padding(.top, AOMSpace.x2)
             }
+            .aiSection(.providerImport, visit: visit)
             if let importResult {
                 Text(importResult).aomText(AOMFont.caption, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
@@ -268,7 +270,7 @@ enum AOMAISettingsArea: String, CaseIterable, Identifiable {
 
 /// The sections of Settings › AI, by the ids search knows them by.
 enum AOMAISettingsSection: String, CaseIterable {
-    case model = "ai-model", providers = "ai-providers", instructions = "ai-instructions"
+    case model = "ai-model", providers = "ai-providers", providerImport = "ai-provider-import", instructions = "ai-instructions"
     case records = "ai-records", agents = "ai-agents"
 }
 

@@ -16,13 +16,15 @@ struct AgentSettingsReading: Equatable {
             return
         }
         if limit.isOver(at: now) {
-            status = limit.resets == nil
-                ? "Previous period: \(limit.percent)% used · Refresh to confirm"
-                : "Reset time passed · Last read \(limit.percent)% used"
+            if let reset = limit.resets {
+                status = "Reset scheduled \(AgentLimitsMonitor.clock(reset, now: now)) passed · Last read \(limit.percent)% used"
+            } else {
+                status = "Previous period: \(limit.percent)% used · Refresh to confirm"
+            }
             fraction = nil
             warns = false
         } else if limit.isStale(at: now) {
-            status = "Last read: " + AgentLimitsMonitor.words(limit, now: now)
+            status = (["Last read: " + AgentLimitsMonitor.words(limit, now: now), AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }).joined(separator: " · ")
             fraction = nil
             warns = false
         } else {
@@ -218,7 +220,7 @@ struct AgentLimitsRows: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(limit.owner), \(limit.name)")
-        .accessibilityValue([reading.status, AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue([reading.status, reading.fraction == nil ? nil : AgentLimitsMonitor.age(limit, now: now)].compactMap { $0 }.joined(separator: ", "))
     }
 }
 

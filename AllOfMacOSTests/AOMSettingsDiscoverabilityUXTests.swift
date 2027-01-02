@@ -14,6 +14,7 @@ final class AOMSettingsDiscoverabilityUXTests: XCTestCase {
         XCTAssertEqual(AOMAISettingsArea.destination(for: "agentLimitsNow"), .agents)
         XCTAssertEqual(AOMAISettingsArea.destination(for: "ai-agents"), .agents)
         XCTAssertEqual(AOMAISettingsArea.destination(for: "terminalCommand"), .askAI)
+        XCTAssertEqual(AOMAISettingsArea.destination(for: "ai-provider-import"), .askAI)
         for section in AOMAISettingsSection.allCases where section != .agents {
             XCTAssertEqual(AOMAISettingsArea.destination(for: section.rawValue), .askAI)
         }
@@ -38,6 +39,7 @@ final class AOMSettingsDiscoverabilityUXTests: XCTestCase {
             XCTAssertEqual(index.sections(query: query, category: .general).flatMap(\.items).first?.id,
                            "agentLimits", query)
         }
+        XCTAssertEqual(index.sections(query: "import from shell", category: .general).flatMap(\.items).first?.id, "ai-provider-import")
         // Account controls are not live nested controls in a search result.
         XCTAssertTrue(AOMAISettingsArea.showsSearchDestination("agentLimitsNow"))
         XCTAssertTrue(AOMAISettingsArea.showsSearchDestination("agentLimitsClaudeApp"))

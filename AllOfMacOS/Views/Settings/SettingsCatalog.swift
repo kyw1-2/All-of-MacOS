@@ -49,6 +49,8 @@ enum SettingsCatalog {
         [
             destination("ai-providers", .ai, "AI Providers", "API keys and local models for Ask AI",
                         ["ai", "provider", "api key", "ollama", "claude", "openai", "인공지능", "모델", "키"], AOMSymbol.ask),
+            destination("ai-provider-import", .ai, "Import Existing API Keys", "Copy supported keys from the login shell into Keychain",
+                        ["shell", "import from shell", "api keys", "keychain", "환경 변수", "키 가져오기", "셸"], "square.and.arrow.down"),
             destination("ai-model", .ai, "Ask AI Model", "Model and effort for Ask AI in the launcher",
                         ["ask ai", "model", "effort", "launcher", "모델", "질문"], "text.bubble"),
             destination("ai-instructions", .ai, "AI Instructions", "Added to every question",

@@ -40,6 +40,7 @@ extension SettingsSearch {
         "shortcutRecorder": "change keyboard shortcuts keys 변경 단축키 설정",
         "permissions": "grant allow access screen recording input monitoring 화면 기록 녹화 입력 모니터링 권한 허용",
         "backups": "move to a new mac export import settings advanced backup restore data 설정 내보내기 가져오기 이전",
+        "ai-provider-import": "import from shell environment api key keychain dotenv provider key 가져오기 환경변수 셸 키체인",
         "agentLimitsNow": "manage accounts codex account switch change active current saved add rename remove claude account profiles agent usage accounts 코덱스 계정 변경 전환 추가 관리 메인계정 메인 계정 클로드 계정",
         "agentLimits": "agent usage limits quota tracker usage monitor codex claude usage limits 사용량 한도 모니터링 코덱스 사용량 클로드 사용량",
         "agentLimitsAlerts": "usage alert remaining reset notification 사용량 알림 한도 초기화",
