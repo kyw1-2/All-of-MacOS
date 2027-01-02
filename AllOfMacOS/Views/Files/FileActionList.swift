@@ -74,6 +74,8 @@ struct FileActionList {
             guard page.reminds, exist, urls.count == 1, !folders.contains(urls[0]) else { return nil }
             return AOMBarAction(verb, choices: FileReminders.choices(for: urls[0]))
         case .quickLook: return page.quickLook.flatMap { look in there(verb) { look($0) } }
+        case .downloadSource:
+            return urls.count == 1 && !folders.contains(urls[0]) ? there(verb) { if let file = $0.first { DownloadSourceWindow.show(file) } } : nil
         case .showInFinder: return there(verb) { FilesFileActions.reveal($0) }
         case .pin: return page.pin.map { pin in all(verb, pin.isPinned ? "Unpin" : nil) { _ in pin.run() } }
         case .copyPath: return all(verb, urls.count == 1 ? nil : "Copy Paths") { copyPaths($0, as: .path) }
