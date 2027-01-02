@@ -63,12 +63,11 @@ final class PhoneScanModel: ObservableObject {
                     GestureHUD.shared.show(title: "No Text Detected", detail: TextCaptureController.nothingFound)
                 } else {
                     try revision.check()
-                    if AOMPlainText.write(texts.joined(separator: "\n\n")) {
-                        GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
-                    } else {
-                        GestureHUD.shared.show(title: "Couldn't Copy", detail: "The clipboard could not be updated.", kind: .failure)
-                    }
+                    try ActionExecutor.copyRecognizedText(texts.joined(separator: "\n\n")) { AOMPlainText.write($0) }
+                    GestureHUD.shared.show(title: "Text Copied", detail: Self.source(texts.count, of: pages.count))
                 }
+            } catch let error as ClipboardStore.StoreError {
+                GestureHUD.shared.show(title: "Couldn't Copy", detail: error.localizedDescription, kind: .failure)
             } catch {
                 GestureHUD.shared.show(title: "Text Recognition Failed", detail: error.localizedDescription, kind: .failure)
             }

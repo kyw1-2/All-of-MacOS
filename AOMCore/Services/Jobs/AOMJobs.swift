@@ -96,6 +96,7 @@ public final class AOMJob: ObservableObject, Identifiable {
     private var answered: ((String?) -> Void)?
     /// How many of its tool's rows are on screen: a success seen there needs
     /// no place in the list.
+    fileprivate var activityID: UUID?
     fileprivate var watchers = 0
     fileprivate var wasWatched = false
 
@@ -264,16 +265,33 @@ public final class AOMJob: ObservableObject, Identifiable {
         return items
     }
 
+    public fileprivate(set) var finderItems: [URL] = []
+
     /// What it made in `folder`, one click away and in one Finder window.
     public func showInFinder(_ made: [URL], in folder: URL) {
-        let items = Self.items(of: folder, with: made)
-        onShow = items.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(items) })
+        finderItems = Self.items(of: folder, with: made)
+        list?.finderJobs.add(self)
+        onShow = finderItems.isEmpty ? nil : ("Show in Finder", { [weak self] in
+            guard let self else { return }
+            let items = self.finderItems
+            Task {
+                let existing = await Task.detached(priority: .userInitiated) {
+                    items.filter { FolderRulesSafety.exists($0.path) }
+                }.value
+                guard self.finderItems == items else { return }
+                if existing.count != items.count {
+                    AOMAppHooks.showHUD("File Unavailable", "One or more files have been moved or deleted.")
+                }
+                FilesFileActions.reveal(existing)
+            }
+        })
     }
 
     /// Neither a window nor the list has it: what its buttons kept (a tool with
     /// its files, to open its window again) can go.
     fileprivate func forget() {
         guard watchers == 0 else { return }
+        finderItems = []
         (onShow, onOpen, onRetry) = (nil, nil, nil)
     }
 
@@ -299,6 +317,17 @@ public final class AOMJobs: ObservableObject {
     @Published public private(set) var glance = AOMJobsGlance()
     /// Every job that hasn't left, in the order they began.
     public private(set) var all: [AOMJob] = []
+
+    // A short job can still have a row in its tool after leaving the list.
+    fileprivate let finderJobs = NSHashTable<AOMJob>.weakObjects()
+
+    public func follow(_ moves: [FilesTransfer.Move]) {
+        for job in finderJobs.allObjects where !job.finderItems.isEmpty {
+            job.finderItems = job.finderItems.map { url in
+                moves.reduce(url) { $1.destination(for: $0) ?? $0 }
+            }
+        }
+    }
 
     /// A job ended, for the app to say so where nothing shows it.
     public var onEnd: ((AOMJob) -> Void)?
@@ -326,6 +355,39 @@ public final class AOMJobs: ObservableObject {
         all.append(job)
         look()
         return job
+    }
+
+    /// An existing tool already reported the result. Keep its action in the
+    /// list without starting a second worker, wake timer or completion HUD.
+    public func recordActivity(_ id: UUID, kind: AOMJob.Kind, title: String, end: AOMJobEnd,
+                               undo: (() -> Void)? = nil) {
+        guard !all.contains(where: { $0.activityID == id }) else { return }
+        var state = AOMJobState(startedAt: now())
+        state.phase = .ended(end)
+        state.isListed = true
+        let job = AOMJob(kind, title, state: state, list: self)
+        job.line.stop()
+        job.line.hangUp()
+        job.activityID = id
+        if let undo { job.onShow = ("Undo", undo) }
+        all.append(job)
+        let receipts = all.filter { $0.activityID != nil }
+        if receipts.count > FilesActivityLog.limit, let oldest = receipts.first {
+            all.removeAll { $0 === oldest }
+            oldest.forget()
+        }
+        look()
+    }
+
+    func removeActivities(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        let count = all.count
+        all.removeAll { job in
+            guard let id = job.activityID, ids.contains(id) else { return false }
+            job.forget()
+            return true
+        }
+        if count != all.count { look() }
     }
 
     /// Brings every job up to the time, and sees to the one timer: it is for the

@@ -76,9 +76,11 @@ extension ClipboardStore {
     }
 
     enum StoreError: LocalizedError {
-        case emptySelection, cannotWrite, newerCopy, tooLarge, storageUnavailable, invalidArchive
+        case emptySelection, noText, fileMissing, cannotWrite, newerCopy, tooLarge, storageUnavailable, invalidArchive
         var errorDescription: String? {
             switch self {
+            case .noText: return TextCaptureController.nothingFound
+            case .fileMissing: return "A copied file was moved or deleted. The clipboard was left unchanged."
             case .emptySelection: return "The selected clipboard items are no longer available."
             case .cannotWrite: return "The clipboard could not be updated. Try again."
             case .newerCopy: return "Not copied: something newer is on the clipboard."

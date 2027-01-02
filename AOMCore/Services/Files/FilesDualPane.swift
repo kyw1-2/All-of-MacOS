@@ -418,6 +418,13 @@ public final class FilesTransferQueue: ObservableObject {
         // first. A copy that fails (a full disk, a file that can't be read)
         // leaves the original where it was — before, the original was already in
         // the Trash by then.
+        let sourceIdentity = job.move ? FolderRulesSafety.identity(job.source) : nil
+        func completed() -> (FilesTransferJob.Outcome, URL?, URL?) {
+            if job.move {
+                FilesTransfer.Move.report(from: job.source, to: destination, sourceIdentity: sourceIdentity)
+            }
+            return (.done, destination, nil)
+        }
         let staging = stagingURL(for: destination)
         var isMoved = false
         /// What a move to another disk copies: a folder with all that is in it.
@@ -427,7 +434,7 @@ public final class FilesTransferQueue: ObservableObject {
             return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)), nil, left)
         }
         do {
-            if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
+            if job.move, !replaces, try rename(job.source, destination) { return completed() }
             if job.move, replaces { isMoved = try rename(job.source, staging) }
             if !isMoved {
                 if job.move {
@@ -481,7 +488,7 @@ public final class FilesTransferQueue: ObservableObject {
                 return (.failed("The copy is there, but the original couldn't be removed: " + FilesFileActions.reason(error)), destination, nil)
             }
         }
-        return (.done, destination, nil)
+        return completed()
     }
 
     /// Other sentences follow it.
