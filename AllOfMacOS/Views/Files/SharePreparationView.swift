@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Do not let a detached file operation outlive cancellation of its requesting view.
 enum SharePreparationWork {
@@ -81,9 +82,12 @@ struct SharePreparationView: View {
         .frame(minWidth: 540, idealWidth: 620, minHeight: 460)
         .task {
             let items = snapshot.items
+            guard items.count <= SubmissionCheck.most else {
+                working = false; message = "Too many files. Review a smaller selection."; return
+            }
             let found = await SharePreparationWork.run {
                 let mounts = SubmissionInspector.Mounts.now()
-                return items.prefix(SubmissionCheck.most).map { ShareMetadataReview.inspect($0, mounts: mounts) }
+                return items.map { ShareMetadataReview.inspect($0, mounts: mounts) }
             }
             guard !Task.isCancelled else { return }
             entries = found
@@ -225,6 +229,24 @@ struct AnnotationSharePreparationView: View {
                     result = try written.get()
                 } catch { problem = error.localizedDescription }
             }
+        }
+    }
+}
+
+@MainActor
+enum SharePreparationWindow {
+    static func pick() {
+        guard let files = AOMFileToolsLauncher.pick("Choose images to prepare new sharing copies.", contentTypes: [.image], multiple: true),
+              !files.isEmpty else { return }
+        guard files.count <= SubmissionCheck.most else {
+            GestureHUD.shared.show(title: "Choose Fewer Files", detail: "At most \(SubmissionCheck.most) images can be reviewed at once.")
+            return
+        }
+        let snapshot = SubmissionCheck.Snapshot(shelfID: nil, items: files.map { .init(id: UUID(), url: $0) })
+        let key = "sharing-copies-" + UUID().uuidString
+        AOMToolWindows.shared.show(key, title: "Prepare Sharing Copies", size: NSSize(width: 620, height: 550),
+                                   minSize: NSSize(width: 540, height: 460), autosave: "AOMSharePreparation") {
+            SharePreparationView(snapshot: snapshot, rules: .init()) { AOMToolWindows.shared.close(key) }
         }
     }
 }
