@@ -324,6 +324,7 @@ public final class FilesTransferQueue: ObservableObject {
         guard working == nil, !waiting.isEmpty else { return }
         let (task, drop) = waiting.removeFirst()
         working = task
+        task.activeFileLocations = drop.items.map(\.source) + [drop.folder]
         task.begin()
         let line = task.line, trash = trash
         Task.detached(priority: .userInitiated) {

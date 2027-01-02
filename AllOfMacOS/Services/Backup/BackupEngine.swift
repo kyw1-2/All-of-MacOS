@@ -970,6 +970,7 @@ final class BackupModel: ObservableObject {
     private func start(_ set: BackupSet, _ job: AOMJob) {
         let id = set.id, line = job.line
         running = id
+        job.activeFileLocations = [URL(fileURLWithPath: set.source), URL(fileURLWithPath: set.destination)]
         job.begin()
         // Force Stop: a disk that doesn't answer keeps the others waiting no longer.
         job.onLetGo = { [weak self, weak job] in

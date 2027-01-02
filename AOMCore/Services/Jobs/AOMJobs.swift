@@ -87,6 +87,9 @@ public final class AOMJob: ObservableObject, Identifiable {
     public var onShow: (title: String, action: () -> Void)?
     /// Brings up its tool's window, from the list.
     public var onOpen: (() -> Void)?
+    /// Known file paths in the currently running transfer/backup scope.
+    /// Diagnostic only: does not assert that the process has an open handle.
+    public var activeFileLocations: [URL] = []
 
     private weak var list: AOMJobs?
     /// Whether a window of its tool shows it.
@@ -213,6 +216,7 @@ public final class AOMJob: ObservableObject, Identifiable {
         line.hangUp()
         onStop = nil
         onLetGo = nil
+        activeFileLocations = []
         change {
             $0.phase = .ended(end)
             $0.timeLeft = nil
