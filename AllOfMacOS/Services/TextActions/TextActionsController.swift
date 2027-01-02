@@ -66,6 +66,7 @@ final class TextActionsController {
     private var anchorBox: TextSelectionAnchorBox?
     /// The look at a selection that goes on or waits its turn.
     private var reading: AOMCancelFlag?
+    private var pendingAction: AOMCancelFlag?
     private var cancellables: Set<AnyCancellable> = []
     private var observers: [NSObjectProtocol] = []
     private var gateObservation: NSKeyValueObservation?
@@ -166,12 +167,16 @@ final class TextActionsController {
     }
 
     private func settingsChanged() {
+        pendingAction?.set()
+        pendingAction = nil
         if isRunning { applyMonitors() }
         if !preferences.settings.isOn, bar.isVisible { bar.dismiss(.action) }
         updateStatus()
     }
 
     private func environmentChanged() {
+        pendingAction?.set()
+        pendingAction = nil
         if isRunning { applyMonitors() }
         if bar.isVisible, !AutomationGate.isOn || TriggerSuppression.shared.isPaused { bar.dismiss(.paused) }
         updateStatus()
@@ -179,7 +184,14 @@ final class TextActionsController {
 
     /// Monitors only while the master switch and AOM are on.
     /// 7.3: the module switch.
-    var moduleOn = true { didSet { if moduleOn != oldValue { applyMonitors(); updateStatus() } } }
+    var moduleOn = true {
+        didSet {
+            guard moduleOn != oldValue else { return }
+            if !moduleOn { pendingAction?.set(); pendingAction = nil }
+            applyMonitors()
+            updateStatus()
+        }
+    }
 
     private func applyMonitors() {
         let settings = preferences.settings
@@ -231,6 +243,8 @@ final class TextActionsController {
         generation &+= 1
         reading?.set()
         reading = nil
+        pendingAction?.set()
+        pendingAction = nil
     }
 
     private func selectionEnded(_ gesture: TextSelectionMonitor.Gesture) {
@@ -405,7 +419,7 @@ final class TextActionsController {
         guard let selection = bar.selection else { return }
         let settings = preferences.settings
         let context = bar.context
-        guard let app = NSRunningApplication(processIdentifier: selection.pid), !app.isTerminated else {
+        guard let app = NSRunningApplication(processIdentifier: selection.pid), TextActionPasteboard.canRead(from: app) else {
             bar.dismiss(.action)
             return
         }
@@ -418,9 +432,15 @@ final class TextActionsController {
         if TextActionPerformer.hidesBarFirst(item, variant: variant, alternate: alternate, editability: selection.editability) {
             bar.dismiss(.action)
         }
+        pendingAction?.set()
+        let action = AOMCancelFlag()
+        pendingAction = action
         TextActionPerformer.perform(item, variant: variant, alternate: alternate, selection: selection, context: context,
-                                    settings: settings) { [weak self] outcome in
-            guard let self else { return }
+                                    settings: settings, cancelled: action) { [weak self] outcome in
+            // A result for an old action cannot dismiss or confirm a newer
+            // selection's bar.
+            guard let self, self.pendingAction === action, !action.isSet else { return }
+            self.pendingAction = nil
             switch outcome {
             case .done:
                 self.bar.dismiss(.action)

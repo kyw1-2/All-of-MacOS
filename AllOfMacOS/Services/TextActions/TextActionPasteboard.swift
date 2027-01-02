@@ -206,31 +206,47 @@ enum TextActionPasteboard {
     /// Puts `text` on the clipboard (marked transient), presses ⌘V in `app`
     /// and puts the clipboard back. 9.2: typed instead over a clipboard that
     /// is too large to put aside.
-    static func paste(_ text: String, into app: NSRunningApplication, completion: @escaping (Bool) -> Void) {
-        guard !text.isEmpty, !IsSecureEventInputEnabled() else { completion(false); return }
+    static func paste(_ text: String, into app: NSRunningApplication,
+                      shouldContinue: @escaping () -> Bool = { true },
+                      authorizePress: ((@escaping (Bool) -> Void) -> Void)? = nil,
+                      completion: @escaping (Bool) -> Void) {
+        guard !text.isEmpty, shouldContinue(), !IsSecureEventInputEnabled() else { completion(false); return }
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
         guard let saved = PasteboardSnapshot.whole(pasteboard) else {
-            ActionExecutor.typeReplacementText(text, into: app) { typed in DispatchQueue.main.async { completion(typed) } }
+            // A contextual selection requires fresh authorization before
+            // its write; do not bypass that in the type-text fallback.
+            guard authorizePress == nil, shouldContinue() else { completion(false); return }
+            ActionExecutor.typeReplacementText(text, into: app, isCancelled: { !shouldContinue() }) { typed in
+                DispatchQueue.main.async { completion(typed) }
+            }
             return
         }
-        guard canRead(from: app), pasteboard.changeCount == before else { completion(false); return }
-        let release = holdHistory()
-        guard pasteboard.changeCount == before else { release(); completion(false); return }
-        pasteboard.clearContents()
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
-        item.setData(Data(), forType: transientType)
-        guard pasteboard.writeObjects([item]) else {
-            saved.restore(to: pasteboard)
-            release()
-            completion(false)
-            return
-        }
-        let ours = pasteboard.changeCount
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            MainActor.assumeIsolated {
-                guard pasteboard.changeCount == ours, press(keyV, in: app) else {
+        var consumedAuthorization = false
+        func authorized(_ allowed: Bool) {
+            guard !consumedAuthorization else { return }
+            consumedAuthorization = true
+            // Finish the potentially slow AX authorization before putting
+            // anything on the global clipboard. Do not leave transformed
+            // text available while another app is still answering.
+            guard allowed, shouldContinue(), canRead(from: app), pasteboard.changeCount == before else {
+                completion(false); return
+            }
+            let release = holdHistory()
+            guard shouldContinue(), pasteboard.changeCount == before else { release(); completion(false); return }
+            pasteboard.clearContents()
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            item.setData(Data(), forType: transientType)
+            guard pasteboard.writeObjects([item]) else {
+                saved.restore(to: pasteboard)
+                release()
+                completion(false)
+                return
+            }
+            let ours = pasteboard.changeCount
+            func send() {
+                guard shouldContinue(), pasteboard.changeCount == ours, press(keyV, in: app) else {
                     if pasteboard.changeCount == ours { saved.restore(to: pasteboard) }
                     release()
                     completion(false)
@@ -245,7 +261,14 @@ enum TextActionPasteboard {
                     }
                 }
             }
+            // The contextual route just verified the exact selection. Post
+            // straightaway rather than deliberately introducing another
+            // focus-change window. Preserve the ordinary dictation route.
+            if authorizePress != nil { send() }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { MainActor.assumeIsolated { send() } } }
         }
+        if let authorizePress, shouldContinue(), pasteboard.changeCount == before { authorizePress(authorized) }
+        else { authorized(authorizePress == nil) }
     }
 
     /// A normal copy: the person asked for this text on the clipboard, so
@@ -258,7 +281,9 @@ enum TextActionPasteboard {
 
     /// Copies the selection the way the app would (keeping its formatting) by
     /// pressing ⌘C there; writes the plain text when the app does not respond.
-    static func copySelection(_ selection: TextSelection, in app: NSRunningApplication?, completion: @escaping (Bool) -> Void) {
+    static func copySelection(_ selection: TextSelection, in app: NSRunningApplication?,
+                              isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
+        guard !isCancelled() else { completion(false); return }
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
         guard let app else {
@@ -271,7 +296,7 @@ enum TextActionPasteboard {
             completion(copy(selection.text)); return
         }
         waitForChange(from: before, timeout: 0.5) { changed in
-            guard canRead(from: app) else { completion(false); return }
+            guard !isCancelled(), canRead(from: app) else { completion(false); return }
             if changed {
                 let count = pasteboard.changeCount
                 let types = pasteboard.types?.map(\.rawValue) ?? []
