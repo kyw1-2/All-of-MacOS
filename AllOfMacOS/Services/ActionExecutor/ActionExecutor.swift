@@ -1163,17 +1163,28 @@ class ActionExecutor {
     /// is never logged; a failure says only why.
     private static func typeKeychainItem(_ name: String, requiresAuth: Bool, intervalMs: Int?,
                                          isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async {
-                typeKeychainItem(name, requiresAuth: requiresAuth, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
+        guard !isCancelled(), !ScreenLock.isLocked, let target = TypingTarget.current() else {
+            AOMMain.async {
+                GestureHUD.shared.show(title: "Nothing Typed", detail: "AOM couldn't verify the original focused field")
+                completion(false)
             }
             return
         }
-        guard !isCancelled(), !ScreenLock.isLocked, let target = TypingTarget.current() else {
-            GestureHUD.shared.show(title: "Nothing Typed", detail: "AOM couldn't verify the original focused field")
-            completion(false)
-            return
+        // Capture the destination now, not after hopping away from the trigger.
+        if Thread.isMainThread {
+            readKeychainItem(name, target: target, requiresAuth: requiresAuth, intervalMs: intervalMs,
+                             isCancelled: isCancelled, completion: completion)
+        } else {
+            DispatchQueue.main.async {
+                readKeychainItem(name, target: target, requiresAuth: requiresAuth, intervalMs: intervalMs,
+                                 isCancelled: isCancelled, completion: completion)
+            }
         }
+    }
+
+    private static func readKeychainItem(_ name: String, target: TypingTarget, requiresAuth: Bool, intervalMs: Int?,
+                                        isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+        guard !isCancelled(), !ScreenLock.isLocked, target.isSame else { completion(false); return }
         let read = {
             guard !isCancelled() else { completion(false); return }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -1256,7 +1267,7 @@ class ActionExecutor {
             targetIsReady: {
                 !target.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier
                     && IsSecureEventInputEnabled() == secureInput && !ScreenLock.isLocked
-                    && AXIsProcessTrusted() && (verifiedField?.isSame ?? true)
+                    && AXIsProcessTrusted()
             },
             // Only physical modifier state matters here. A suppressed shortcut key-up
             // can leave the combined session state stuck even after release.
@@ -1275,6 +1286,12 @@ class ActionExecutor {
                 // posting directly to a PID skips that route. The Unicode payload
                 // is authoritative (Hangul, emoji, symbols); the layout-matched
                 // keycode serves receivers that read key codes.
+                // For a secret, check the AX field once, as late as possible.
+                // This is still a best-effort fence around global event routing.
+                if let verifiedField {
+                    guard verifiedField.isSame, !isCancelled(), !ScreenLock.isLocked,
+                          IsSecureEventInputEnabled() == secureInput else { return false }
+                }
                 down.post(tap: .cghidEventTap)
                 up.post(tap: .cghidEventTap)
                 return true

@@ -17,8 +17,12 @@ final class BackendSecretTypingFocusTests: XCTestCase {
         var sameField = true, pending: (() -> Void)?, result: Bool?
         var count = 0
         let session = TextTypingSession(text: "synthetic", intervalMs: 20, environment: .init(
-            isCancelled: { false }, targetIsReady: { sameField }, modifiersAreReleased: { true },
-            now: { 0 }, send: { _ in count += 1; return true },
+            isCancelled: { false }, targetIsReady: { true }, modifiersAreReleased: { true },
+            now: { 0 }, send: { _ in
+                guard sameField else { return false }
+                count += 1
+                return true
+            },
             schedule: { _, work in pending = work }), completion: { result = $0 })
         session.start()
         XCTAssertEqual(count, 1)
