@@ -52,13 +52,13 @@ struct AOMAIAttachment: Equatable {
     static func screenText(_ text: String, label: String, heading: String) -> Result<AOMAIAttachment, AOMAIError> {
         // Descriptive metadata leaves the Mac too, even when the OCR text is
         // innocuous. Never put a detected secret into a receipt or heading.
-        guard !ClipboardSecretScanner.containsSecret(inText: label),
-              !ClipboardSecretScanner.containsSecret(inText: heading) else {
+        guard !ClipboardSecretScanner.containsAISecret(inText: label),
+              !ClipboardSecretScanner.containsAISecret(inText: heading) else {
             return .failure(AOMAIError(message: "The screen attachment metadata looks like a password or key, so it wasn't attached."))
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(AOMAIError(message: "No text found in the \(label.lowercased()), so nothing was attached.")) }
-        if ClipboardSecretScanner.containsSecret(inText: trimmed) {
+        if ClipboardSecretScanner.containsAISecret(inText: trimmed) {
             return .failure(AOMAIError(message: "The \(label.lowercased()) shows what looks like a password or key, so it wasn't attached."))
         }
         return .success(AOMAIAttachment(label: label, heading: heading, text: String(trimmed.prefix(limit))))
@@ -93,7 +93,7 @@ struct AOMAIAttachment: Equatable {
                 guard session.allowsRead, stillSameApp() else { return .failure(changed) }
                 // The title says what the text is from; one that looks like a key stays here.
                 let title = window.title ?? ""
-                let named = title.isEmpty || ClipboardSecretScanner.containsSecret(inText: title) ? name : "\(name) — \(title)"
+                let named = title.isEmpty || ClipboardSecretScanner.containsAISecret(inText: title) ? name : "\(name) — \(title)"
                 return screenText(text, label: "\(name) window", heading: "Text read from the user's \(named) window (OCR)")
             case .screen:
                 let result = try await service.captureScreenAttachmentWithoutAOM()

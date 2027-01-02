@@ -354,7 +354,7 @@ struct AOMAIRecordScope: Equatable, Codable {
         guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return .failure(AOMAIError(message: "The clipboard has no text to attach."))
         }
-        if ClipboardSecretScanner.containsSecret(inText: text) {
+        if ClipboardSecretScanner.containsAISecret(inText: text) {
             return .failure(AOMAIError(message: "The clipboard looks like it holds a password or key, so it wasn't attached."))
         }
         guard text.count <= limit else {

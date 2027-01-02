@@ -570,19 +570,13 @@ enum AOMAILocalTools {
         return result
     }
 
-    /// Pure: every credential the clipboard scanner knows replaced by [hidden];
-    /// a password-shaped word too.
+    /// Some scanner matches end at the opening quote or first character
+    /// of a credential. Replacing only the match leaves its value exposed.
     static func redact(_ text: String) -> String {
-        var result = text
-        for pattern in ClipboardSecretScanner.patterns {
-            result = pattern.stringByReplacingMatches(in: result, range: NSRange(result.startIndex..., in: result), withTemplate: "[hidden]")
-        }
-        let words = result.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+        if ClipboardSecretScanner.containsAISecret(inText: text) { return "[hidden: looks like a credential]" }
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
             ClipboardSecretScanner.looksLikePassword(String(word)) ? "[hidden]" : String(word)
-        }
-        result = words.joined(separator: " ")
-        if ClipboardSecretScanner.containsSecret(inText: result) { return "[hidden: looks like a credential]" }
-        return result
+        }.joined(separator: " ")
     }
 
     // MARK: Files
@@ -669,8 +663,13 @@ enum AOMAILocalTools {
             let text = isLong ? String(line.prefix(lineLimit + 1_000)) : String(line)
             var kept: String
             // A .env line keeps its name only; names are not secrets.
-            if isEnv, let equals = text.firstIndex(of: "="), !text.hasPrefix("#") {
-                kept = "\(text[..<equals])=[hidden]"
+            if isEnv, !text.isEmpty {
+                // A continuation of a quoted value can span several lines.
+                let name = text.prefix { $0 != "=" }.trimmingCharacters(in: .whitespaces)
+                if text.contains("="), name.range(of: #"^(?:export\s+)?[A-Za-z_][A-Za-z_0-9]*$"#, options: .regularExpression) != nil,
+                   !ClipboardSecretScanner.containsAISecret(inText: name) {
+                    kept = "\(name)=[hidden]"
+                } else { kept = "[hidden]" }
             } else {
                 kept = redact(text)
             }

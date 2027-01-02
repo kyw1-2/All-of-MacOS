@@ -262,18 +262,23 @@ enum ClipboardMCPHandler {
     /// `itemClass` runs the outbound scanner, and its cache is keyed by the
     /// whole content (PA-04).
     static func isSecret(_ entry: ClipboardEntry) -> Bool {
-        ClipboardIntelligence.shared.itemClass(entry) == .secret
+        ClipboardIntelligence.shared.itemClass(entry) == .secret || containsToken(entry)
+    }
+
+    nonisolated private static func containsToken(_ entry: ClipboardEntry) -> Bool {
+        ClipboardMCPTool.containsToken(entry.title) || ClipboardMCPTool.containsToken(entry.text ?? "")
+            || ClipboardMCPTool.containsToken(entry.recognizedText ?? "")
     }
 
     private static func safeLabel(_ text: String) -> String {
-        ClipboardSecretScanner.containsSecret(inText: text) ? ClipboardSecretScanner.placeholder : text
+        ClipboardSecretScanner.containsAISecret(inText: text) ? ClipboardSecretScanner.placeholder : text
     }
 
     static func summary(_ entry: ClipboardEntry, store: ClipboardStore) -> [String: Any] {
         let preview = String(entry.previewText.prefix(240))
         // The strings about to leave are checked once more, uncached.
-        let secret = isSecret(entry) || ClipboardSecretScanner.containsSecret(inText: entry.title)
-            || ClipboardSecretScanner.containsSecret(inText: preview)
+        let secret = isSecret(entry) || ClipboardSecretScanner.containsAISecret(inText: entry.title)
+            || ClipboardSecretScanner.containsAISecret(inText: preview)
         var item: [String: Any] = [
             "id": entry.id.uuidString, "type": entry.kind.rawValue,
             "title": secret ? "Hidden secret" : entry.title,
@@ -288,9 +293,9 @@ enum ClipboardMCPHandler {
     /// The final check of a `read_item` reply: every string in it, whole.
     static func replyContainsSecret(_ value: [String: Any]) -> Bool {
         for key in ["title", "preview", "content", "recognized_text"] {
-            if let text = value[key] as? String, ClipboardSecretScanner.containsSecret(inText: text) { return true }
+            if let text = value[key] as? String, ClipboardSecretScanner.containsAISecret(inText: text) { return true }
         }
-        return (value["files"] as? [String])?.contains(where: ClipboardSecretScanner.containsSecret(inText:)) == true
+        return (value["files"] as? [String])?.contains(where: ClipboardSecretScanner.containsAISecret(inText:)) == true
     }
 
     // Expiry and the store's periodic trim need not happen at the same time.
@@ -413,7 +418,7 @@ enum ClipboardMCPHandler {
             let search = try Search(arguments, store: store)
             let entries = visible(in: store), boards = store.boards, classOf = ClipboardIntelligence.shared.verdictLookup()
             let matches = await Task.detached(priority: .userInitiated) {
-                search.matches(in: entries, boards: boards) { classOf($0) == .secret }
+                search.matches(in: entries, boards: boards) { classOf($0) == .secret || containsToken($0) }
             }.value
             await ClipboardIntelligence.shared.classifyInBackground(Array(matches.prefix(search.limit)))
             // 9.6.2: as it is now. What was deleted, edited or locked away while
