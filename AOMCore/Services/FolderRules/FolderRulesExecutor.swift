@@ -212,6 +212,12 @@ public struct FolderRuleExecutor {
                                                       summary: "“\(info.name)” is no longer in \(FolderRulesSafety.display(folder))."))
             return outcome
         }
+        if let reviewed = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) != reviewed {
+            outcome.failed = true
+            outcome.steps.append(FolderRuleStepRecord(action: rule.actions.first?.kind ?? .move, result: .failed,
+                                                      summary: "“\(info.name)” changed before the rule began. It was left alone."))
+            return outcome
+        }
         var current = info.url
         var currentInfo = info
         var steps = 0

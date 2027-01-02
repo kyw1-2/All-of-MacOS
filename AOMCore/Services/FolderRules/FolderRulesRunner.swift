@@ -69,16 +69,22 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         /// The version of the file it was read in.
         var modified: Double
         var size: Int64
+        // Optional so the old verdict store is still decoded. A real old
+        // verdict without change time will simply be read again.
+        var changedSeconds: Int?
+        var changedNanos: Int?
 
         init(_ kind: Kind, _ info: FolderRuleFileInfo) {
             self.kind = kind
             modified = info.dateModified?.timeIntervalSinceReferenceDate ?? 0
             size = info.size
+            changedSeconds = info.reviewedVersion?.changedSeconds
+            changedNanos = info.reviewedVersion?.changedNanos
         }
 
         func isFor(_ info: FolderRuleFileInfo) -> Bool { self == PDFAnswer(kind, info) }
 
-        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s" }
+        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s", changedSeconds = "c", changedNanos = "n" }
     }
 
     struct PDFAnswers: Codable, Equatable, Sendable {
@@ -922,14 +928,14 @@ public final class FolderRulesRunner: @unchecked Sendable {
                                                        directorySizes: rule.conditions.contains { $0.attribute == .size }) else {
                 output.skippedApproved += 1; continue
             }
-            // 7.12 (NEW-2): read again right before acting — the PDF may have changed since the preview.
+            // The exact reviewed version must still be there, not just its
+            // inode. Do this before PDF/OCR, which must not hydrate an item
+            // that became cloud-only while the question was on screen.
+            guard Self.isSameReviewedVersion(request.info, info) else { output.skippedApproved += 1; continue }
             Self.attachPDF(&info, rules: [rule])
-            guard Self.reviewReason(rule, info, now: now) == nil, FolderRuleMatcher.matches(rule, info, now: now) else {
-                output.skippedApproved += 1; continue
-            }
-            // 7.2.2: the item at that path must still be the one that was
-            // shown (a file replaced under the same name is left alone).
-            guard Self.isSameItem(request.info, info), !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)) else {
+            guard Self.reviewReason(rule, info, now: now) == nil, FolderRuleMatcher.matches(rule, info, now: now),
+                  !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)),
+                  info.reviewedVersion == AOMFileSlot.stamp(info.url.path) else {
                 output.skippedApproved += 1; continue
             }
             let key = FolderRuleMemory.key(rule: rule.id, info)
@@ -953,7 +959,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
     /// of `rules` reads it; scans are recognized when such a rule asks.
     static func attachPDF(_ info: inout FolderRuleFileInfo, rules: [FolderRule]) {
         let readers = rules.filter(\.readsPDFText)
-        guard !readers.isEmpty, info.hasPage else { return }
+        guard !readers.isEmpty, info.hasPage, !info.isCloudOnly else { return }
         info.pdf = FolderRulePDFText.read(info, recognizesScans: readers.contains(where: \.recognizesScans))
     }
 
@@ -984,6 +990,12 @@ public final class FolderRulesRunner: @unchecked Sendable {
     static func isSameItem(_ shown: FolderRuleFileInfo, _ now: FolderRuleFileInfo) -> Bool {
         guard shown.inode != 0 else { return true }
         return shown.inode == now.inode && shown.device == now.device
+    }
+
+    static func isSameReviewedVersion(_ shown: FolderRuleFileInfo, _ now: FolderRuleFileInfo) -> Bool {
+        guard !shown.isCloudOnly, !now.isCloudOnly, let shownVersion = shown.reviewedVersion,
+              Self.isSameItem(shown, now), shownVersion == now.reviewedVersion else { return false }
+        return true
     }
 
     /// The manual "Install Disk Image…": no folder rule, the person chose the file.
@@ -1121,6 +1133,17 @@ public final class FolderRulesRunner: @unchecked Sendable {
             if isCancelled() { break }
             if FolderRuleFileReader.isInProgressName(entry.url.lastPathComponent) { inProgress += 1; continue }
             guard var info = FolderRuleFileReader.read(entry.url, depth: entry.depth, directorySizes: sizes) else { continue }
+            if info.isCloudOnly {
+                // A content condition may match after download, but preview
+                // itself is only a read of metadata, not a download request.
+                guard FolderRuleMatcher.matchesApartFromPDF(rule, info, now: now) else { continue }
+                let key = FolderRuleMemory.key(rule: rule.id, info)
+                let plan = FolderRulePlanDescriber.plan(rule, info: info, now: now, counter: memory.counter(for: rule.id))
+                items.append(FolderRulePreviewItem(id: key, info: info, state: .cloudOnly(config.cloudFiles),
+                                                   steps: plan.steps, change: plan.change,
+                                                   conditionResults: FolderRuleMatcher.evaluate(rule, info, now: now)))
+                continue
+            }
             Self.attachPDF(&info, rules: Self.pdfReaders(ordered, of: info, now: now))
             let review = Self.reviewReason(rule, info, now: now)
             guard review != nil || FolderRuleMatcher.matches(rule, info, now: now) else { continue }
@@ -1137,9 +1160,6 @@ public final class FolderRulesRunner: @unchecked Sendable {
                     state = .earlierRule(earlier.name)
                     break
                 }
-            }
-            if state == .willRun, info.isCloudOnly {
-                state = .cloudOnly(config.cloudFiles)
             }
             if state == .willRun {
                 if memory.isSettled(key, signature: signature(rule, key: preceding.count, cache: &signatures)) {

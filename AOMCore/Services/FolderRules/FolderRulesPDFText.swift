@@ -71,7 +71,10 @@ public enum FolderRulePDFText {
     public static let cacheLimit = (entries: 64, bytes: 4 << 20, seconds: 600.0)
 
     public static func read(_ info: FolderRuleFileInfo, recognizesScans: Bool) -> FolderRulePDFContent {
-        let key = "\(info.device):\(info.inode):\(info.dateModified?.timeIntervalSince1970 ?? 0):\(info.size):\(recognizesScans)"
+        guard !info.isCloudOnly, let version = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) == version else {
+            return FolderRulePDFContent(state: .unreadable, mayBeTriedAgain: true)
+        }
+        let key = "\(version.device):\(version.file):\(version.seconds):\(version.nanoseconds):\(version.size):\(version.changedSeconds):\(version.changedNanos):\(recognizesScans)"
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         // 7.14 (Codex 7.13): expired pages go on every read, not only when evicted.
@@ -89,8 +92,10 @@ public enum FolderRulePDFText {
         let started = cacheGeneration
         lock.unlock()
         let content = readUncached(info.url, recognizesScans: recognizesScans)
+        let stillSame = AOMFileSlot.stamp(info.url.path) == version
         lock.lock()
         reading[key] = nil
+        guard stillSame else { lock.unlock(); return FolderRulePDFContent(state: .unreadable, mayBeTriedAgain: true) }
         // Folder Rules stopped while this page was read: it isn't kept.
         guard started == cacheGeneration else { lock.unlock(); return content }
         if let old = cache[key] { cachedBytes -= old.content.text.utf8.count; order.removeAll { $0 == key } }
