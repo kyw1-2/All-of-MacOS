@@ -22,6 +22,18 @@ final class BackendSceneRestore20270102Tests: XCTestCase {
         XCTAssertEqual(SceneOpener.missing(wanted, open: keys), [wanted[1]])
     }
 
+    func testUnobservedBrowserWindowsCannotAuthorizeOpeningMissingTabs() {
+        let browser = PaletteBrowserTabs.browsers[1]
+        let broken = PaletteBrowserTabs.parse("not json", browser: browser)
+        XCTAssertTrue(broken.malformed)
+        XCTAssertNil(SceneOpener.observedPageKeys(broken))
+        let partial = PaletteBrowserTabs.parse(#"{"windows":[{"index":1,"titles":["One"],"urls":["https://example.invalid"]},{"index":2,"error":"unreadable"}]}"#, browser: browser)
+        XCTAssertEqual(partial.tabs.count, 1)
+        XCTAssertNil(SceneOpener.observedPageKeys(partial))
+        let empty = PaletteBrowserTabs.parse(#"{"windows":[]}"#, browser: browser)
+        XCTAssertEqual(SceneOpener.observedPageKeys(empty), [])
+    }
+
     func testMissingDisplayMakesWindowStepRetryable() {
         XCTAssertEqual(SceneOpener.outcome(total: 2, byOrder: 0, missing: 0, failed: 0, noDisplay: 1),
                        .failed("1 was on a display that isn't connected"))

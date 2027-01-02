@@ -19,7 +19,9 @@ enum SceneOpener {
         guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         let open: [String]
         switch await PaletteBrowserTabs.read(known) {
-        case .success(let read): open = openPageKeys(read.tabs)
+        case .success(let read):
+            guard let keys = observedPageKeys(read) else { return .failed("Not all current browser windows could be checked; try again") }
+            open = keys
         case .failure(let problem): return .failed(problem.message)
         }
         guard !Task.isCancelled else { return .skipped("the scene was stopped") }
@@ -34,8 +36,14 @@ enum SceneOpener {
         return .done(missing.count == browser.tabs.count ? nil : "\(missing.count) opened, the rest were open")
     }
 
-    /// A private browsing window is not evidence a regular saved page was
-    /// restored. Do not count private URLs towards a scene.
+    /// An incomplete read is not evidence that a saved page is missing.
+    nonisolated static func observedPageKeys(_ read: PaletteBrowserTabs.Read) -> [String]? {
+        guard !read.malformed, read.failedWindows == 0 else { return nil }
+        return openPageKeys(read.tabs)
+    }
+
+    /// A browser window marked private is not evidence that a regular saved
+    /// page was restored. Safari's scripting API doesn't expose that marker.
     nonisolated static func openPageKeys(_ tabs: [PaletteBrowserTabs.Tab]) -> [String] {
         tabs.filter { !$0.isPrivate && SceneContents.isPage($0.url) }.map { SceneContents.key($0.url) }
     }
