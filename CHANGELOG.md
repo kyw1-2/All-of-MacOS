@@ -1,4 +1,4 @@
-## [9.28.0] - 2027-01-02 — A quieter Today
+## [9.28.0] - 2027-01-02 — One thing leads each page
 
 - **DeepSeek Harness usage is gone from AOM.** Agent Limits, the menu bar rings, Settings, samples and the usage reader no longer include the DSH add-on or its `dsh-codex.json` file. Claude Code, Codex and Antigravity remain.
 - **Today leads with one thing.** The header no longer repeats the day's totals. Next stays the focus block; secondary lines under it lose their coloured dots.
