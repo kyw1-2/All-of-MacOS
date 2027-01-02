@@ -125,9 +125,22 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func toggleRecording() {
-        if isRecording { Task { try? await stopRecording() } }
-        else { promptAndStartRecording() }
+    func toggleRecording(isCancelled: @escaping () -> Bool = { false }, completion: ((Bool) -> Void)? = nil) {
+        guard !isCancelled() else { completion?(false); return }
+        if isRecording {
+            Self.finishTake({ try await self.stopRecording() }, completion: completion)
+        } else {
+            promptAndStartRecording(isCancelled: isCancelled, completion: completion)
+        }
+    }
+
+    static func finishTake(_ stop: @escaping @MainActor () async throws -> URL?, completion: ((Bool) -> Void)?) {
+        Task { @MainActor in
+            do {
+                let saved = try await stop()
+                completion?(saved != nil)
+            } catch { completion?(false) }
+        }
     }
 
     /// Says what is missing before an area is drawn, not after.
@@ -164,13 +177,25 @@ final class ScreenRecordingService: NSObject, ObservableObject, SCStreamOutput, 
         }
     }
 
-    func promptAndStartRecording() {
-        guard !isRecording, !isStarting, isFree(), !SelectionOverlayController.isActive, isReady() else { return }
+    func promptAndStartRecording(isCancelled: @escaping () -> Bool = { false }, completion: ((Bool) -> Void)? = nil) {
+        guard !isRecording, !isStarting, isFree(), !SelectionOverlayController.isActive, isReady() else {
+            completion?(false); return
+        }
         SelectionOverlayController { [weak self] rect in
-            guard let self, let selected = rect, selected.width >= 30, selected.height >= 30 else { return }
-            Task {
-                do { try await self.startRecording(globalRect: selected) }
-                catch { GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription, kind: .failure) }
+            guard let self, let selected = rect, selected.width >= 30, selected.height >= 30 else {
+                completion?(false); return
+            }
+            Task { @MainActor in
+                guard !isCancelled(), !self.isRecording, !self.isStarting, !self.isStopping else {
+                    completion?(false); return
+                }
+                do {
+                    try await self.startRecording(globalRect: selected)
+                    completion?(self.isRecording)
+                } catch {
+                    GestureHUD.shared.show(title: "Recording Failed", detail: error.localizedDescription, kind: .failure)
+                    completion?(false)
+                }
             }
         }.present()
     }

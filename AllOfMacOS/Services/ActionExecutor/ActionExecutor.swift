@@ -566,10 +566,8 @@ class ActionExecutor {
             }; return
         case .stopRecording:
             onMain {
-                Task { @MainActor in
-                    do { completion(try await ScreenRecordingService.shared.stopRecording() != nil) }
-                    catch { completion(false) }
-                }
+                ScreenRecordingService.finishTake({ try await ScreenRecordingService.shared.stopRecording() },
+                                                  completion: completion)
             }; return
         case .restoreRecentlyClosedOverlay:
             onMain {
@@ -627,8 +625,7 @@ class ActionExecutor {
                     ActionPermissions.screenRecordingDenied()
                     completion(false); return
                 }
-                service.toggleRecording()
-                completion(true)
+                service.toggleRecording(isCancelled: isCancelled, completion: completion)
             }
             return
         }
