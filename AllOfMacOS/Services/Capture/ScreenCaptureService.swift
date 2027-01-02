@@ -243,6 +243,7 @@ final class ScreenCaptureService {
     private var screenObserver: NSObjectProtocol?
 
     private func fetchContent(for windows: Set<CGWindowID> = []) async throws -> ContentSnapshot {
+        guard Self.hasPermission else { invalidateCachedContent(); throw CaptureError.permissionDenied }
         watchScreens()
         let ticket = contentLock.withLock { contentFence.begin() }
         do {
@@ -250,6 +251,7 @@ final class ScreenCaptureService {
             // pixels to capture, and including them makes the picker noisy.
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             try Task.checkCancellation()
+            guard Self.hasPermission else { invalidateCachedContent(); throw CaptureError.permissionDenied }
             let snapshot = ContentSnapshot(content: content, fetchedAt: ProcessInfo.processInfo.systemUptime,
                                            sought: windows, ticket: ticket)
             let valid = contentLock.withLock {
@@ -277,6 +279,7 @@ final class ScreenCaptureService {
     /// enumerating every window on the system costs tens to hundreds of ms.
     /// A recent snapshot is reused until the display layout changes.
     private func displaySnapshot() async throws -> ContentSnapshot {
+        guard Self.hasPermission else { invalidateCachedContent(); throw CaptureError.permissionDenied }
         let cached = contentLock.withLock { cachedContent }
         if let cached, ProcessInfo.processInfo.systemUptime - cached.fetchedAt < 300 { return cached }
         return try await fetchContent()
@@ -292,14 +295,17 @@ final class ScreenCaptureService {
             guard screenObserver == nil else { return }
             screenObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in
-                    guard let self else { return }
-                    self.contentLock.withLock {
-                        self.contentFence.invalidate()
-                        self.cachedContent = nil
-                        self.contentRelease?.cancel()
-                        self.contentRelease = nil
-                    }
+                    self?.invalidateCachedContent()
                 }
+        }
+    }
+
+    private func invalidateCachedContent() {
+        contentLock.withLock {
+            contentFence.invalidate()
+            cachedContent = nil
+            contentRelease?.cancel()
+            contentRelease = nil
         }
     }
 
@@ -739,8 +745,16 @@ final class ScreenCaptureService {
 
     private func capture(filter: SCContentFilter, config: SCStreamConfiguration) async throws -> CGImage {
         try Task.checkCancellation()
+        guard Self.hasPermission else { invalidateCachedContent(); throw CaptureError.permissionDenied }
         do {
-            return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let result = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            try Task.checkCancellation()
+            guard Self.hasPermission else { invalidateCachedContent(); throw CaptureError.permissionDenied }
+            return result
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as CaptureError {
+            throw error
         } catch {
             throw CaptureError.captureFailed(error.localizedDescription)
         }
