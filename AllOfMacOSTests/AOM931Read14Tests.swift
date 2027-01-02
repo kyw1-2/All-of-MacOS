@@ -279,6 +279,22 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testMCPRedactsSecretBoardNamesAndSourceLabels() async throws {
+        let token = "ghp_" + String(repeating: "a1", count: 18)
+        let store = try await store(["fixture"])
+        let board = store.createBoard(name: token)
+        let entry = try XCTUnwrap(store.entries.first)
+        store.pin(entryID: entry.id, boardID: board.id)
+        let source = ClipboardMCPHandler.summary(clip("fixture", source: token), store: store)
+        XCTAssertEqual(source["app"] as? String, ClipboardSecretScanner.placeholder)
+        for (tool, args) in [("search", [String: Any]()), ("list_pinboards", [:]), ("delete_pinboard", ["pinboard_id": board.id.uuidString])] {
+            let reply = try await call(tool, args, store)
+            XCTAssertFalse(reply.isError)
+            XCTAssertFalse(reply.text.contains(token))
+        }
+        await store.flush()
+    }
+
     func testMCPDeletionNeedsABooleanConfirmation() async throws {
         let store = try await store(["keep this"])
         let id = try XCTUnwrap(store.entries.first?.id)
