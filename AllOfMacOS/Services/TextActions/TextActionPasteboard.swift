@@ -37,9 +37,9 @@ enum TextActionPasteboard {
 
     /// Holds AOM's clipboard history; call the returned closure to let it go.
     /// A pause the person set stays as it was.
-    static func holdHistory() -> () -> Void {
+    static func holdHistory(originalWasRestored: @escaping () -> Bool = { true }) -> () -> Void {
         // 7.27: a counted hold, separate from the user's pause.
-        ClipboardStore.shared.beginInternalSuppression()
+        ClipboardStore.shared.beginInternalSuppression(originalWasRestored: originalWasRestored)
     }
 
     /// Calls `done` once the clipboard changes after `before` and has been
@@ -110,11 +110,13 @@ enum TextActionPasteboard {
             MainActor.assumeIsolated { interrupted = true }
         }
         var releaseHistory: (() -> Void)?
+        var restoredOriginal = false
         func finish(_ text: String?, _ types: [String] = [], saved: PasteboardSnapshot? = nil, restore version: Int? = nil) {
             guard !finished else { return }
             finished = true
+            restoredOriginal = pasteboard.changeCount == original
             if let saved, let version, !interrupted, canRead(from: app), pasteboard.changeCount == version {
-                saved.restore(to: pasteboard)
+                restoredOriginal = saved.restore(to: pasteboard)
             }
             if let input { NSEvent.removeMonitor(input) }
             center.removeObserver(observer)
@@ -142,7 +144,7 @@ enum TextActionPasteboard {
                 guard let current = AOMAX.focusedElement(timeout: 0.08, pid: app.processIdentifier), CFEqual(focus, current),
                       canRead(from: app) else { finish(nil); return }
             }
-            releaseHistory = holdHistory()
+            releaseHistory = holdHistory(originalWasRestored: { restoredOriginal })
             guard pasteboard.changeCount == original, press(keyC, in: app) else { finish(nil); return }
             let deadline = ProcessInfo.processInfo.systemUptime + 0.6
             var seen: Int?

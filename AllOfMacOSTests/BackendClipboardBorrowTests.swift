@@ -34,4 +34,22 @@ final class BackendClipboardBorrowTests: XCTestCase {
         XCTAssertNil(saved)
         XCTAssertEqual(board.pasteboardItems?.count, 2)
     }
+    func testAbandonedBorrowDoesNotRecordNewItemAsMissedOriginal() async throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("AOM-Borrow-History-\(UUID().uuidString)"))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { pasteboard.releaseGlobally(); try? FileManager.default.removeItem(at: folder) }
+        let store = ClipboardStore(directory: folder, pasteboard: pasteboard)
+        await store.ready()
+        store.start()
+        defer { store.stop() }
+        pasteboard.clearContents()
+        pasteboard.setString("original", forType: .string)
+        let release = store.beginInternalSuppression(originalWasRestored: { false })
+        pasteboard.clearContents()
+        pasteboard.setString("unrelated", forType: .string)
+        release()
+        await store.finishPendingCaptures()
+        XCTAssertTrue(store.entries.isEmpty, "an ambiguous copy cannot be attributed to the earlier origin")
+        XCTAssertEqual(pasteboard.string(forType: .string), "unrelated")
+    }
 }
