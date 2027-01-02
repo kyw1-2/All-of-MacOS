@@ -9,6 +9,8 @@ import ImageIO
 @MainActor
 enum ClipboardMCPHandler {
     static let protocolVersion = "2025-06-18"
+    /// What is used of the protocol here is the same in each of these.
+    static let supportedVersions = ["2024-11-05", "2025-03-26", protocolVersion, "2025-11-25"]
 
     /// JSON-RPC 2.0 parse error; the id is null because none could be read.
     static let parseError: [String: Any] = ["jsonrpc": "2.0", "id": NSNull(),
@@ -39,7 +41,7 @@ enum ClipboardMCPHandler {
         let hasResult = message["result"] != nil, hasError = message["error"] != nil
         if message["method"] == nil, hasResult != hasError { return .ignore }
         guard let method = message["method"] as? String, !method.isEmpty, !hasResult, !hasError else { return .invalid }
-        if let params = message["params"], !(params is [String: Any]) { return .invalid }
+        if let params = message["params"], !(params is [String: Any]), !(params is NSNull) { return .invalid }
         guard let id else { return .ignore }
         guard validID else { return .invalid }
         return .request(id: id, method: method)
@@ -60,10 +62,10 @@ enum ClipboardMCPHandler {
         }
         switch method {
         case "initialize":
-            // The server supports this version. Echoing an arbitrary version
-            // requested by the client claims capabilities we do not implement.
+            // A version AOM doesn't know is answered with its own, not echoed.
+            let requested = (message["params"] as? [String: Any])?["protocolVersion"] as? String
             return result([
-                "protocolVersion": protocolVersion,
+                "protocolVersion": requested.flatMap { supportedVersions.contains($0) ? $0 : nil } ?? protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "all-of-macos", "title": "All of MacOS Clipboard",
                                "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1"],

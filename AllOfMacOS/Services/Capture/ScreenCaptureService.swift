@@ -676,8 +676,7 @@ final class ScreenCaptureService {
     }
 
     /// Resolve precisely one running application belonging to this process.
-    /// If ScreenCaptureKit cannot identify AOM, do not degrade to an unfiltered
-    /// capture or to a stale list of its individual windows.
+    /// Without one the windows it has are left out one by one, as before.
     static func screenAttachmentOwner<App>(in applications: [App], ownPID: pid_t,
                                            processID: (App) -> pid_t) -> App? {
         guard ownPID > 0 else { return nil }
@@ -696,7 +695,8 @@ final class ScreenCaptureService {
             guard let display = Self.displayUnderPointer(in: content.displays) else { throw CaptureError.noDisplays }
             guard let owner = Self.screenAttachmentOwner(in: content.applications,
                 ownPID: ProcessInfo.processInfo.processIdentifier, processID: { $0.processID }) else {
-                throw CaptureError.captureFailed("AOM could not verify its screen exclusion. Attach the screen again.")
+                // macOS listed no window of AOM's: nothing of it to leave out by app.
+                return try await captureDisplayUnderPointerWithoutAOM()
             }
             let rect = display.frame
             let scale = backingScale(for: display)

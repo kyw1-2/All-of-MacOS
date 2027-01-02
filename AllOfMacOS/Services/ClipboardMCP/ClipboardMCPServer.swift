@@ -96,7 +96,7 @@ final class ClipboardMCPServer {
     private var listenFD: Int32 = -1
     private var acceptSource: DispatchSourceRead?
     private let connectionBudget = MCPIngressBudget(count: 16, bytes: 0)
-    private let requestBudget = MCPIngressBudget(count: 64, bytes: 16 * 1_024 * 1_024)
+    private let requestBudget = MCPIngressBudget(count: 4_096, bytes: 16 * 1_024 * 1_024)
     private var connections: [ObjectIdentifier: Connection] = [:]
     private let queue = DispatchQueue(label: "com.kyw.allofmacos.mcp")
 
@@ -304,7 +304,7 @@ final class ClipboardMCPServer {
         private let writeSource: DispatchSourceWrite
         private let permit: MCPIngressBudget.Lease?
         private let globalRequests: MCPIngressBudget
-        private let unsentReplies = MCPIngressBudget(count: 64, bytes: 64 * 1_024 * 1_024)
+        private let unsentReplies = MCPIngressBudget(count: 1_024, bytes: 64 * 1_024 * 1_024)
         private let lifetime = MCPConnectionLifetime()
         // Queue-confined state.
         private var input = ClipboardMCPLines(limit: Connection.maximumLineBytes)
@@ -328,7 +328,8 @@ final class ClipboardMCPServer {
         /// the connection is closed instead of buffering without bound.
         static let maximumPendingBytes = 64 * 1_024 * 1_024
         static let maximumLineBytes = 4 * 1_024 * 1_024
-        static let maximumBatchLines = 16
+        /// A client that sends many calls at once is served; the connection closes over a flood only.
+        static let maximumBatchLines = 512
         /// A peer that takes no bytes at all for this long while a reply
         /// waits has stopped reading (its AI tool hung): only this connection
         /// is closed. Any progress, however slow, restarts the clock.
@@ -339,7 +340,7 @@ final class ClipboardMCPServer {
         private var stallCheckPending = false
 
         init(fd: Int32, queue: DispatchQueue, permit: MCPIngressBudget.Lease? = nil,
-             globalRequests: MCPIngressBudget = MCPIngressBudget(count: 64, bytes: 16 * 1_024 * 1_024),
+             globalRequests: MCPIngressBudget = MCPIngressBudget(count: 4_096, bytes: 16 * 1_024 * 1_024),
              stallTimeout: TimeInterval = Connection.defaultStallTimeout) {
             self.fd = fd
             self.queue = queue
