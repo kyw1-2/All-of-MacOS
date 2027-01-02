@@ -21,7 +21,7 @@ final class WindowManager: ObservableObject {
             return AXUIElementGetPid(window, &owner) == .success && owner == pid
         }
     }
-    struct Saved { let target: Target; let frame: CGRect }
+    struct Saved: Sendable { let target: Target; let frame: CGRect }
     /// For Restore Window Size: where a window was before AOM placed it, and
     /// the frame it took when AOM last did.
     private struct Original { let target: Target; var frame: CGRect; var placed: CGRect? }
@@ -386,12 +386,25 @@ final class WindowManager: ObservableObject {
         guard !layoutBusy, moving.isEmpty else { completion(false); return }
         // 9.3.1: with the last placed window closed, Undo had nothing to put
         // back and did nothing. The placement before it is meant then.
-        var step = history.popLast()
-        while let windows = step, history.count > 0, windows.allSatisfy({ Self.isGone($0.target) }) { step = history.popLast() }
-        guard let changes = step else { completion(false); return }
-        applyBatch(changes, recordUndo: false) { success, failed in
-            self.lastLayoutResult = "Undo: \(success) restored · \(failed) unavailable."
-            completion(success > 0 && failed == 0)
+        guard let first = history.popLast() else { completion(false); return }
+        let previous = history.lastID
+        layoutBusy = true
+        Task { @MainActor in
+            var changes = first
+            var candidate = previous
+            while let id = candidate, self.history.lastID == id {
+                let windows = changes
+                let gone = await Task.detached(priority: .userInitiated) {
+                    windows.allSatisfy { Self.isGone($0.target) }
+                }.value
+                guard gone, self.history.lastID == id, let earlier = self.history.popLast() else { break }
+                changes = earlier
+                candidate = self.history.lastID
+            }
+            self.applyBatch(changes, recordUndo: false) { success, failed in
+                self.lastLayoutResult = "Undo: \(success) restored · \(failed) unavailable."
+                completion(success > 0 && failed == 0)
+            }
         }
     }
 
@@ -465,22 +478,18 @@ final class WindowManager: ObservableObject {
                 if working == 0 { finish() }
                 return
             }
-            // Each window is a few requests to its app: the main thread gets a
-            // turn between two of them.
             func next(ok: Bool) {
                 if ok { successes += 1 } else { failures += 1 }
                 DispatchQueue.main.async { step(items.dropFirst()) }
             }
-            guard item.target.isCurrent,
-                  let original = self.frame(of: item.target, within: Self.patience) else {
-                next(ok: false); return
-            }
-            // Do not restore to a monitor that disappeared since this undo was recorded.
-            guard self.screens().contains(where: { $0.visible.intersects(item.frame) }) else {
-                next(ok: false); return
-            }
-            self.applyFrame(item.frame, target: item.target) { ok in
-                if let actual = self.frame(of: item.target, within: Self.patience) {
+            Task { @MainActor in
+                guard let original = await Self.batchFrame(item.target) else { next(ok: false); return }
+                let areas = self.screens().map(\.visible)
+                guard areas.contains(where: { $0.intersects(item.frame) }) else { next(ok: false); return }
+                // A deliberately spanning window is not a snap cell.
+                let anchor = areas.first { $0.contains(item.frame) }
+                let (ok, landed) = await Self.moveBatchWindow(item, anchor: anchor)
+                if let actual = landed {
                     if !WindowGeometry.close(original, actual) { before.append(Saved(target: item.target, frame: original)) }
                     self.placed(item.target, at: actual)
                     // Undo: the title-bar snap still had the place that was undone.
@@ -493,6 +502,28 @@ final class WindowManager: ObservableObject {
         }
         guard working > 0 else { finish(); return }
         for app in apps { step(app[...]) }
+    }
+
+    private static func batchFrame(_ target: Target) async -> CGRect? {
+        guard target.isCurrent, AXUIElementSetMessagingTimeout(target.window, patience) == .success else { return nil }
+        defer { AXUIElementSetMessagingTimeout(target.window, 0) }
+        guard let fields = AOMAX.values(target.window, [kAXPositionAttribute, kAXSizeAttribute, kAXMinimizedAttribute, "AXFullScreen"]),
+              fields[2] as? Bool != true, fields[3] as? Bool != true else { return nil }
+        return AOMAX.frame(position: fields[0], size: fields[1])
+    }
+
+    // layoutBusy excludes interactive moves, and byApp serializes siblings.
+    // No shared lease or published state is touched on the worker.
+    private static func moveBatchWindow(_ item: Saved, anchor: CGRect?) async -> (Bool, CGRect?) {
+        guard let owner = item.target.process, item.target.isCurrent else { return (false, nil) }
+        let lease = suspendMode(for: owner)
+        defer { restoreMode(lease, for: owner) }
+        let ok: Bool = await withCheckedContinuation { continuation in
+            performFrame(item.frame, target: item.target, anchor: anchor, batch: true) {
+                continuation.resume(returning: $0)
+            }
+        }
+        return (ok, readFrame(item.target, within: patience))
     }
 
     /// The windows to place, each app's together and in their order.
@@ -709,9 +740,13 @@ final class WindowManager: ObservableObject {
     /// Asked with a limit of its own. The element goes back to the default
     /// one, so the writes that follow are not cut short.
     func frame(of target: Target, within timeout: Float) -> CGRect? {
+        Self.readFrame(target, within: timeout)
+    }
+    private static func readFrame(_ target: Target, within timeout: Float) -> CGRect? {
+        guard target.isCurrent else { return nil }
         AXUIElementSetMessagingTimeout(target.window, timeout)
         defer { AXUIElementSetMessagingTimeout(target.window, 0) }
-        return frame(of: target)
+        return AOMAX.frame(of: target.window)
     }
     func screens() -> [(frame: CGRect, visible: CGRect)] {
         screens(from: NSScreen.screens)
@@ -978,7 +1013,11 @@ final class WindowManager: ObservableObject {
             enhancedLeases[owner.pid] = existing
             return
         }
-        guard owner.isCurrent else { return }
+        enhancedLeases[owner.pid] = Self.suspendMode(for: owner)
+    }
+
+    private static func suspendMode(for owner: AOMRunningProcessIdentity) -> EnhancedLease? {
+        guard owner.isCurrent else { return nil }
         let element = AOMAX.app(owner.pid)
         AXUIElementSetMessagingTimeout(element, 1)
         defer { AXUIElementSetMessagingTimeout(element, 0) }
@@ -987,14 +1026,18 @@ final class WindowManager: ObservableObject {
         let enhanced = AXUIElementCopyAttributeValue(element, key, &original) == .success && (original as? Bool) == true
         let suspended = enhanced && owner.isCurrent
             && AXUIElementSetAttributeValue(element, key, kCFBooleanFalse) == .success
-        enhancedLeases[owner.pid] = EnhancedLease(lease: .init(owner: owner), element: element, suspended: suspended)
+        return EnhancedLease(lease: .init(owner: owner), element: element, suspended: suspended)
     }
 
     private func releaseEnhanced(for owner: AOMRunningProcessIdentity) {
         guard var held = enhancedLeases[owner.pid], let last = held.lease.leave(owner) else { return }
         guard last else { enhancedLeases[owner.pid] = held; return }
         enhancedLeases.removeValue(forKey: owner.pid)
-        guard held.suspended, owner.isCurrent, AXIsProcessTrusted() else { return }
+        Self.restoreMode(held, for: owner)
+    }
+
+    private static func restoreMode(_ held: EnhancedLease?, for owner: AOMRunningProcessIdentity) {
+        guard let held, held.suspended, owner.isCurrent, AXIsProcessTrusted() else { return }
         AXUIElementSetMessagingTimeout(held.element, 1)
         defer { AXUIElementSetMessagingTimeout(held.element, 0) }
         _ = AXUIElementSetAttributeValue(held.element, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
@@ -1013,6 +1056,14 @@ final class WindowManager: ObservableObject {
             self.moving.remove(key)
             finished(success)
         }
+        Self.performFrame(desired, target: target, anchor: anchor, batch: false, completion: completion)
+    }
+
+    private static func performFrame(_ desired: CGRect, target: Target, anchor: CGRect?, batch: Bool,
+                                     completion: @escaping (Bool) -> Void) {
+        func fail(_ message: String) {
+            GestureLog.shared.logFromAnyThread("Window: \(message)", level: .error); completion(false)
+        }
         var position = desired.origin; var size = desired.size
         guard let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) else { completion(false); return }
         // Some apps animate AX changes. A second write interrupts that animation
@@ -1022,6 +1073,8 @@ final class WindowManager: ObservableObject {
         func mayContinue() -> Bool { target.isCurrent }
         func write(_ attribute: String, _ value: AXValue) -> Bool {
             guard mayContinue() else { return false }
+            if batch { AXUIElementSetMessagingTimeout(target.window, 1) }
+            defer { if batch { AXUIElementSetMessagingTimeout(target.window, 0) } }
             return AXUIElementSetAttributeValue(target.window, attribute as CFString, value) == .success
         }
         func settle(_ attribute: String, toward goal: CGRect, then next: @escaping () -> Void) {
@@ -1030,12 +1083,12 @@ final class WindowManager: ObservableObject {
             var misses = 0
             func poll(_ count: Int) {
                 guard mayContinue() else { completion(false); return }
-                guard let actual = self.frame(of: target, within: Self.patience) else {
+                guard let actual = readFrame(target, within: patience) else {
                     // An app laying out its new size may be late to answer; a
                     // window that is gone stays gone.
                     misses += 1
-                    guard misses < 4 else { self.fail("Window closed during move", completion); return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll(count + 1) }
+                    guard misses < 4 else { fail("Window closed during move"); return }
+                    schedule(count + 1)
                     return
                 }
                 if let last, WindowGeometry.close(last, actual) { stable += 1 } else { stable = 0 }
@@ -1046,10 +1099,14 @@ final class WindowManager: ObservableObject {
                 if (reached && stable >= 1) || (count >= 7 && stable >= 3) || count >= 24 {
                     next()
                 } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll(count + 1) }
+                    schedule(count + 1)
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { poll(0) }
+            func schedule(_ count: Int) {
+                let queue: DispatchQueue = batch ? .global(qos: .userInitiated) : .main
+                queue.asyncAfter(deadline: .now() + 0.05, execute: DispatchWorkItem { poll(count) })
+            }
+            schedule(0)
         }
         /// Swish's last step for a size-limited app: keep the snapped edge
         /// (see `WindowGeometry.anchoredFrame`) instead of leaving the window
@@ -1061,12 +1118,12 @@ final class WindowManager: ObservableObject {
             }
             var origin = anchored.origin
             guard let value = AXValueCreate(.cgPoint, &origin), write(kAXPositionAttribute, value) else {
-                self.fail("Window refused its anchored position", completion); return
+                fail("Window refused its anchored position"); return
             }
             settle(kAXPositionAttribute, toward: anchored) {
-                guard let settled = self.frame(of: target, within: Self.patience),
+                guard let settled = readFrame(target, within: patience),
                       abs(settled.minX - anchored.minX) <= 3, abs(settled.minY - anchored.minY) <= 3 else {
-                    self.fail("Window did not reach its anchored frame", completion); return
+                    fail("Window did not reach its anchored frame"); return
                 }
                 completion(true)
             }
@@ -1076,18 +1133,18 @@ final class WindowManager: ObservableObject {
         func apply(_ index: Int) {
             guard mayContinue() else { completion(false); return }
             if index == stages.count {
-                guard let actual = self.frame(of: target, within: Self.patience) else {
-                    self.fail("Window closed during move", completion); return
+                guard let actual = readFrame(target, within: patience) else {
+                    fail("Window closed during move"); return
                 }
                 if WindowGeometry.close(actual, desired) { completion(true); return }
                 if let anchor, abs(actual.width - desired.width) > 3 || abs(actual.height - desired.height) > 3 {
                     anchorToSnappedEdge(actual, in: anchor); return
                 }
-                self.fail("Window did not reach requested frame (app size limits or fullscreen)", completion)
+                fail("Window did not reach requested frame (app size limits or fullscreen)")
                 return
             }
             let (attribute, value) = stages[index]
-            guard write(attribute, value) else { self.fail("Window refused size or position", completion); return }
+            guard write(attribute, value) else { fail("Window refused size or position"); return }
             settle(attribute, toward: desired) { apply(index + 1) }
         }
         // Swish's own commit is immediate: size → position → size in one go,
@@ -1100,14 +1157,15 @@ final class WindowManager: ObservableObject {
         // staged, polled path.
         _ = write(kAXSizeAttribute, s)
         _ = write(kAXPositionAttribute, p)
-        _ = write(kAXSizeAttribute, s)
-        if let actual = self.frame(of: target, within: Self.patience) {
+        let acceptedSize = write(kAXSizeAttribute, s)
+        if let actual = readFrame(target, within: patience) {
             if WindowGeometry.close(actual, desired) { completion(true); return }
-            if let anchor, abs(actual.width - desired.width) > 3 || abs(actual.height - desired.height) > 3 {
+            // In a batch, allow an animated resize to settle before assuming a size limit.
+            if !batch || !acceptedSize, let anchor, abs(actual.width - desired.width) > 3 || abs(actual.height - desired.height) > 3 {
                 let anchored = WindowGeometry.anchoredFrame(desired: desired, actualSize: actual.size, visible: anchor)
                 var origin = anchored.origin
                 if let value = AXValueCreate(.cgPoint, &origin), write(kAXPositionAttribute, value),
-                   let settled = self.frame(of: target, within: Self.patience),
+                   let settled = readFrame(target, within: patience),
                    abs(settled.minX - anchored.minX) <= 3, abs(settled.minY - anchored.minY) <= 3,
                    abs(settled.width - actual.width) <= 3, abs(settled.height - actual.height) <= 3 {
                     completion(true); return
