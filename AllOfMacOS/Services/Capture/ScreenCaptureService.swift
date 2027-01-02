@@ -689,14 +689,13 @@ final class ScreenCaptureService {
     /// The review window (or another private window) may open after content
     /// discovery. Per-window IDs cannot exclude windows not yet enumerated.
     func captureScreenAttachmentWithoutAOM() async throws -> CaptureResult {
-        try await Self.withPrivacyDeadline(seconds: 20) { [self] _ in
+        let own: CaptureResult? = try await Self.withPrivacyDeadline(seconds: 20) { [self] _ in
             guard Self.hasPermission else { throw CaptureError.permissionDenied }
             let content = try await shareableContent()
             guard let display = Self.displayUnderPointer(in: content.displays) else { throw CaptureError.noDisplays }
             guard let owner = Self.screenAttachmentOwner(in: content.applications,
                 ownPID: ProcessInfo.processInfo.processIdentifier, processID: { $0.processID }) else {
-                // macOS listed no window of AOM's: nothing of it to leave out by app.
-                return try await captureDisplayUnderPointerWithoutAOM()
+                return nil
             }
             let rect = display.frame
             let scale = backingScale(for: display)
@@ -716,6 +715,9 @@ final class ScreenCaptureService {
             guard Self.hasPermission else { throw CaptureError.permissionDenied }
             return CaptureResult(image: image, globalRect: rect, scale: scale, kind: .area)
         }
+        if let own { return own }
+        // macOS didn't list AOM among the apps: its windows are left out one by one, as before.
+        return try await captureDisplayUnderPointerWithoutAOM()
     }
 
     /// The frontmost capturable window under the pointer.
