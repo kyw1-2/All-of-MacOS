@@ -308,7 +308,7 @@ struct AOMTodayLayout: Equatable {
     /// agents' usage over the activity. Under that it would stand half empty.
     nonisolated static func agendaLeads(rows: Int, hasLive: Bool) -> Bool { rows + (hasLive ? 1 : 0) >= 3 }
 
-    /// Keep the request and its button together under the date in a narrow window.
+    /// Critical requests use a dedicated section at every width.
     nonisolated func inlineRequest(count: Int) -> Bool { false }
 
     nonisolated init(width: CGFloat) {
@@ -332,14 +332,16 @@ private struct AOMTodayAgentLine: View {
         let cells = PresetManager.isUIPreview ? AOMAgentUsage.cells(limits, troubles: [:], present: [], now: now) : monitor.cells(now: now)
         if !cells.isEmpty {
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                HStack(spacing: AOMSpace.x2) {
-                    Text("Agents").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
-                    Text("\(cells.count) accounts and agents").aomText(AOMFont.callout, AOMColor.textGuide)
-                    Spacer(minLength: 0)
-                    Button(expanded ? "Hide Usage" : "Show Usage") { expanded.toggle() }
-                        .controlSize(.small).accessibilityValue(expanded ? "Expanded" : "Collapsed")
-                    Button("Manage Accounts") { AOMSettingsLink.open(AOMSettingsLink.agentAccounts) }
-                        .controlSize(.small)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x2) {
+                        agentHeading(cells.count)
+                        Spacer(minLength: 0)
+                        agentActions
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        agentHeading(cells.count)
+                        agentActions
+                    }
                 }
                 if expanded {
                     AOMAgentTable(cells: cells, note: AOMAgentUsage.note(limits, now: now)) {
@@ -359,6 +361,23 @@ private struct AOMTodayAgentLine: View {
             .aomCardBackground()
         }
     }
+
+    private func agentHeading(_ count: Int) -> some View {
+        HStack(spacing: AOMSpace.x2) {
+            Text("Agents").aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
+            Text("\(count) accounts and agents").aomText(AOMFont.callout, AOMColor.textGuide)
+        }
+    }
+
+    private var agentActions: some View {
+        HStack(spacing: AOMSpace.x2) {
+            Button(expanded ? "Hide Usage" : "Show Usage") { expanded.toggle() }
+                .controlSize(.small).accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            Button("Manage Accounts") { AOMSettingsLink.open(AOMSettingsLink.agentAccounts) }
+                .controlSize(.small)
+        }
+    }
+
 }
 
 /// Preserve critical failures under all widths and disclosure states; only

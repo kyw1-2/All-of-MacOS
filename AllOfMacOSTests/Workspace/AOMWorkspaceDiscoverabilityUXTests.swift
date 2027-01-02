@@ -40,6 +40,7 @@ final class AOMWorkspaceDiscoverabilityUXTests: XCTestCase {
         XCTAssertTrue(AOMDirectorySearchPolicy.uniqueNavigation(pages: 0, utilities: 0, settings: 1, topics: 0))
         XCTAssertFalse(AOMDirectorySearchPolicy.uniqueNavigation(pages: 1, utilities: 1, settings: 0, topics: 0))
         XCTAssertFalse(AOMDirectorySearchPolicy.uniqueNavigation(pages: 0, utilities: 1, settings: 0, topics: 0))
+        XCTAssertTrue(AOMDirectorySearchPolicy.uniqueNavigation(pages: 0, utilities: 1, settings: 0, topics: 0, utilityCanOpen: true))
         XCTAssertFalse(AOMDirectorySearchPolicy.uniqueNavigation(pages: 0, utilities: 0, settings: 2, topics: 0))
         let utilities = AOMUtilityLink.all
         XCTAssertEqual(Set(utilities.map(\.id)).count, utilities.count)

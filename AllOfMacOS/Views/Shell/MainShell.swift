@@ -245,9 +245,18 @@ private struct AOMShellTitle: ViewModifier {
     @ObservedObject private var subtitles = AOMToolbarSubtitles.shared
     @AppStorage(AOMWorkspaceDestination.key) private var homeToday = true
 
+    private var homeTitle: String {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-workspace-tools") {
+            return AOMWorkspaceDestination.allTools.title
+        }
+#endif
+        return AOMWorkspaceDestination(showingToday: homeToday).title
+    }
+
     func body(content: Content) -> some View {
         content
-            .navigationTitle(navigation.selected == .home ? AOMWorkspaceDestination(showingToday: homeToday).title : navigation.selected.title)
+            .navigationTitle(navigation.selected == .home ? homeTitle : navigation.selected.title)
             .navigationSubtitle(subtitles.values[navigation.selected] ?? "")
             .modifier(AOMBareToolbar())
     }

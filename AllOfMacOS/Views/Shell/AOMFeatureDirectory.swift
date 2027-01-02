@@ -165,6 +165,13 @@ struct AOMFeatureDirectory: View {
                 Spacer(minLength: 0)
                 if scope != .all { Button("Search All Tools") { scope = .all; searchFocused = true }.controlSize(.small) }
             }
+            if !query.aomIsBlank, found.count > 1 {
+                Text("Choose a result below. Return opens a single unambiguous result.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            } else if !query.aomIsBlank, found.utilities.first?.actionTitle == "Start" {
+                Text("Select the Start action to run this utility.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+            }
             if found.isEmpty {
                 AOMEmptyState("No matching tools", systemImage: "magnifyingglass",
                               message: "Try a different task or broaden the search to All Tools.") {
@@ -247,11 +254,14 @@ struct AOMFeatureDirectory: View {
     private func openUniqueNavigation() {
         guard !query.aomIsBlank else { return }
         let found = self.found
+        let utilityCanOpen = found.utilities.first?.actionTitle != "Start"
         guard AOMDirectorySearchPolicy.uniqueNavigation(pages: found.pages.count, utilities: found.utilities.count,
-                                                       settings: found.settings.count, topics: found.topics.count) else { return }
+                                                       settings: found.settings.count, topics: found.topics.count,
+                                                       utilityCanOpen: utilityCanOpen) else { return }
         if let tab = found.pages.first { open(tab) }
         else if let topic = found.topics.first { topic.open() }
         else if let category = found.settings.first { AOMSettingsLink.open(category) }
+        else if let link = found.utilities.first { openUtility(link) }
     }
 
     private struct Found {
@@ -491,9 +501,9 @@ struct AOMUtilityLink: Identifiable {
 
 
 /// Keyboard submit is for exactly one navigable result, never an unreviewed
-/// action command or the first of several possible targets.
+/// immediate action command or the first of several possible targets.
 enum AOMDirectorySearchPolicy {
-    static func uniqueNavigation(pages: Int, utilities: Int, settings: Int, topics: Int) -> Bool {
-        utilities == 0 && pages + settings + topics == 1
+    static func uniqueNavigation(pages: Int, utilities: Int, settings: Int, topics: Int, utilityCanOpen: Bool = false) -> Bool {
+        pages + utilities + settings + topics == 1 && (utilities == 0 || utilityCanOpen)
     }
 }
