@@ -21,6 +21,11 @@ public enum AOMProcessRunner {
         public var cancelled = false
         /// Set when the executable could not start at all.
         public var launchError: String?
+        /// Data was dropped at the cap, or EOF wasn't observed during the
+        /// bounded final drain. Successful exit alone doesn't make a
+        /// structured response complete.
+        public var stdoutIncomplete = false
+        public var stderrIncomplete = false
         public var succeeded: Bool { status == 0 && !timedOut && !cancelled && launchError == nil }
         public var stdoutText: String { String(decoding: stdout, as: UTF8.self) }
         public var stderrText: String { String(decoding: stderr, as: UTF8.self) }
@@ -109,11 +114,13 @@ public enum AOMProcessRunner {
         // hold this call after the child itself had exited.
         let settle = DispatchTime.now() + 0.5
         _ = outReader.eof.wait(timeout: settle); _ = errReader.eof.wait(timeout: settle)
-        outReader.close(draining: true, limit: outputLimit); errReader.close(draining: true, limit: outputLimit)
-        let (stdout, stderr) = collected.data
+        let outEOF = outReader.close(draining: true, limit: outputLimit)
+        let errEOF = errReader.close(draining: true, limit: outputLimit)
+        let saved = collected.data
         // terminationStatus raises while the process runs.
-        return Result(status: exited ? process.terminationStatus : -1, stdout: stdout, stderr: stderr,
-                      timedOut: timedOut, cancelled: cancelled && !timedOut)
+        return Result(status: exited ? process.terminationStatus : -1, stdout: saved.out, stderr: saved.err,
+                      timedOut: timedOut, cancelled: cancelled && !timedOut,
+                      stdoutIncomplete: !outEOF || saved.outDropped, stderrIncomplete: !errEOF || saved.errDropped)
     }
 
     /// `run` on a background queue; Swift task cancellation cancels the process.
@@ -149,6 +156,7 @@ public enum AOMProcessRunner {
     private final class PipeReader: @unchecked Sendable {
         private let lock = NSLock()
         private var closed = false
+        private var reachedEOF = false
         private let handle: FileHandle
         private let collected: Collector
         private let error: Bool
@@ -162,19 +170,25 @@ public enum AOMProcessRunner {
                 let chunk = handle.availableData
                 if chunk.isEmpty {
                     // At end of file: removed, or it is called again and again.
-                    handle.readabilityHandler = nil; closed = true; eof.signal()
+                    handle.readabilityHandler = nil; closed = true; reachedEOF = true; eof.signal()
                 } else {
                     collected.append(chunk, error: error)
                 }
             }
         }
 
-        func close(draining: Bool, limit: Int = AOMProcessRunner.defaultOutputLimit) {
+        @discardableResult
+        func close(draining: Bool, limit: Int = AOMProcessRunner.defaultOutputLimit) -> Bool {
             lock.lock(); defer { lock.unlock() }
-            guard !closed else { return }
+            guard !closed else { return reachedEOF }
             closed = true
             handle.readabilityHandler = nil
-            if draining { collected.append(handle.drainWithoutWaiting(limit: limit), error: error) }
+            if draining {
+                let tail = handle.drainResultWithoutWaiting(limit: limit)
+                collected.append(tail.bytes, error: error)
+                reachedEOF = tail.ended
+            }
+            return reachedEOF
         }
     }
 
@@ -183,17 +197,26 @@ public enum AOMProcessRunner {
         private let limit: Int
         private var out = Data()
         private var err = Data()
+        private var outDropped = false
+        private var errDropped = false
         init(limit: Int) { self.limit = max(0, limit) }
         func append(_ chunk: Data, error: Bool) {
             guard !chunk.isEmpty else { return }
             lock.lock(); defer { lock.unlock() }
             if error {
-                if err.count < limit { err.append(chunk.prefix(limit - err.count)) }
-            } else if out.count < limit {
-                out.append(chunk.prefix(limit - out.count))
+                let space = limit - err.count
+                if chunk.count > space { errDropped = true }
+                err.append(chunk.prefix(space))
+            } else {
+                let space = limit - out.count
+                if chunk.count > space { outDropped = true }
+                out.append(chunk.prefix(space))
             }
         }
-        var data: (Data, Data) { lock.lock(); defer { lock.unlock() }; return (out, err) }
+        var data: (out: Data, err: Data, outDropped: Bool, errDropped: Bool) {
+            lock.lock(); defer { lock.unlock() }
+            return (out, err, outDropped, errDropped)
+        }
     }
 }
 
@@ -201,17 +224,26 @@ extension FileHandle {
     /// What is buffered in the pipe now, without waiting for end of file: a
     /// grandchild that inherited the write end would keep EOF from coming.
     public func drainWithoutWaiting(limit: Int = 16 << 20) -> Data {
+        drainResultWithoutWaiting(limit: limit).bytes
+    }
+
+    fileprivate func drainResultWithoutWaiting(limit: Int) -> (bytes: Data, ended: Bool) {
         let fd = fileDescriptor
         let flags = fcntl(fd, F_GETFL)
-        guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { return Data() }
+        guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { return (Data(), false) }
         defer { _ = fcntl(fd, F_SETFL, flags) }
         var data = Data()
         var buffer = [UInt8](repeating: 0, count: 65_536)
         while data.count < limit {
-            let count = Darwin.read(fd, &buffer, buffer.count)
-            guard count > 0 else { break }
+            let count = Darwin.read(fd, &buffer, min(buffer.count, limit - data.count))
+            if count == 0 { return (data, true) }
+            if count < 0 {
+                if errno == EINTR { continue }
+                break
+            }
             data.append(buffer, count: count)
         }
-        return data
+        // Cap reached, read error or writer still holds the pipe. No EOF.
+        return (data, false)
     }
 }

@@ -272,7 +272,7 @@ final class AppTraffic: ObservableObject {
         // the hand-rolled call sent SIGTERM only and read without a limit.
         let result = AOMProcessRunner.run("/usr/bin/nettop", ["-P", "-L", "1", "-n", "-J", "bytes_in,bytes_out", "-x"],
                                           timeout: 5, outputLimit: 4 << 20)
-        guard result.succeeded, let counters = Self.counters(result.stdoutText) else { return nil }
+        guard result.succeeded, !result.stdoutIncomplete, let counters = Self.counters(result.stdoutText) else { return nil }
         return Reading(counters: counters, time: ProcessInfo.processInfo.systemUptime)
     }
 
