@@ -99,13 +99,13 @@ public enum FilesDualPanePlan {
     /// of Swift's few threads.
     static let disk = DispatchQueue(label: "AOM.FilesPane.plan", qos: .userInitiated)
 
-    /// What the Compare window is told about a taken name. Only that window
-    /// reads the stamps; the transfer itself goes by `reviewed`, as before.
+    /// The observations shown in the Compare window and retained through
+    /// approval for only the collided items.
     struct Review: Sendable {
         var taken: [String]
         var reviewed: [String: String]
-        var sources: [Data: AOMFileSlot.Stamp]
-        var destinations: [String: AOMFileSlot.Stamp]
+        var sources: [Data: FileConflictReview.Version]
+        var destinations: [String: FileConflictReview.Version]
         var folderIdentity: String?
     }
 
@@ -120,19 +120,21 @@ public enum FilesDualPanePlan {
         let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
         // Nothing to compare: no more questions to the disk than before.
         guard !taken.isEmpty else { return Review(taken: [], reviewed: [:], sources: [:], destinations: [:]) }
-        var reviewed: [String: String] = [:], destinations: [String: AOMFileSlot.Stamp] = [:]
+        let directory = directoryIdentity(folder)
+        var reviewed: [String: String] = [:], destinations: [String: FileConflictReview.Version] = [:]
         let names = Set(taken)
         for name in names {
             let url = folder.appendingPathComponent(name)
-            reviewed[name] = FileTools.anyIdentity(url)
-            destinations[name] = AOMFileSlot.stamp(url.path)
+            let version = FileConflictReview.Version.read(url)
+            reviewed[name] = version?.legacyIdentity
+            destinations[name] = version
         }
-        var versions: [Data: AOMFileSlot.Stamp] = [:]
+        var versions: [Data: FileConflictReview.Version] = [:]
         for source in sources where names.contains(source.lastPathComponent) {
-            versions[Data(source.path.utf8)] = AOMFileSlot.stamp(source.path)
+            versions[Data(source.path.utf8)] = FileConflictReview.Version.read(source)
         }
         return Review(taken: taken, reviewed: reviewed, sources: versions, destinations: destinations,
-                      folderIdentity: directoryIdentity(folder))
+                      folderIdentity: directory == directoryIdentity(folder) ? directory : nil)
     }
 
     static func lookUpReviewed(_ sources: [URL], in folder: URL, _ answer: @escaping @MainActor (Review) -> Void) {
@@ -165,6 +167,29 @@ public struct FilesTransferJob: Equatable {
     /// modification). A different file under the same name is not moved or
     /// copied over anything; nil (older callers) is not checked.
     var sourceIdentity: String? = nil
+
+    /// Present only for names that appeared in a U2 conflict question.
+    struct ConflictApproval: Equatable {
+        let source: FileConflictReview.Version?
+        let destination: FileConflictReview.Version?
+        let folderIdentity: String?
+
+        func matchesFolder(_ folder: URL) -> Bool {
+            guard let folderIdentity else { return false }
+            return FilesDualPanePlan.directoryIdentity(folder) == folderIdentity
+        }
+
+        func matchesSource(_ url: URL) -> Bool {
+            guard let source else { return false }
+            return FileConflictReview.Version.read(url) == source
+        }
+
+        func matchesDestination(_ url: URL) -> Bool {
+            guard let destination else { return false }
+            return FileConflictReview.Version.read(url) == destination
+        }
+    }
+    var conflictApproval: ConflictApproval? = nil
 
     /// A move on one disk gives it another name, and copies nothing.
     var isRenamed: Bool {
@@ -265,7 +290,7 @@ public final class FilesTransferQueue: ObservableObject {
             let question = FilesDualPanePlan.question(review.taken, in: drop.folder)
             let conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
             task.ask(question, conflictReview: conflictReview) { answer in
-                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: review.reviewed)
+                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), review: review)
             }
         }
     }
@@ -279,12 +304,13 @@ public final class FilesTransferQueue: ObservableObject {
     /// The window came back.
     public func tidy() { tasks.tidy() }
 
-    /// Each source is noted as it is now, off the main thread.
-    private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
+    /// Non-conflicts are noted off the main thread. Collisions keep the
+    /// original observation rather than silently approving a newer file.
+    private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, review: FilesDualPanePlan.Review? = nil) {
         FilesDualPanePlan.disk.async {
             var drop = drop
-            drop.items = Self.batch(drop.sources, to: drop.folder, move: drop.move, choice: choice, reviewed: reviewed,
-                                    sourceFolders: drop.sourceFolders)
+            drop.items = Self.batch(drop.sources, to: drop.folder, move: drop.move, choice: choice,
+                                    reviewed: review?.reviewed ?? [:], sourceFolders: drop.sourceFolders, conflictReview: review)
             AOMMain.async { [drop] in
                 guard !task.state.isEnded else { return }
                 if self.working != nil { task.wait() }
@@ -297,13 +323,26 @@ public final class FilesTransferQueue: ObservableObject {
     /// `sourceFolders`: of what was dropped with them.
     public nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
                                          reviewed: [String: String] = [:], sourceFolders: Set<URL> = []) -> [FilesTransferJob] {
+        batch(sources, to: folder, move: move, choice: choice, reviewed: reviewed, sourceFolders: sourceFolders, conflictReview: nil)
+    }
+
+    nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                                  reviewed: [String: String], sourceFolders: Set<URL> = [],
+                                  conflictReview: FilesDualPanePlan.Review?) -> [FilesTransferJob] {
         let sourceFolders = sourceFolders.union(sources.map { $0.deletingLastPathComponent() })
+        let conflicts = Set(conflictReview?.taken ?? [])
         var route = FilesDualPanePlan.Route(into: folder)
         return sources.compactMap { source in
             guard route.obstacle(source) == nil else { return nil }
+            let approval: FilesTransferJob.ConflictApproval? = conflictReview.flatMap { review in
+                guard conflicts.contains(source.lastPathComponent) else { return nil }
+                return .init(source: review.sources[Data(source.path.utf8)], destination: review.destinations[source.lastPathComponent],
+                             folderIdentity: review.folderIdentity)
+            }
             return FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: sourceFolders, choice: choice,
                                     reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil,
-                                    sourceIdentity: FileTools.anyIdentity(source))
+                                    sourceIdentity: approval == nil ? FileTools.anyIdentity(source) : approval?.source?.legacyIdentity,
+                                    conflictApproval: approval)
         }
     }
 
@@ -435,6 +474,16 @@ public final class FilesTransferQueue: ObservableObject {
         -> (outcome: FilesTransferJob.Outcome, made: URL?, leftover: URL?) {
         let exists: (URL) -> Bool = { FolderRulesSafety.exists($0.path) }
         guard !isCancelled() else { return (.stopped, nil, nil) }
+        let approval = job.conflictApproval
+        let reviewedPath = job.folder.appendingPathComponent(job.source.lastPathComponent)
+        func stillApproved() -> Bool {
+            guard let approval else { return true }
+            return approval.matchesFolder(job.folder) && approval.matchesSource(job.source) && approval.matchesDestination(reviewedPath)
+        }
+        // Skip the actual reviewed conflict, even if the destination has
+        // disappeared while the question was on screen.
+        if approval != nil, job.choice == .skip { return (.skipped, nil, nil) }
+        guard stillApproved() else { return (.failed("The compared source, destination or folder changed. Start a new transfer to review it."), nil, nil) }
         guard exists(job.source) else { return (.failed("it no longer exists"), nil, nil) }
         // 7.53.7 (A20): the file waiting under this name must still be the
         // one that was chosen.
@@ -468,6 +517,7 @@ public final class FilesTransferQueue: ObservableObject {
             return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)), nil, left)
         }
         do {
+            guard stillApproved() else { return (.failed("The compared files changed. Start a new transfer to review them."), nil, nil) }
             if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
             if job.move, replaces { isMoved = try rename(job.source, staging) }
             if !isMoved {
@@ -488,10 +538,29 @@ public final class FilesTransferQueue: ObservableObject {
         let preparedTree = prepared == nil ? nil : FolderCompare.treeSignature(staging, check: .copy, isCancelled: isCancelled)
         if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
         if job.move && !isMoved && preparedTree == nil { return failed("The copy could not be fully checked.") }
+        if let approval {
+            // For a source moved by our own rename, the original name is
+            // now deliberately absent and ctime may have changed. Check
+            // its staged identity instead. If anything is uncertain, keep
+            // the prepared item rather than deleting an unverified name.
+            let folderMatches = approval.matchesFolder(job.folder)
+            let sourceMatches = isMoved
+                ? (approval.source.map { AOMFileSlot.stamp(staging.path) == $0.stamp } ?? false)
+                : approval.matchesSource(job.source)
+            guard folderMatches, sourceMatches, approval.matchesDestination(reviewedPath) else {
+                let message = "The compared files or destination folder changed while preparing the item. Nothing was replaced. Check the original destination for “\(staging.lastPathComponent)” before restoring or removing it."
+                return (.failed(message), nil, nil)
+            }
+        }
         if replaces {
             // 7.53.7 (A19): preparing a large item takes time. The item
             // that goes to the Trash must still be the one reviewed.
-            guard FileTools.anyIdentity(destination) == job.reviewedDestination else {
+            if let approval {
+                guard approval.matchesFolder(job.folder), approval.matchesDestination(destination),
+                      FileTools.anyIdentity(destination) == job.reviewedDestination else {
+                    return (.failed("The compared destination changed. Nothing was replaced; check the original destination for “\(staging.lastPathComponent)”."), nil, nil)
+                }
+            } else if FileTools.anyIdentity(destination) != job.reviewedDestination {
                 return failed("The file in the destination changed while the copy was prepared.")
             }
             // Replace: the reviewed item goes to the Trash, so Put Back works.
@@ -515,6 +584,9 @@ public final class FilesTransferQueue: ObservableObject {
                 return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
             }
             if isCancelled() { return (.stopped, destination, nil) }
+            if let approval, !approval.matchesSource(job.source) || !approval.matchesFolder(job.folder) {
+                return (.failed("The compared source or destination folder changed while it was moved. The original was kept; check the prepared copy."), destination, nil)
+            }
             guard let original, current == original else {
                 return (.failed("It changed while it was moved. The copy is there, and the original was kept."), destination, nil)
             }

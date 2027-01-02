@@ -4,9 +4,35 @@ import Foundation
 /// A snapshot of the exact items in an actual local transfer question. The
 /// inspection is read-only and cannot grant permission to replace anything.
 public struct FileConflictReview: Equatable, Sendable {
+    /// A U2-local observation, not a change to the shared file-slot policy.
+    /// Restoring a file's old mtime after rewriting it does not restore the
+    /// version that the user compared and approved.
+    struct Version: Equatable, Sendable {
+        let stamp: AOMFileSlot.Stamp
+        let changedSeconds: Int
+        let changedNanos: Int
+
+        init(_ info: stat) {
+            stamp = AOMFileSlot.Stamp(info)
+            changedSeconds = info.st_ctimespec.tv_sec
+            changedNanos = info.st_ctimespec.tv_nsec
+        }
+
+        static func read(_ url: URL) -> Version? {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else { return nil }
+            return Version(info)
+        }
+
+        var legacyIdentity: String {
+            "\(stamp.device):\(stamp.file):\(stamp.kind):\(stamp.seconds).\(stamp.nanoseconds)"
+        }
+    }
+
     public struct Side: Equatable, Sendable {
         public let url: URL
-        let stamp: AOMFileSlot.Stamp?
+        let version: Version?
+        var stamp: AOMFileSlot.Stamp? { version?.stamp }
         public var bytes: Int64? { stamp?.size }
         public var date: Date? { stamp.map { Date(timeIntervalSince1970: Double($0.seconds) + Double($0.nanoseconds) / 1e9) } }
         public var kind: String {
@@ -49,9 +75,9 @@ public struct FileConflictReview: Equatable, Sendable {
         let taken = Set(review.taken)
         self.folder = folder; self.folderIdentity = review.folderIdentity
         items = sources.filter { taken.contains($0.lastPathComponent) }.enumerated().map { index, source in
-            Item(id: index, source: Side(url: source, stamp: review.sources[Data(source.path.utf8)]),
+            Item(id: index, source: Side(url: source, version: review.sources[Data(source.path.utf8)]),
                  destination: Side(url: folder.appendingPathComponent(source.lastPathComponent),
-                                   stamp: review.destinations[source.lastPathComponent]))
+                                   version: review.destinations[source.lastPathComponent]))
         }
     }
 
@@ -59,8 +85,8 @@ public struct FileConflictReview: Equatable, Sendable {
     /// with unknown residence is not read in order to answer the question.
     private func resident(_ side: Side) -> Bool {
         var found = stat()
-        guard let expected = side.stamp, expected.kind == S_IFREG,
-              lstat(side.url.path, &found) == 0, AOMFileSlot.Stamp(found) == expected,
+        guard let expected = side.version, expected.stamp.kind == S_IFREG,
+              lstat(side.url.path, &found) == 0, Version(found) == expected,
               found.st_flags & FolderRuleFileReader.datalessFlag == 0,
               let values = try? URL(fileURLWithPath: side.url.path).resourceValues(forKeys: [.volumeIsLocalKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isAliasFileKey]),
               values.volumeIsLocal == true, values.isAliasFile != true,
@@ -70,9 +96,9 @@ public struct FileConflictReview: Equatable, Sendable {
     }
 
     public func stillMatches(_ item: Item) -> Bool {
-        guard let folderIdentity, let av = item.source.stamp, let bv = item.destination.stamp else { return false }
+        guard let folderIdentity, let av = item.source.version, let bv = item.destination.version else { return false }
         return folderIdentity == FilesDualPanePlan.directoryIdentity(folder)
-            && AOMFileSlot.stamp(item.source.url.path) == av && AOMFileSlot.stamp(item.destination.url.path) == bv
+            && Version.read(item.source.url) == av && Version.read(item.destination.url) == bv
     }
 
     /// One explicit inspection, bounded in bytes and time. Owns only the
@@ -130,7 +156,7 @@ public struct FileConflictReview: Equatable, Sendable {
             }
             var afterA = stat(), afterB = stat()
             guard !stopped(), fstat(a.fileDescriptor, &afterA) == 0, fstat(b.fileDescriptor, &afterB) == 0,
-                  AOMFileSlot.Stamp(afterA) == av, AOMFileSlot.Stamp(afterB) == bv, stillMatches(item)
+                  Version(afterA) == item.source.version, Version(afterB) == item.destination.version, stillMatches(item)
             else { return unknown("file changed or the comparison ended") }
             return .init(status: same ? .sameBytes : .different, sourcePreview: preview ? left : nil, destinationPreview: preview ? right : nil)
         } catch { return unknown("read failed, timed out or was cancelled") }
