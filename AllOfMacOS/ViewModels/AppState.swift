@@ -398,6 +398,20 @@ class AppState: ObservableObject {
         save()
     }
 
+    /// Where automations stand in their list (`AutomationFolders`), all in one go.
+    func setFolders(_ folders: [UUID: String?]) {
+        AOMTypingSave.allNow()
+        var preset = currentPreset
+        for var trigger in preset.triggers {
+            guard let folder = folders[trigger.id], trigger.folder != folder else { continue }
+            trigger.folder = folder
+            preset.updateTrigger(trigger)
+            if selectedTrigger?.id == trigger.id { selectedTrigger = trigger }
+        }
+        currentPreset = preset
+        save()
+    }
+
     func toggleTrigger(_ trigger: Trigger) {
         setTriggerEnabled(!trigger.isEnabled, triggerID: trigger.id)
     }

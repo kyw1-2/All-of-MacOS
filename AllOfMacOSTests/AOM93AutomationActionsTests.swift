@@ -33,6 +33,9 @@ final class AOM93AutomationActionsTests: XCTestCase {
             rename: { [weak self] in self?.ran.append("rename \($0.name)") },
             duplicate: { [weak self] in self?.ran.append("duplicate \($0.count)") },
             choose: table ? nil : choose,
+            folders: AutomationFolders.all(in: triggers),
+            move: { [weak self] in self?.ran.append("move \($0.count) \($1 ?? "out")") },
+            newFolder: { [weak self] in self?.ran.append("new folder \($0.count)") },
             delete: { [weak self] in self?.ran.append("delete \($0.count)") }),
             live: { [weak self, preset] in snapshot.current(in: self?.listed ?? [], preset: preset) }).actions
         AOMActionChecks.follow(actions)
@@ -41,7 +44,7 @@ final class AOM93AutomationActionsTests: XCTestCase {
 
     func testOneAutomationHasOneListInOneOrder() throws {
         let actions = try list([trigger("Paste the date")])
-        XCTAssertEqual(actions.map(\.verb), [.run, .turnOff, .pinToToday, .rename, .duplicate, .choose, .delete])
+        XCTAssertEqual(actions.map(\.verb), [.run, .turnOff, .pinToToday, .rename, .duplicate, .choose, .moveTo, .delete])
         XCTAssertTrue(try XCTUnwrap(actions.first).isBound, "⌘↩ runs it while a step is being edited")
         XCTAssertFalse(try list([trigger("Paste the date")], table: true).contains { $0.verb == .choose }, "the table chooses macOS's own way")
         XCTAssertEqual(try list([trigger("A")], isPicked: true).first { $0.verb == .choose }?.title, "Deselect")
@@ -54,7 +57,7 @@ final class AOM93AutomationActionsTests: XCTestCase {
 
     func testOfSeveralOnlyWhatIsDoneToAll() throws {
         let actions = try list([trigger("A"), trigger("B", isOn: false), trigger("C")])
-        XCTAssertEqual(actions.map(\.verb), [.turnOn, .turnOff, .pinToToday, .duplicate, .delete])
+        XCTAssertEqual(actions.map(\.verb), [.turnOn, .turnOff, .pinToToday, .duplicate, .moveTo, .delete])
         XCTAssertEqual(actions.last?.title, "Delete 3 Automations")
         actions.forEach { $0.run() }
         XCTAssertEqual(ran, ["turn 3 true", "turn 3 false", "pin 3 true", "duplicate 3", "delete 3"])

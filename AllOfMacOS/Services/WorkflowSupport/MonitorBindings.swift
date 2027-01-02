@@ -7,7 +7,7 @@ struct MonitorBindings: Equatable {
     var triggers: [Trigger]
     var groups: [ActivationGroup]
     init(_ triggers: [Trigger], groups: [ActivationGroup]) {
-        self.triggers = triggers.map { var runtime = $0; runtime.isFavorite = false; return runtime }
+        self.triggers = triggers.map { var runtime = $0; runtime.isFavorite = false; runtime.folder = nil; return runtime }
         let ids = Set(self.triggers.compactMap(\.activationGroupID))
         // 9.2: a group's name is no business of a monitor's. Each letter of it
         // had all six registered again.

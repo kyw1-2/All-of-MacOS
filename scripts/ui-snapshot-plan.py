@@ -266,6 +266,9 @@ FIXTURES = {
              liveMeters=2, appliedRows=3), "--aom-preview-mix-on", layout=True),
     "automation-filtered": page(2, "Automation", SIZES[0], "automation.filters",
         dict(scope=False, input=True, results=1, selected=False, preview=True), "--aom-preview-automation-filter"),
+    # 9.27: a folder of one's own, and three picked to go into one.
+    "automation-folders": page(2, "Automation", SIZES[1], "automation.filters",
+        dict(scope=False, input=False, results=6, selected=False, preview=False), "--aom-preview-automation-folders"),
     "automation-no-match": page(2, "Automation", SIZES[0], "automation.recovery",
         dict(input=True, search=True, results=0, selected=False, preview=False),
         "--aom-preview-automation-filter", "--aom-preview-automation-no-match"),
