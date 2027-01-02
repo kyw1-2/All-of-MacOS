@@ -349,6 +349,22 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertTrue(bench.desk.asked.isEmpty)
     }
 
+    func testIdlePageCoalescesFootprintsAndRejectsReusedPID() {
+        let bench = Bench("pageMeasurement")
+        defer { bench.close() }
+        bench.desk.holdsMeasurements = true
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { self.t0 }, schedules: false)
+        for _ in 0..<20 { idle.lookForPage() }
+        XCTAssertEqual(bench.desk.measurements.count, 1)
+        bench.desk.apps[0].launchDate = t0
+        bench.desk.measurements.removeFirst()()
+        XCTAssertNil(idle.memory[7], "measurement belongs to a replaced process")
+        idle.lookForPage()
+        bench.desk.measurements.removeFirst()()
+        XCTAssertEqual(idle.memory[7], 1_000)
+    }
+
     func testReviewedManualQuitIsCancelledWhenRuleChanges() {
         let bench = Bench("editedManualQuit")
         defer { bench.close() }

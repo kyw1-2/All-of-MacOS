@@ -64,6 +64,7 @@ final class FocusIdleAppsController: ObservableObject {
     private var screenUse: AnyCancellable?
     private var masterSwitch: NSKeyValueObservation?
     private var evaluationTimer: Timer?
+    private var manualSettleTimer: Timer?
     private var pressureSource: DispatchSourceMemoryPressure?
     /// Actions wait this long after wake or unlock, so the first minutes
     /// back belong to the person.
@@ -135,6 +136,8 @@ final class FocusIdleAppsController: ObservableObject {
     private func activate() {
         guard !isActive else { evaluate(); return }
         isActive = true
+        manualSettleTimer?.invalidate()
+        manualSettleTimer = nil
         tracker = FocusIdleTracker(startedAt: clock(), frontmost: system.frontmostBundleID)
         actionsAllowedAfter = clock()
         guard schedules else { return }
@@ -458,21 +461,34 @@ final class FocusIdleAppsController: ObservableObject {
     /// 9.3.1: with the rules off nothing told that an app asked by hand had
     /// quit, or hadn't: its memory was missing from Freed Today, and one that
     /// had stayed open to save could not be asked again until AOM started anew.
-    private func followQuits() {
-        guard schedules, !pendingQuits.isEmpty else { return }
-        for delay in [5.0, 65.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                MainActor.assumeIsolated { self?.settleQuits() }
+    private func followQuits(after delay: TimeInterval = 5) {
+        guard schedules, !isActive, pendingQuits.values.contains(where: { $0.askedAt != nil }) else { return }
+        let date = clock().addingTimeInterval(delay)
+        if let timer = manualSettleTimer, timer.isValid, timer.fireDate <= date { return }
+        manualSettleTimer?.invalidate()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.manualSettleTimer = nil
+                self?.settleQuits()
             }
         }
+        timer.tolerance = 1
+        RunLoop.main.add(timer, forMode: .common)
+        manualSettleTimer = timer
     }
 
     /// What became of the apps asked to quit while the rules are off. One that
     /// still runs after a minute is free to be asked again.
     func settleQuits() {
         guard !isActive else { return }
-        checkPendingQuits(now: clock())
+        let now = clock()
+        checkPendingQuits(now: now)
         pendingQuits = pendingQuits.filter { !$0.value.reportedStillOpen }
+        // Batch quit requests share one timer, including measurements that
+        // complete after the first request. Don't poll while only measuring.
+        if let oldest = pendingQuits.values.compactMap(\.askedAt).min() {
+            followQuits(after: max(1, min(30, oldest.addingTimeInterval(60).timeIntervalSince(now))))
+        }
     }
 
     // MARK: Memory pressure
@@ -602,12 +618,28 @@ final class FocusIdleAppsController: ObservableObject {
     }
 
     /// Measures the listed apps that run.
+    private var measuringPage = false
+
     private func refreshMemory() {
-        let pids = system.runningApps().filter { app in rules.contains { $0.bundleID == app.bundleID } }.map(\.pid)
+        guard !measuringPage else { return }
+        let wanted = Set(rules.map(\.bundleID))
+        let apps = system.runningApps().filter { wanted.contains($0.bundleID) }
+        let measured = Dictionary(apps.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let pids = Array(measured.keys)
+        measuringPage = true
         system.appFootprints(for: pids) { [weak self] totals in
             guard let self else { return }
-            var updated = self.memory.filter { pids.contains($0.key) }
-            for (pid, bytes) in totals { updated[pid] = bytes }
+            self.measuringPage = false
+            let wanted = Set(self.rules.map(\.bundleID))
+            let live = self.system.runningApps().filter { wanted.contains($0.bundleID) }
+            let valid = Set(live.compactMap { app -> pid_t? in
+                guard let before = measured[app.pid], before.bundleID == app.bundleID,
+                      before.launchDate == app.launchDate else { return nil }
+                return app.pid
+            })
+            let livePIDs = Set(live.map(\.pid))
+            var updated = self.memory.filter { livePIDs.contains($0.key) }
+            for (pid, bytes) in totals where valid.contains(pid) { updated[pid] = bytes }
             guard updated != self.memory else { return }
             self.memory = updated
             self.showRows()
