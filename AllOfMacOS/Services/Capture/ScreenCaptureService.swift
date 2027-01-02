@@ -135,6 +135,33 @@ struct ScreenshotHUDHolds {
     }
 }
 
+/// A display topology change retires every earlier shareable-content fetch.
+/// Within a topology an older completion cannot evict a newer snapshot.
+struct CaptureContentFence {
+    struct Ticket: Equatable {
+        fileprivate let topology: UInt64
+        fileprivate let number: UInt64
+    }
+    private var topology: UInt64 = 0
+    private var issued: UInt64 = 0
+    private var published: UInt64 = 0
+
+    mutating func begin() -> Ticket {
+        issued &+= 1
+        return Ticket(topology: topology, number: issued)
+    }
+
+    mutating func invalidate() { topology &+= 1; published = 0 }
+
+    func isCurrentTopology(_ ticket: Ticket) -> Bool { ticket.topology == topology }
+
+    mutating func publish(_ ticket: Ticket) -> Bool {
+        guard isCurrentTopology(ticket), ticket.number > published else { return false }
+        published = ticket.number
+        return true
+    }
+}
+
 /// Screen capture built on ScreenCaptureKit.
 ///
 /// `SCScreenshotManager` is used rather than the deprecated
@@ -203,44 +230,75 @@ final class ScreenCaptureService {
     // MARK: - Shareable content
 
     private let contentLock = NSLock()
-    /// `sought`: the windows the list was asked for.
-    private var cachedContent: (content: SCShareableContent, fetchedAt: Date, sought: Set<CGWindowID>)?
+    private struct ContentSnapshot {
+        let content: SCShareableContent
+        let fetchedAt: TimeInterval
+        /// Windows this particular list was fetched to account for.
+        let sought: Set<CGWindowID>
+        let ticket: CaptureContentFence.Ticket
+    }
+    private var cachedContent: ContentSnapshot?
+    private var contentFence = CaptureContentFence()
     private var contentRelease: DispatchWorkItem?
     private var screenObserver: NSObjectProtocol?
 
-    private func shareableContent(for windows: Set<CGWindowID> = []) async throws -> SCShareableContent {
+    private func fetchContent(for windows: Set<CGWindowID> = []) async throws -> ContentSnapshot {
         watchScreens()
+        let ticket = contentLock.withLock { contentFence.begin() }
         do {
             // On-screen windows only: an off-screen window has no meaningful
             // pixels to capture, and including them makes the picker noisy.
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             try Task.checkCancellation()
-            contentLock.withLock { cachedContent = (content, Date(), windows) }
-            releaseContentWhenStale()
-            return content
+            let snapshot = ContentSnapshot(content: content, fetchedAt: ProcessInfo.processInfo.systemUptime,
+                                           sought: windows, ticket: ticket)
+            let valid = contentLock.withLock {
+                guard contentFence.isCurrentTopology(ticket) else { return false }
+                if contentFence.publish(ticket) { cachedContent = snapshot }
+                return true
+            }
+            guard valid else { throw CaptureError.captureFailed("The display arrangement changed. Try capturing again.") }
+            releaseContentWhenStale(ticket)
+            return snapshot
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as CaptureError {
+            throw error
         } catch {
             throw CaptureError.captureFailed(error.localizedDescription)
         }
     }
 
+    private func shareableContent(for windows: Set<CGWindowID> = []) async throws -> SCShareableContent {
+        try await fetchContent(for: windows).content
+    }
+
     /// Display-only captures (area, text) don't need a fresh window list:
     /// enumerating every window on the system costs tens to hundreds of ms.
     /// A recent snapshot is reused until the display layout changes.
-    private func displayContent() async throws -> SCShareableContent {
+    private func displaySnapshot() async throws -> ContentSnapshot {
         let cached = contentLock.withLock { cachedContent }
-        if let cached, Date().timeIntervalSince(cached.fetchedAt) < 300 { return cached.content }
-        return try await shareableContent()
+        if let cached, ProcessInfo.processInfo.systemUptime - cached.fetchedAt < 300 { return cached }
+        return try await fetchContent()
     }
 
-    /// 9.3.1: from the first list on. Only an area being selected began to
-    /// watch, so without one a list outlived a display that came or went by up
-    /// to five minutes, and the next full-screen capture was refused.
+    private func displayContent() async throws -> SCShareableContent {
+        try await displaySnapshot().content
+    }
+
+    /// Do not let an older in-flight list repopulate the invalidated cache.
     private func watchScreens() {
         contentLock.withLock {
             guard screenObserver == nil else { return }
             screenObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: nil) { [weak self] _ in
-                    self?.contentLock.withLock { self?.cachedContent = nil }
+                    guard let self else { return }
+                    self.contentLock.withLock {
+                        self.contentFence.invalidate()
+                        self.cachedContent = nil
+                        self.contentRelease?.cancel()
+                        self.contentRelease = nil
+                    }
                 }
         }
     }
@@ -266,14 +324,13 @@ final class ScreenCaptureService {
     /// capture leaves out its two for hours, and had every window of the system
     /// listed for each frame.
     private func displayContent(leavingOut windows: Set<CGWindowID>) async throws -> SCShareableContent {
-        let content = try await displayContent()
-        let cached = contentLock.withLock { cachedContent }
-        // 9.3.1: a list made just before a window came up doesn't tell that it
-        // isn't there. The magnifier enlarged the selection's own dimming, and
-        // a scrolling capture's first picture could hold its controls.
-        let listed = Set(content.windows.map(\.windowID)), knows = windows.isSubset(of: listed.union(cached?.sought ?? []))
-        let age = knows ? cached.map { Date().timeIntervalSince($0.fetchedAt) } ?? .infinity : .infinity
-        guard Self.asksAgain(for: windows, listed: listed, age: age) else { return content }
+        let snapshot = try await displaySnapshot()
+        let listed = Set(snapshot.content.windows.map(\.windowID))
+        // The list, timestamp and sought set must describe the same query.
+        // A second concurrent fetch may have already populated the cache.
+        let knows = windows.isSubset(of: listed.union(snapshot.sought))
+        let age = knows ? ProcessInfo.processInfo.systemUptime - snapshot.fetchedAt : .infinity
+        guard Self.asksAgain(for: windows, listed: listed, age: age) else { return snapshot.content }
         return try await shareableContent(for: windows)
     }
 
@@ -285,18 +342,21 @@ final class ScreenCaptureService {
 
     /// 9.0 (survey 06-4): a list of every window that is too old to use is
     /// let go instead of staying until the next capture.
-    private func releaseContentWhenStale() {
+    private func releaseContentWhenStale(_ ticket: CaptureContentFence.Ticket) {
         let release = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.contentLock.withLock {
-                if let cached = self.cachedContent, Date().timeIntervalSince(cached.fetchedAt) >= 300 { self.cachedContent = nil }
+                if let cached = self.cachedContent, cached.ticket == ticket,
+                   ProcessInfo.processInfo.systemUptime - cached.fetchedAt >= 300 { self.cachedContent = nil }
             }
         }
-        contentLock.withLock {
+        let scheduled = contentLock.withLock {
+            guard cachedContent?.ticket == ticket else { return false }
             contentRelease?.cancel()
             contentRelease = release
+            return true
         }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301, execute: release)
+        if scheduled { DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 301, execute: release) }
     }
 
     /// Starts the ScreenCaptureKit query while the user is still selecting,
