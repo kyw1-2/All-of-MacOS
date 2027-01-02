@@ -95,7 +95,7 @@ struct AOMAIAttachment: Equatable {
                 // document names or URLs outside the intended OCR content.
                 return screenText(text, label: "\(name) window", heading: "Text read from the user's \(name) window (OCR)")
             case .screen:
-                let result = try await service.captureDisplayUnderPointerWithoutAOM()
+                let result = try await service.captureScreenAttachmentWithoutAOM()
                 guard session.allowsRead else { return .failure(changed) }
                 let text = await ClipboardImageText.recognize(result.image, maximumLength: limit)?.text ?? ""
                 guard session.allowsRead else { return .failure(changed) }

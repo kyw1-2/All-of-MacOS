@@ -666,14 +666,56 @@ final class ScreenCaptureService {
         }
     }
 
-    /// 7.4 (@screen): the display under the pointer with AOM's own windows
-    /// (the launcher above it) left out.
+    /// Existing local Vault recognition path. Preserve its capture routing.
     func captureDisplayUnderPointerWithoutAOM() async throws -> CaptureResult {
         let content = try await Self.withDeadline(seconds: 20) { [self] in try await shareableContent() }
         guard let display = Self.displayUnderPointer(in: content.displays) else { throw CaptureError.noDisplays }
         let own = ProcessInfo.processInfo.processIdentifier
         let ids = Set(content.windows.filter { $0.owningApplication?.processID == own }.map(\.windowID))
         return try await captureArea(display.frame, showsCursor: false, pixelSnap: false, excludingWindowIDs: ids)
+    }
+
+    /// Resolve precisely one running application belonging to this process.
+    /// If ScreenCaptureKit cannot identify AOM, do not degrade to an unfiltered
+    /// capture or to a stale list of its individual windows.
+    static func screenAttachmentOwner<App>(in applications: [App], ownPID: pid_t,
+                                           processID: (App) -> pid_t) -> App? {
+        guard ownPID > 0 else { return nil }
+        let matching = applications.filter { processID($0) == ownPID }
+        guard matching.count == 1 else { return nil }
+        return matching.first
+    }
+
+    /// 7.4 (@screen): the display under the pointer, excluding AOM as an app.
+    /// The review window (or another private window) may open after content
+    /// discovery. Per-window IDs cannot exclude windows not yet enumerated.
+    func captureScreenAttachmentWithoutAOM() async throws -> CaptureResult {
+        try await Self.withPrivacyDeadline(seconds: 20) { [self] _ in
+            guard Self.hasPermission else { throw CaptureError.permissionDenied }
+            let content = try await shareableContent()
+            guard let display = Self.displayUnderPointer(in: content.displays) else { throw CaptureError.noDisplays }
+            guard let owner = Self.screenAttachmentOwner(in: content.applications,
+                ownPID: ProcessInfo.processInfo.processIdentifier, processID: { $0.processID }) else {
+                throw CaptureError.captureFailed("AOM could not verify its screen exclusion. Attach the screen again.")
+            }
+            let rect = display.frame
+            let scale = backingScale(for: display)
+            let width = (rect.width * scale).rounded(), height = (rect.height * scale).rounded()
+            guard rect.width >= 1, rect.height >= 1, width.isFinite, height.isFinite,
+                  width >= 1, height >= 1, width <= 150_000_000 / height else {
+                throw CaptureError.captureFailed("The selected canvas is too large.")
+            }
+            // Application exclusion holds even for new AOM windows. Every
+            // suppressed passive HUD also belongs to AOM. No window exceptions.
+            let filter = SCContentFilter(display: display, excludingApplications: [owner], exceptingWindows: [])
+            let config = configuration(sourceRect: CGRect(origin: .zero, size: rect.size),
+                scale: scale, showsCursor: false, pixelSnap: false, hidesShadow: true)
+            guard Self.hasPermission else { throw CaptureError.permissionDenied }
+            let image = try await capture(filter: filter, config: config)
+            try Task.checkCancellation()
+            guard Self.hasPermission else { throw CaptureError.permissionDenied }
+            return CaptureResult(image: image, globalRect: rect, scale: scale, kind: .area)
+        }
     }
 
     /// The frontmost capturable window under the pointer.
