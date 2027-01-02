@@ -182,13 +182,11 @@ struct AutomationListRow: View, Equatable {
                     }
                 }
                 .foregroundStyle(enabled ? AOMColor.text : AOMColor.textGuide)
-                flow
-                if let flowMeta {
-                    Text(flowMeta)
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                // Name and one line of what it does. Scope, last run and the
+                // step-by-step flow belong to the editor on the right.
+                Text(trigger.aomRowDetail)
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Reserve a real, visible More control; it never covers an
@@ -205,7 +203,7 @@ struct AutomationListRow: View, Equatable {
                 .accessibilityLabel("Enable \(trigger.aomListTitle)")
         }
         .padding(.horizontal, AOMSpace.x2)
-        .padding(.vertical, AOMSpace.x2 + AOMSpace.x0_5)
+        .padding(.vertical, AOMSpace.x2)
         .background {
             if isSelected {
                 AOMRowPlate(selected: true)

@@ -5,6 +5,12 @@
 - **Agent Limits is one figure per agent.** The tightest limit is shown with a single bar. The two periods, every reset and the full table stay in the menu bar and Settings, and a reset is written on Today only when a limit is nearly used up.
 - **This Mac is three readings, not five.** Processor, memory and the battery (or storage) sit in a plain section; storage, network and charts stay in System Tools.
 - **Less at once:** Next lists three items before More, Made Today shows four tiles, Recent Activity shows three lines, and both secondary columns are borderless.
+- **Sidebar:** unselected icons use one quiet ink; only the selected page carries its colour. Values such as the last copy time, disk free or a paused/off label leave the row; recording, paused/locked/review and waiting-agent states remain.
+- **Capture:** the photos start higher. Area, Screenshot Modes, Text, Record and More share one tool row; the self-timer moves into More. The redundant "Capture Library" title is gone and filters/actions share one row.
+- **Clipboard:** the board row keeps Open Shelf and Clipboard Tools. Save/Pause History and Hide/Show Contents live in History Options; search and filters share the next row.
+- **Automation:** a list row is its name and one condition/action line. Scope, last run and the full flow stay in the editor/inspector and in the row help.
+- **System Tools:** abnormal readings come first. Favorites and four common toggles lead, remaining toggles are under More Toggles, and the nine category capsules become one Browse Categories menu after the switches.
+- **All Tools and Files:** All Tools uses small monochrome icons and one-line descriptions; Files favorite rows reveal Open/Remove on hover and keep them in the right-click menu and VoiceOver actions.
 
 ## [9.27.0] - 2027-01-02 — Automations in folders
 

@@ -453,13 +453,8 @@ struct ClipboardStudioView: View {
     }
 
     private var clipboardControls: some View {
-        AOMFlowLayout(spacing: AOMSpace.x2) {
+        HStack(spacing: AOMSpace.x2) {
             shelfButton
-            HStack(spacing: AOMSpace.x1) { historyControl }.help(headerHelp)
-            if !preferences.hidesContents {
-                ClipboardVeilSwitch()
-                    .buttonStyle(AOMSoftButtonStyle())
-            }
             clipboardTools
         }
         .accessibilityElement(children: .contain)
@@ -1794,6 +1789,10 @@ struct ClipboardStudioView: View {
                     Divider()
                 }
                 Button("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled") { ClipboardPanelController.shared.show() }
+                Button(preferences.hidesContents ? "Show Contents" : "Hide Contents",
+                       systemImage: preferences.hidesContents ? "eye.slash.fill" : "eye") {
+                    preferences.hidesContents.toggle()
+                }
                 // "History", the page's own word for it; "Recording" is the
                 // screen recorder's (Capture, the status menu).
                 if saving.canResume {

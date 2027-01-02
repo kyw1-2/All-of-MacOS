@@ -27,6 +27,7 @@ struct FilesFavoriteRow: View {
     /// person points at where the folder is now; its place and shortcut stay.
     var relink: (() -> Void)? = nil
     @State private var targeted = false
+    @State private var hovering = false
 
     private var name: String { info.name }
     private var exists: Bool { info.exists }
@@ -137,10 +138,15 @@ struct FilesFavoriteRow: View {
                     AOMIconButton("minus.circle", label: "Remove \(name) from favorites", help: Self.removal, action: remove)
                 }
             }
+            // Quiet until the pointer is on the row; the right-click menu and
+            // VoiceOver actions still carry both commands.
+            .opacity(hovering ? 1 : 0)
+            .allowsHitTesting(hovering)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x0_5)
         .frame(minHeight: AOMSize.rowStandard)
+        .onHover { hovering = $0 }
     }
 }
 

@@ -94,7 +94,14 @@ struct SystemHealthCard: View {
         // Put the common instruments first. Each reading is one named button,
         // with its measured value and state, rather than another icon maze.
         let order: [AOMMacPart] = [.cpu, .memory, .disk, .battery, .heat, .network, .display]
-        let visible = order.filter { plan.meters[$0] != nil }
+        let visible = order.filter { plan.meters[$0] != nil }.sorted { one, other in
+            // An abnormal reading is the reason this section is being read.
+            // Put those first; the rest keep their familiar order.
+            let oneWarns = plan.meters[one]?.level != .normal
+            let otherWarns = plan.meters[other]?.level != .normal
+            if oneWarns != otherWarns { return oneWarns }
+            return (order.firstIndex(of: one) ?? 0) < (order.firstIndex(of: other) ?? 0)
+        }
         return AOMSection("Current readings", detail: "Select a reading for its tools") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.moduleHeader), spacing: AOMSpace.x2, alignment: .leading)],
                       alignment: .leading, spacing: AOMSpace.x1) {

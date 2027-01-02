@@ -76,11 +76,6 @@ private struct AOMTodayAgentRow: View {
             AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
             VStack(alignment: .leading, spacing: 0) {
                 Text(cell.title).aomText(AOMFont.body.weight(.medium), AOMColor.text).truncationMode(.middle)
-                if cell.word == nil, let next = AOMAgentUsage.comesBack(cell), next.isTight {
-                    Text(next.words).aomText(AOMFont.caption.monospacedDigit(), AOMColor.warningText)
-                } else if cell.word != nil, let reason = cell.reason, !reason.isEmpty {
-                    Text(reason).aomText(AOMFont.caption, AOMColor.textGuide)
-                }
             }
             .layoutPriority(-1)
             Spacer(minLength: 0)
@@ -88,6 +83,11 @@ private struct AOMTodayAgentRow: View {
                 Text(cell.canSetUp ? (AgentSetUp.actionTitle(cell.trouble, of: cell.agent) ?? word) : word)
                     .aomText(AOMFont.callout.weight(.medium), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide).fixedSize()
             } else {
+                if let reset = AOMAgentUsage.shortReset(cell) {
+                    Text(reset.words)
+                        .aomText(AOMFont.caption.monospacedDigit(), reset.isTight ? AOMColor.warningText : AOMColor.textGuide)
+                        .fixedSize()
+                }
                 used
             }
         }
@@ -129,6 +129,16 @@ struct AOMTodayBar: View {
 }
 
 extension AOMAgentUsage {
+    /// The next reset, short enough for one row beside the agent's name:
+    /// "resets 07:10" or "resets Tue 06:50" when it is another day.
+    static func shortReset(_ cell: Cell) -> (words: String, isTight: Bool)? {
+        let known = cell.readings.filter { !$0.isOver(at: cell.now) && !$0.isStale(at: cell.now) && $0.resets != nil }
+        let tight = known.max { $0.used < $1.used }
+        guard let limit = tight ?? known.min(by: { ($0.resets ?? .distantFuture) < ($1.resets ?? .distantFuture) }),
+              let resets = limit.resets else { return nil }
+        return ("resets \(AgentLimitsMonitor.clock(resets, now: cell.now))", limit.percent >= 90)
+    }
+
     /// "Weekly limit resets Tue 05:05": of the limit that is nearly used up,
     /// else of the one that begins anew first. Pure.
     static func comesBack(_ cell: Cell) -> (words: String, isTight: Bool)? {

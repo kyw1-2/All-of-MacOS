@@ -323,46 +323,48 @@ struct SystemToolsView: View {
     /// and every search crosses categories, including grouped commands.
     private func overview(_ projection: SystemToolsProjection) -> some View {
         VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-            // Named destinations above the frequently-used controls, so
-            // neither the full catalog nor a category falls below a screen of
-            // switches. They wrap instead of turning into unlabeled icons.
-            AOMSectionTitle("Browse tools", detail: "\(projection.count) available") {
-                Button("All Tools") { openCatalog() }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .accessibilityLabel("Browse all System Tools")
-            }
-            AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
-                ForEach(projection.categories) { group in
-                    let count = projection.groups.first(where: { $0.group == group })?.tools.count ?? 0
-                    let pinned = projection.pinned.filter { $0.group == group }.count
-                    Button { openCategory(group) } label: {
-                        HStack(spacing: AOMSpace.x1) {
-                            Label(group.name, systemImage: group.symbol)
-                            if count + pinned > 0 {
-                                Text("\(count + pinned)")
-                                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
-                            }
-                            Image(systemName: "chevron.right")
-                                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .help(group.overviewDetail)
-                    .accessibilityLabel(group.name)
-                    .accessibilityValue(count + pinned == 0 ? "Details" : "\(count + pinned) tools")
-                    .accessibilityHint("Open the category. " + group.overviewDetail)
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("System Tools categories")
             if !projection.pinned.isEmpty {
                 AOMSectionTitle("Favorites", detail: "\(projection.pinned.count)")
                 grid(projection.pinned)
             }
             if let toggles = projection.groups.first(where: { $0.group == .toggles }), !toggles.tools.isEmpty {
-                AOMSectionTitle("Quick Toggles", detail: "Change common Mac settings")
-                toggleGrid(toggles.tools)
+                let preferred: [SystemToolID] = [.darkMode, .keepAwake, .wifi, .bluetooth]
+                let primary = preferred.compactMap { id in toggles.tools.first { $0.id == id } }
+                let shown = primary.isEmpty ? Array(toggles.tools.prefix(4)) : primary
+                let more = toggles.tools.filter { info in !shown.contains(where: { $0.id == info.id }) }
+                AOMSectionTitle("Quick Toggles", detail: "Common Mac settings") {
+                    if !more.isEmpty {
+                        Menu {
+                            ForEach(more) { info in Button(info.title) { model.run(info.id) } }
+                        } label: {
+                            Label("More Toggles", systemImage: "ellipsis")
+                        }
+                        .menuStyle(.aomSoft)
+                    }
+                }
+                toggleGrid(shown)
+            }
+            // The full catalog is a place to go, not nine equally loud
+            // capsules above the switches people came for.
+            AOMSectionTitle("Browse tools", detail: "\(projection.count) available") {
+                HStack(spacing: AOMSpace.x2) {
+                    Menu {
+                        ForEach(projection.categories) { group in
+                            let count = projection.groups.first(where: { $0.group == group })?.tools.count ?? 0
+                            let pinned = projection.pinned.filter { $0.group == group }.count
+                            Button { openCategory(group) } label: {
+                                Label(count + pinned > 0 ? "\(group.name) · \(count + pinned)" : group.name,
+                                      systemImage: group.symbol)
+                            }
+                        }
+                    } label: {
+                        Label("Browse Categories", systemImage: "square.grid.2x2")
+                    }
+                    .menuStyle(.aomSoft)
+                    Button("All Tools") { openCatalog() }
+                        .buttonStyle(AOMSoftButtonStyle())
+                        .accessibilityLabel("Browse all System Tools")
+                }
             }
         }
     }

@@ -363,11 +363,15 @@ struct AOMDirectoryRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AOMSpace.x3) {
-                AOMIconTile(identity: identity, size: AOMIcon.actionTile)
+            HStack(spacing: AOMSpace.x2) {
+                Image(systemName: identity.symbol)
+                    .font(AOMFont.body.weight(.medium))
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .frame(width: AOMIcon.row, height: AOMIcon.row)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(title).aomText(AOMFont.body.weight(.semibold), AOMColor.text).fixedSize(horizontal: false, vertical: true)
-                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
+                    Text(title).aomText(AOMFont.body.weight(.semibold), AOMColor.text).lineLimit(1)
+                    Text(detail).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1)
                 }
                 Spacer(minLength: AOMSpace.x1)
                 // 8.4 (design-8.4 R4): the shortcut is always shown, not on hover.

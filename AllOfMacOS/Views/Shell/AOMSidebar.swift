@@ -93,7 +93,7 @@ struct AOMSidebar: View, Equatable {
     }
 
     private func foldingHeader(_ title: String, of tabs: [AOMMainTab], open: Bool, pages: String, fold: @escaping () -> Void) -> some View {
-        let held = open ? nil : tabs.contains(selected) ? selected.title : "\(tabs.count)"
+        let held = open ? nil : tabs.contains(selected) ? selected.title : nil
         return Button(action: fold) {
             HStack(spacing: AOMSpace.x1) {
                 sectionHeader(title)
@@ -406,16 +406,15 @@ struct AOMSidebar: View, Equatable {
         case .home: AOMWorkspaceSidebarBadge { AOMSidebarValue(tab: tab) }
         case .gestures:
             if !engineOn { AOMSidebarStatusBadge(text: "Paused", tone: .neutral) }
-        case .capture: AOMLiveSidebarBadge(.recording) { AOMSidebarValue(tab: tab) }
+        case .capture: AOMLiveSidebarBadge(.recording) { EmptyView() }
         case .clipboard:
-            if engineOn { AOMLiveSidebarBadge(.clipboard) { AOMSidebarValue(tab: tab) } }
+            if engineOn { AOMLiveSidebarBadge(.clipboard) { EmptyView() } }
             else { AOMSidebarStatusBadge(text: "Paused").accessibilityLabel("History paused with AOM") }
-        case .audio: AOMLiveSidebarBadge(.audio) { AOMSidebarValue(tab: tab) }
+        case .audio: EmptyView()
         case .folderRules, .textActions, .files, .focus:
             if let module = AOMModule(tab: tab), let status = AOMModuleStatusBoard.status(for: module) {
-                AOMModuleSidebarBadge(status: status) { AOMSidebarValue(tab: tab) }
+                AOMModuleSidebarBadge(status: status) { EmptyView() }
             }
-        case .tools: AOMSidebarValue(tab: tab)
         default: EmptyView()
         }
     }
@@ -503,12 +502,12 @@ struct AOMSidebar: View, Equatable {
                 statusBadge(for: tab)
             }
         } icon: {
-            // The tool's symbol in its own ink, as Finder lists places; macOS
-            // 27 brought colour back to sidebar icons (N015, N019).
+            // Unselected pages use one quiet ink; only the page on screen
+            // carries its tool's colour.
             // The smallest window has room for all thirteen pages only with
             // macOS's small icon: a row is its icon and the list's margins.
             // 9.4: or what the tool last held (`AOMSidebarTile`).
-            AOMSidebarTile(tab: tab, size: short ? AOMIcon.row : AOMIcon.sidebarTile)
+            AOMSidebarTile(tab: tab, selected: isShown(tab), size: short ? AOMIcon.row : AOMIcon.sidebarTile)
         }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .background {

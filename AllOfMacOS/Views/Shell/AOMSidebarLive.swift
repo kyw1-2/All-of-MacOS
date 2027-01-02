@@ -23,11 +23,12 @@ enum AOMSidebarContent {
 /// A page's tile: its icon, or the thing it last held.
 struct AOMSidebarTile: View {
     let tab: AOMMainTab
+    let selected: Bool
     let size: CGFloat
     @AppStorage(AOMSidebarContent.key) private var showsContent = true
 
     var body: some View {
-        if showsContent {
+        if selected && showsContent {
             switch tab {
             case .home: AOMSidebarDayTile(size: size)
             case .clipboard: AOMSidebarClipTile(size: size)
@@ -35,17 +36,18 @@ struct AOMSidebarTile: View {
             default: AOMSidebarGlyph(tab: tab, size: size)
             }
         } else {
-            AOMSidebarGlyph(tab: tab, size: size)
+            AOMSidebarGlyph(tab: tab, size: size, ink: selected ? tab.identity.color : AOMColor.textGuide)
         }
     }
 }
 
-/// The tool's symbol in its own ink.
+/// The tool's symbol, quiet unless its page is selected.
 private struct AOMSidebarGlyph: View {
     let tab: AOMMainTab
     let size: CGFloat
+    var ink: Color? = nil
 
-    var body: some View { AOMToolGlyph(AOMSidebarRoutes.symbol(for: tab), ink: tab.identity.color, size: size) }
+    var body: some View { AOMToolGlyph(AOMSidebarRoutes.symbol(for: tab), ink: ink ?? tab.identity.color, size: size) }
 }
 
 /// A small square holding what was copied: a colour, a picture.
@@ -222,11 +224,6 @@ struct AOMSidebarValue: View {
         if showsContent {
             switch tab {
             case .home: AOMSidebarWaitingValue()
-            case .capture: AOMSidebarCaptureValue()
-            case .clipboard: AOMSidebarClipValue()
-            case .audio: AOMSidebarPlayingValue()
-            case .focus: AOMSidebarFocusValue()
-            case .tools: AOMSidebarDiskValue()
             default: EmptyView()
             }
         }

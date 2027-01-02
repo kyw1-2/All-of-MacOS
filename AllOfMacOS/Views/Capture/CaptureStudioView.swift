@@ -715,22 +715,15 @@ struct CaptureStudioView: View {
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AOMSpace.x2) {
-                    ForEach(shown) { tool in command(tool) }
-                    selfTimerMenu
-                    moreMenu
-                }.fixedSize()
-                HStack(spacing: AOMSpace.x2) {
                     if let area = shown.first { command(area) }
                     screenshotModes(shown)
-                    ForEach(shown.filter { Self.persistentActionIDs.dropFirst().contains($0.id) }) { command($0) }
-                    selfTimerMenu
+                    ForEach(shown.filter { Self.persistentActionIDs.dropFirst().contains($0.id) }) { tool in command(tool) }
                     moreMenu
                 }.fixedSize()
                 VStack(alignment: .leading, spacing: AOMSpace.x2) {
                     HStack(spacing: AOMSpace.x2) {
                         if let area = shown.first { command(area) }
                         screenshotModes(shown)
-                        selfTimerMenu
                     }
                     HStack(spacing: AOMSpace.x2) {
                         ForEach(shown.filter { Self.persistentActionIDs.dropFirst().contains($0.id) }) { command($0) }
@@ -784,27 +777,12 @@ struct CaptureStudioView: View {
         }
     }
 
-    /// 7.48: the Self-Timer and how long it counts (Capture Settings'
-    /// interval). 9.0: one menu; a click used to start it and only a long
-    /// press showed the lengths.
-    private var selfTimerMenu: some View {
-        Menu {
-            Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
-            Divider()
-            AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
-            .pickerStyle(.inline)
-        } label: {
-            Label("\(selfTimerInterval) s", systemImage: "timer")
-        }
-        .menuStyle(.aomSoft)
-        .fixedSize()
-        .accessibilityLabel("Self-Timer")
-        .accessibilityValue("\(selfTimerInterval) seconds")
-        .help("Self-Timer: capture an area after \(selfTimerInterval) seconds")
-    }
-
     private var moreMenu: some View {
         Menu {
+            Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
+            AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
+                .pickerStyle(.inline)
+            Divider()
             ForEach(tools.filter { !Self.tileIDs.contains($0.id) }) { tool in
                 Button { tool.action() } label: { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
             }
@@ -829,20 +807,15 @@ struct CaptureStudioView: View {
             AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: frame.results.count(filter))
         }
         let preview = CaptureLibraryPreview(in: frame.entries, selection: selection)
-        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
-            Text("Capture Library")
-                .aomText(AOMFont.section, AOMColor.text)
-                .accessibilityAddTraits(.isHeader)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x3) {
-                    AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures")
-                        .layoutPriority(1)
-                    libraryActions(preview, compact: false)
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures", wrapsLabels: true)
-                    HStack { Spacer(); libraryActions(preview, compact: true) }
-                }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x3) {
+                AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures")
+                    .layoutPriority(1)
+                libraryActions(preview, compact: false)
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures", wrapsLabels: true)
+                HStack { Spacer(); libraryActions(preview, compact: true) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
