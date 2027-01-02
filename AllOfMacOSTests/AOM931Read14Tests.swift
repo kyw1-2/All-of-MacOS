@@ -240,7 +240,7 @@ final class AOM931Read14Tests: XCTestCase {
         XCTAssertFalse(blank.isError)
         XCTAssertTrue(blank.text.contains("fixture row"))
         let params: [String: Any] = ["name": "search", "arguments": ["bad type"]]
-        let answer = await ClipboardMCPHandler.respond(to: ["id": 1, "method": "tools/call", "params": params], store: store)
+        let answer = await ClipboardMCPHandler.respond(to: ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params], store: store)
         XCTAssertEqual((answer?["result"] as? [String: Any])?["isError"] as? Bool, true)
         await store.flush()
     }

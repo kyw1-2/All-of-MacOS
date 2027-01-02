@@ -47,7 +47,8 @@ final class MCPIngressBudgetTests: XCTestCase {
 
     func testStreamFrameRejectsInvalidUTF8AndMoreThanOneAdmittedBatch() {
         var frames = ClipboardMCPLines(limit: 128)
-        XCTAssertNil(frames.append([0x22, 0xff, 0x22, 0x0a][...]))
+        let invalid: [UInt8] = [0x22, 0xff, 0x22, 0x0a]
+        XCTAssertNil(frames.append(invalid[...]))
         var limited = ClipboardMCPLines(limit: 128)
         XCTAssertNil(limited.append(Array("a\nb\nc\n".utf8)[...], maximumLines: 2))
         var ordinary = ClipboardMCPLines(limit: 128)
