@@ -463,9 +463,8 @@ enum ExtendedActions {
 
     private static func runScript(kind: String, source: String, timeout: Double, owner: UUID?, _ completion: @escaping (Bool) -> Void) {
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { log("Script is empty"); completion(false); return }
-        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout, owner: owner) { code, output, timedOut in
+        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout, owner: owner) { code, _, timedOut in
             log(timedOut ? "Script timed out" : "Script completed (exit \(code))", error: code != 0 || timedOut)
-            if code != 0, !output.isEmpty { log(String(output.prefix(300))) }
             completion(code == 0 && !timedOut)
         }
     }

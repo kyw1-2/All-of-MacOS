@@ -516,12 +516,27 @@ enum AOMAISSE {
         return String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
     }
 
+    // Provider errors may echo the rejected credential, including custom
+    // keys without a recognisable prefix. Check before shortening the text.
+    static func safeMessage(_ message: String, request: URLRequest?) -> String {
+        guard message.utf8.count <= 65_536 else { return "The provider returned an oversized error." }
+        let authorization = request?.value(forHTTPHeaderField: "Authorization")
+        let bearer = authorization.flatMap { $0.hasPrefix("Bearer ") ? String($0.dropFirst(7)) : nil }
+        // The local proxy accepts this public placeholder without a key.
+        let apiKey = request?.value(forHTTPHeaderField: "x-api-key")
+        let key = apiKey == "local" ? bearer : (apiKey ?? bearer)
+        if let key, !key.isEmpty, message.contains(key) {
+            return "The provider returned an error containing the API key. Check the key in Settings › AI & Agents."
+        }
+        return ClipboardSecretScanner.containsAISecret(inText: message) ? ClipboardSecretScanner.placeholder : message
+    }
+
     /// The message of an error body (`{"error":{"message":…}}`), else the text.
-    static func errorMessage(_ body: String, status: Int) -> String {
+    static func errorMessage(_ body: String, status: Int, request: URLRequest? = nil) -> String {
         if let object = json(body) {
-            if let error = object["error"] as? [String: Any], let message = error["message"] as? String { return message }
+            if let error = object["error"] as? [String: Any], let message = error["message"] as? String { return safeMessage(message, request: request) }
             // Ollama's own errors are only a sentence (9.3.1).
-            if let message = (object["message"] ?? object["error"]) as? String, !message.isEmpty { return message }
+            if let message = (object["message"] ?? object["error"]) as? String, !message.isEmpty { return safeMessage(message, request: request) }
         }
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         switch status {
@@ -529,7 +544,7 @@ enum AOMAISSE {
         case 403: return "Access denied (403)."
         case 404: return "Not found (404) — check the model name and address in Settings › AI & Agents."
         case 429: return "Rate limited (429). Try again in a moment."
-        default: return trimmed.isEmpty ? "HTTP \(status)" : String(trimmed.prefix(300))
+        default: return trimmed.isEmpty ? "HTTP \(status)" : String(safeMessage(trimmed, request: request).prefix(300))
         }
     }
 
@@ -682,7 +697,7 @@ enum AOMAIClient {
         let (data, response) = try await session(for: request).data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            throw AOMAIError(message: AOMAISSE.errorMessage(String(decoding: data, as: UTF8.self), status: status))
+            throw AOMAIError(message: AOMAISSE.errorMessage(String(decoding: data, as: UTF8.self), status: status, request: request))
         }
         return parseModels(data, provider: provider)
     }
@@ -837,7 +852,7 @@ extension AOMAIClient {
                 body += line + "\n"
                 if body.count > 4000 { break }
             }
-            throw AOMAIError(message: AOMAISSE.errorMessage(body, status: status))
+            throw AOMAIError(message: AOMAISSE.errorMessage(body, status: status, request: request))
         }
         return bytes
     }
@@ -900,7 +915,8 @@ extension AOMAIClient {
                                 .joined(separator: " · ")))
                             let result = await AOMAILocalTools.run(call.name, arguments: call.arguments, scope: scope)
                             // 7.3: the log keeps the tool and outcome, not queries, paths or text.
-                            GestureLog.shared.logFromAnyThread("Ask AI tool \(call.name): \(result.isError ? "refused or failed" : "ok")", level: .action)
+                            let tool = scope.toolNames.contains(call.name) ? call.name : "unknown"
+                            GestureLog.shared.logFromAnyThread("Ask AI tool \(tool): \(result.isError ? "refused or failed" : "ok")", level: .action)
                             if !result.used.isEmpty { continuation.yield(.used(result.used)) }
                             activity.append(result.summary)
                             continuation.yield(.notice(activity.suffix(3).joined(separator: " · ")))
@@ -915,6 +931,8 @@ extension AOMAIClient {
                     continuation.finish()
                 } catch let error as URLError {
                     continuation.finish(throwing: AOMAIError(message: describe(error, url: base.url)))
+                } catch let error as AOMAIError {
+                    continuation.finish(throwing: AOMAIError(message: AOMAISSE.safeMessage(error.message, request: base)))
                 } catch {
                     continuation.finish(throwing: error)
                 }
