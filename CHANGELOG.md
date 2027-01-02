@@ -1,3 +1,44 @@
+## [9.25.0] - 2027-01-02 — Easier to find, checked before acting
+
+### Main window
+
+The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.
+
+- **All Tools** has its own row in the sidebar, under Today, and an item in the View menu. Pages and the smaller utilities are listed together by what you want to do, and search covers both.
+- **Today** says every permission that is missing, not only the first, and never folds something urgent away. Quick actions have room for their whole names and keys.
+- **Files** is in four parts: Workspace, File Tools, Finder & Setup and Activity. All thirty tools are on the page and can be searched.
+- **Automation**: the name, Run and the parts (Steps, Runs, Options) stay in place while the steps scroll. Runs lists what happened before, a run that is going can be opened from any part, and a missing permission or a pause shows over the whole page.
+- **Folder Rules**: a rule has two parts, its settings and what it would match, with a file test beside them. A narrow window shows the list and the rule one after the other. Three or more things that need you fold into one line.
+- **Focus** is in five parts: session, timers, break reminders, apps and memory, activity. The plan says when it will end.
+- **Window Tiling and Menu Bar**: windows and icons can also be handled as a list beside the map and the lanes. Every Menu Bar setting is named on the page.
+- **Clipboard, Capture and Text Actions**: a text action shows its keys and a preview in the list, ⌘F searches them, and the actions for a clip are named.
+- **Audio**: devices by task (everyday sound, microphone, system, advanced). The headphone curve says whether it is really applied to what plays.
+- **System Tools** opens on the current readings. A battery value macOS didn't confirm says so.
+- **Recap**: the kind of recap and the period are on the page, and the event log is one press away.
+- **Settings**: AI & Agents has the questions you ask and the agents' usage side by side, with the accounts under Manage Accounts. Advanced is called Data & Backup.
+
+### Eight everyday tools
+
+Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
+
+- **Clipboard › Save as File, Drag as File**: a picture or text from the history becomes a file, without opening another app first. Locked and private items aren't offered.
+- **Compare in the question about a taken name**: when a file is already there, Compare shows whether the two are the same, and the two texts or pictures side by side, before you choose Keep Both, Skip or Replace.
+- **Files › Download Source**: shows the addresses macOS noted when a file was downloaded. Nothing is opened until you choose to, and the part of an address that can hold a key is left out.
+- **Prepare Sharing Copies**, in Check Submission, the picture editor and the launcher: makes new PNG copies of pictures and checks the known details for place, time and device. The originals stay as they are. It doesn't promise that nothing private is left in the picture.
+- **Capture › Review Text Before Copying**: shows the part of the screen beside the words that were read, so a wrong number can be corrected first. Capture Text works as before.
+- **Eject**: shows the disk, what macOS answered, and AOM's own copies and backups that use that disk. It never forces a disk out.
+- **Diagnostics › Explain This Shortcut**: watches one of AOM's own shortcuts for 20 seconds and shows what became of a press. The shortcut still does its work meanwhile.
+- **Network Connections** has three lists: connected, listening, and the traffic of the last seconds by app.
+
+### Reliability
+
+- **Files and search**: a ZIP extraction checks that its chosen destination is still the same folder, carries the downloaded archive's quarantine information to its extracted files, and refuses a damaged filename index. Recent Downloads reads wait their turn, and the daily count includes items outside the short list.
+- **Clipboard and agents**: local MCP reads have bounded admission; invalid requests don't run tools, and a disconnected or revoked connection can't start a queued response. AI screen attachments are dropped when the screen session changes, and raw window titles aren't sent.
+- **Text Actions and gestures**: an edit checks the original selection before replacing it. A mouse drag stopped by a pause or changed binding cannot resume from the old press.
+- **Window and menu bar state**: a saved layout isn't replaced by a partial read, and a menu item or window from a process that has since closed isn't acted on as if it were the new process.
+- **Script Runner** keeps a place occupied until the helper's work has actually ended. An interrupted connection alone doesn't make room for another process.
+- **Sound and system readings**: an AirPlay restart starts a new timing baseline; tap-buffer estimates belong to the current route, and CPU/memory warnings use current valid observations instead of stale counters.
+
 ## [9.22.0] - 2027-01-02 — Half an answer isn't one
 
 Looked through what AOM does with an answer that came late, came only in part, or belonged to an earlier question.

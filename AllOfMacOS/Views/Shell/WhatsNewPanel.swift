@@ -29,6 +29,30 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.25
+        Item(version: "9.25.0", symbol: "square.grid.2x2", title: "All Tools in the Sidebar",
+             detail: "Every page and utility, listed by what you want to do, in a row of its own under Today.",
+             note: "New"),
+        Item(version: "9.25.0", symbol: "rectangle.split.1x2", title: "Each Page Shows Its Parts",
+             detail: "Files, Focus, automations, folder rules and Menu Bar name what they hold near the top, so less waits further down or in a menu.",
+             note: "Improved"),
+        Item(version: "9.25.0", symbol: "gearshape", title: "AI & Agents, Data & Backup",
+             detail: "Two Settings pages have names that say what is in them. Agent accounts and their usage are in the first.",
+             note: "Renamed"),
+        Item(version: "9.25.0", symbol: "doc.badge.plus", title: "Clips as Files, Pictures Ready to Share",
+             detail: "Save a picture or text from the clipboard as a file, or drag it into an app. Prepare Sharing Copies makes new pictures and checks known place and camera details."),
+        Item(version: "9.25.0", symbol: "doc.on.doc", title: "Compare Before You Replace",
+             detail: "When a name is taken, Compare shows whether the two files match when it can verify them. Download Source shows where a file came from."),
+        Item(version: "9.25.0", symbol: "text.viewfinder", title: "Check Screen Text Before It Is Copied",
+             detail: "Review Text Before Copying shows the picture beside the words, so you can correct a number first."),
+        Item(version: "9.25.0", symbol: "questionmark.circle", title: "Why It Didn't Work",
+             detail: "Eject tells you what macOS said, Explain This Shortcut shows what became of a press, and Network Connections shows open ports and traffic too."),
+        Item(version: "9.25.0", symbol: "checkmark.shield", title: "Check Again Before Acting",
+             detail: "ZIP destinations, selected text, saved layouts and menu-bar items are checked against the files, windows and apps that were actually selected.",
+             note: "Improved"),
+        Item(version: "9.25.0", symbol: "waveform.path.ecg", title: "Readings Belong to the Current Session",
+             detail: "Recent files, sound timing, CPU and memory readings use their current observations, and agents stop getting replies from a retired connection.",
+             note: "Improved"),
         // 9.22
         Item(version: "9.22.0", symbol: "lock.rotation", title: "Two-Factor Codes Lock with the Screen",
              detail: "The codes lock as soon as your screen does, and a QR scan that was still running then adds nothing.",
