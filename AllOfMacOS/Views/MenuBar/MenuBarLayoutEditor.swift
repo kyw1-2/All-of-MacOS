@@ -1664,6 +1664,7 @@ enum MenuBarMapCursor {
     static func retained(_ id: String, from previous: [MenuBarLayoutItem], to current: [MenuBarLayoutItem]) -> Bool {
         guard let before = previous.first(where: { $0.id == id })?.item,
               let after = current.first(where: { $0.id == id })?.item,
+              before.process == after.process, before.scanComplete, after.scanComplete,
               before.axIdentifier == after.axIdentifier, before.identifierIsUnique == after.identifierIsUnique else { return false }
         if let stable = before.stableKey { return stable == after.stableKey }
         return after.stableKey == nil && before.siblings == after.siblings && before.baseName == after.baseName

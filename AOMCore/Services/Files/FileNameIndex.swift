@@ -206,19 +206,56 @@ public final class FileNameIndex: @unchecked Sendable {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped), data.count > 56, Array(data.prefix(8)) == Self.mark else { return nil }
         let numbers = data.withUnsafeBytes { bytes in (0..<6).map { UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: 8 + $0 * 8, as: UInt64.self)) } }
         let stride = MemoryLayout<Folder>.stride
-        guard numbers[4] > 0, numbers[4] < UInt64(UInt32.max), numbers[5] < UInt64(UInt32.max) else { return nil }
+        guard numbers[4] > 0, numbers[4] < UInt64(UInt32.max), numbers[5] < UInt64(UInt32.max),
+              let total = Int(exactly: numbers[2]), let closed = Int(exactly: numbers[3]),
+              numbers[2] <= numbers[5] / 2, numbers[3] <= numbers[4] else { return nil }
         let table = 56 + Int(numbers[4]) * stride
         guard data.count == table + Int(numbers[5]) else { return nil }
         let folders = [Folder](unsafeUninitializedCapacity: Int(numbers[4])) { buffer, count in
             data.copyBytes(to: UnsafeMutableRawBufferPointer(buffer), from: 56..<table)
             count = Int(numbers[4])
         }
-        // Each folder is in one before it, and its name is among the names: a
-        // damaged file must not send a search in circles.
-        guard folders[0].parent == Self.none, folders.indices.dropFirst().allSatisfy({
-            Int(folders[$0].parent) < $0 && UInt64(folders[$0].name) < numbers[5] && folders[$0].start >= folders[$0 - 1].start
-        }), UInt64(folders[folders.count - 1].start) <= numbers[5] else { return nil }
-        self.init(root: "", folders: folders, names: data[table...], event: numbers[0], made: Date(timeIntervalSince1970: Double(numbers[1])),
-                  count: Int(numbers[2]), closed: Int(numbers[3]))
+        let names = data[table...]
+        guard Self.validTable(folders, names: names) else { return nil }
+        self.init(root: "", folders: folders, names: names, event: numbers[0], made: Date(timeIntervalSince1970: Double(numbers[1])),
+                  count: total, closed: closed)
+    }
+
+    /// Validate the mapped representation without unpacking the entire
+    /// index into path strings. Every directory points to a unique folder
+    /// name in its own parent's range, and no search reads a missing final
+    /// delimiter or an offset that splits a packed name.
+    private static func validTable(_ folders: [Folder], names: Data) -> Bool {
+        guard let first = folders.first, first.parent == none, first.start == 0,
+              first.name == 0 else { return false }
+        return names.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self), count = bytes.count
+            func delimiter(_ byte: UInt8) -> Bool { byte == 0 || byte == slash }
+            guard count == 0 || delimiter(bytes[count - 1]) else { return false }
+            var previous = 0
+            for folder in folders {
+                let start = Int(folder.start)
+                guard start >= previous, start <= count,
+                      start == 0 || delimiter(bytes[start - 1]) else { return false }
+                previous = start
+            }
+            var used = Set<UInt32>()
+            for index in folders.indices.dropFirst() {
+                let folder = folders[index], parent = Int(folder.parent)
+                guard parent < index, used.insert(folder.name).inserted else { return false }
+                let from = Int(folders[parent].start)
+                // Parent always precedes this row, so the next offset exists.
+                let to = Int(folders[parent + 1].start), name = Int(folder.name)
+                guard name >= from, name < to, name == from || delimiter(bytes[name - 1]),
+                      !delimiter(bytes[name]) else { return false }
+                var end = name
+                while end < to, !delimiter(bytes[end]) { end += 1 }
+                guard end < to, bytes[end] == slash else { return false }
+                // These cannot be names returned by readdir's recorded
+                // entries. A damaged directory record cannot climb upward.
+                if bytes[name] == 46 && (end - name == 1 || (end - name == 2 && bytes[name + 1] == 46)) { return false }
+            }
+            return true
+        }
     }
 }

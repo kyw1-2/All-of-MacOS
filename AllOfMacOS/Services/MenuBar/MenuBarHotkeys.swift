@@ -177,8 +177,9 @@ enum MenuBarHotkeys {
 
     @MainActor
     private static func perform(_ entry: MenuBarLayoutItem, activation: Activation, ticket: MenuBarInputTicket) {
+        guard entry.item.scanComplete, entry.item.process?.isCurrent == true else { return }
         MenuBarHider.shared.reveal(entry.item, section: entry.section) {
-            guard ticket.current, !ScreenLock.isLocked else { return }
+            guard ticket.current, !ScreenLock.isLocked, entry.item.process?.isCurrent == true else { return }
             switch activation {
             case .justShow: break
             case .leftClick: AOMMenuShelfController.shared.activate(entry.item, retry: "Press the key again.")
@@ -192,8 +193,10 @@ enum MenuBarHotkeys {
 /// place is read again first, since showing it may have moved it.
 enum MenuBarClick {
     static func match(_ item: AOMMenuShelfItem, in snapshot: AOMMenuShelfProbe.Snapshot) -> AOMMenuShelfItem? {
-        guard snapshot.appsLeft == 0 else { return nil }
-        let live = snapshot.items.filter { $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID }
+        guard snapshot.appsLeft == 0, item.scanComplete else { return nil }
+        let live = snapshot.items.filter {
+            $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID && $0.process == item.process && $0.scanComplete
+        }
         if let key = item.stableKey {
             let matches = live.filter { $0.stableKey == key }
             return matches.count == 1 ? matches.first : nil
@@ -208,7 +211,8 @@ enum MenuBarClick {
             let fresh = match(item, in: AOMMenuShelfProbe.snapshot(apps: apps, deadline: 1.0))
             guard ticket.current, !ScreenLock.isLocked else { return }
             // Only where it is now: an old position may be another app's icon.
-            guard let frame = fresh?.frame, ticket.contains(frame) else {
+            guard let fresh, fresh.process?.isCurrent == true, let frame = fresh.frame, ticket.contains(frame),
+                  AXIsProcessTrusted() else {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { GestureHUD.shared.show(title: item.displayName, detail: "Isn't on screen right now; press the key again.", kind: .unsupported) }
                 }
@@ -221,6 +225,10 @@ enum MenuBarClick {
             let up: CGEventType = right ? .rightMouseUp : .leftMouseUp
             let button: CGMouseButton = right ? .right : .left
             let original = CGEvent(source: nil)?.location
+            // Validate just before a new mouse-down; always send its matching
+            // release if it was posted, even if the target moves afterwards.
+            guard ticket.current, fresh.process?.isCurrent == true, AXIsProcessTrusted(),
+                  !ScreenLock.isLocked, !CGEventSource.buttonState(.combinedSessionState, button: button) else { return }
             for type in [down, up] {
                 let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button)
                 if option { event?.flags = .maskAlternate }

@@ -36,6 +36,15 @@ enum TextActionPasteboard {
         return true
     }
 
+    /// At the point of an explicit Text Actions edit, ask the precise
+    /// screen and secure-input state. The two existing selection readers
+    /// keep their shared isReading gate and their own restoration policy.
+    static func canAct(from app: NSRunningApplication) -> Bool {
+        AXIsProcessTrusted() && !app.isTerminated && !ScreenLock.isLocked
+            && !IsSecureEventInputEnabled()
+            && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+    }
+
     /// Holds AOM's clipboard history; call the returned closure to let it go.
     /// A pause the person set stays as it was.
     static func holdHistory(originalWasRestored: @escaping () -> Bool = { true }) -> () -> Void {
@@ -141,6 +150,72 @@ enum TextActionPasteboard {
         }
     }
 
+    typealias PasteAuthorization = @MainActor (@escaping @MainActor (Bool) -> Void) -> Void
+
+    /// A contextual replacement differs from ordinary dictation. Snapshot
+    /// using main's existing bounded policy and verify the original selection
+    /// before publishing transformed text. Never fall through to unverified
+    /// typing after the snapshot or authorization failed.
+    static func pasteVerified(_ text: String, into app: NSRunningApplication,
+                              shouldContinue: @escaping @MainActor () -> Bool,
+                              authorizePress: @escaping PasteAuthorization,
+                              completion: @escaping (Bool) -> Void) {
+        guard !text.isEmpty, !isReading, shouldContinue(), canAct(from: app) else {
+            completion(false); return
+        }
+        let pasteboard = NSPasteboard.general
+        let before = pasteboard.changeCount
+        guard let saved = PasteboardSnapshot.bounded(pasteboard), pasteboard.changeCount == before else {
+            completion(false); return
+        }
+        var consumedAuthorization = false
+        @MainActor func authorized(_ allowed: Bool) {
+            guard !consumedAuthorization else { return }
+            consumedAuthorization = true
+            // The slow selection check has finished: no new clipboard item
+            // was exposed while waiting for the other process to answer.
+            guard allowed, !isReading, shouldContinue(), canAct(from: app),
+                  pasteboard.changeCount == before else { completion(false); return }
+            // Use the same reservation as both main's existing readers
+            // while our temporary item is present; no reader may mistake
+            // the transformed text for the user's original clipboard.
+            isReading = true
+            var restored = true
+            let release = holdHistory(originalWasRestored: { restored })
+            @MainActor func finish(_ ok: Bool) {
+                isReading = false
+                release()
+                completion(ok)
+            }
+            guard shouldContinue(), pasteboard.changeCount == before else {
+                restored = pasteboard.changeCount == before
+                finish(false); return
+            }
+            pasteboard.clearContents()
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            item.setData(Data(), forType: transientType)
+            guard pasteboard.writeObjects([item]) else {
+                restored = saved.restore(to: pasteboard)
+                finish(false); return
+            }
+            let ours = pasteboard.changeCount
+            guard shouldContinue(), canAct(from: app), pasteboard.changeCount == ours, press(keyV, in: app) else {
+                restored = pasteboard.changeCount == ours && saved.restore(to: pasteboard)
+                finish(false); return
+            }
+            // Send once immediately after authorization, and restore only
+            // our own revision after the app has had time to read it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                MainActor.assumeIsolated {
+                    restored = pasteboard.changeCount == ours && saved.restore(to: pasteboard)
+                    finish(true)
+                }
+            }
+        }
+        authorizePress(authorized)
+    }
+
     /// A normal copy: the person asked for this text on the clipboard, so
     /// clipboard history keeps it like any copy.
     @discardableResult
@@ -151,12 +226,28 @@ enum TextActionPasteboard {
 
     /// Copies the selection the way the app would (keeping its formatting) by
     /// pressing ⌘C there; writes the plain text when the app does not respond.
-    static func copySelection(_ selection: TextSelection, in app: NSRunningApplication?, completion: @escaping (Bool) -> Void) {
+    static func copySelection(_ selection: TextSelection, in app: NSRunningApplication?,
+                              isCancelled: @escaping () -> Bool = { false }, completion: @escaping (Bool) -> Void) {
+        guard !isReading, !isCancelled(), let app, canAct(from: app) else { completion(false); return }
         let pasteboard = NSPasteboard.general
         let before = pasteboard.changeCount
-        guard let app, press(keyC, in: app) else { completion(copy(selection.text)); return }
+        guard press(keyC, in: app) else {
+            guard !isCancelled(), canAct(from: app), pasteboard.changeCount == before else { completion(false); return }
+            completion(copy(selection.text)); return
+        }
         waitForChange(from: before, timeout: 0.5) { changed in
-            if changed, pasteboard.string(forType: .string)?.isEmpty == false { completion(true); return }
+            guard !isReading, !isCancelled(), canAct(from: app) else { completion(false); return }
+            if changed {
+                let version = pasteboard.changeCount
+                let types = pasteboard.types?.map(\.rawValue) ?? []
+                guard !types.contains("com.apple.is-remote-clipboard"),
+                      AOMPasteboardPrivacy.markerTypes.isDisjoint(with: types),
+                      pasteboard.string(forType: .string)?.isEmpty == false,
+                      pasteboard.changeCount == version else { completion(false); return }
+                completion(true); return
+            }
+            // A pending older copy may not overwrite the user's new item.
+            guard pasteboard.changeCount == before else { completion(false); return }
             completion(copy(selection.text))
         }
     }

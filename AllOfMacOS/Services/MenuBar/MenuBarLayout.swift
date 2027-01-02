@@ -50,13 +50,33 @@ enum MenuBarLayoutPolicy {
     /// An ordinal can belong to a different icon after a rescan. A retry
     /// needs one unique, live match from the original process.
     static func match(_ item: AOMMenuShelfItem, in items: [AOMMenuShelfItem]) -> AOMMenuShelfItem? {
-        let sameApp = items.filter { $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID }
+        guard item.scanComplete else { return nil }
+        let sameApp = items.filter {
+            $0.pid == item.pid && $0.ownerBundleID == item.ownerBundleID && $0.scanComplete
+                && $0.process == item.process
+        }
         if let key = item.stableKey {
             let matches = sameApp.filter { $0.stableKey == key }
             return matches.count == 1 ? matches.first : nil
         }
         guard item.siblings == 1, sameApp.count == 1, sameApp.first?.siblings == 1 else { return nil }
         return sameApp.first
+    }
+
+    /// A first-run migration is global, unlike recording a confirmed new app.
+    /// Never consume the seed flag (or preempt migration with defaults) on a
+    /// partial read. Once a migration is no longer pending, independently
+    /// complete app observations may be persisted even if an unrelated app
+    /// missed the global deadline.
+    struct Persistence: Equatable {
+        let seed: Bool
+        let rememberApps: Bool
+    }
+    static func persistence(current: Bool, complete: Bool, arrangementUnchanged: Bool,
+                            migrationPending: Bool, seedGeometryAvailable: Bool) -> Persistence {
+        guard current, arrangementUnchanged else { return Persistence(seed: false, rememberApps: false) }
+        let seed = migrationPending && complete && seedGeometryAvailable
+        return Persistence(seed: seed, rememberApps: !migrationPending || seed)
     }
 
     /// Which lane an item is in, from where it sits against AOM's dividers.
@@ -82,6 +102,11 @@ enum MenuBarLayoutPolicy {
     static func lockedReason(_ item: AOMMenuShelfItem, ownPID: pid_t, native: Bool = false) -> String? {
         if isHiderControl(item, ownPID: ownPID) { return "AOM's own control" }
         if native {
+            // No application-level persistence key if this is a transient
+            // process without a bundle ID.
+            if item.ownerBundleID.isEmpty || item.ownerBundleID.hasPrefix("pid:") {
+                return "This app has no stable bundle identifier"
+            }
             // macOS 27 hides by app and always keeps its own items.
             if MenuBarSectionStore.systemOwners.contains(item.ownerBundleID) { return "macOS keeps its own items visible" }
             if item.pid == ownPID { return "All of MacOS stays visible (the hide arrow is its switch)" }
@@ -149,7 +174,8 @@ enum MenuBarLayoutPolicy {
 enum MenuBarCommandDrag {
     /// Blocks for about half a second; call off the main thread. Returns the
     /// pointer where it was.
-    static func perform(from start: CGPoint, to end: CGPoint, ticket: MenuBarInputTicket) -> Bool {
+    static func perform(from start: CGPoint, to end: CGPoint, ticket: MenuBarInputTicket,
+                        ownersCurrent: () -> Bool) -> Bool {
         let source = CGEventSource(stateID: .combinedSessionState)
         // Gemini 7.9: no 250 ms freeze of the real mouse after the warp back.
         source?.localEventsSuppressionInterval = 0
@@ -174,18 +200,18 @@ enum MenuBarCommandDrag {
             // 7.27: tagged, so AOM's ⌘-drag trigger ignores its own drag.
             SyntheticInput.post(event, tap: .cghidEventTap)
         }
-        guard ticket.current, !ScreenLock.isLocked, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return false }
+        guard ticket.current, ownersCurrent(), AXIsProcessTrusted(), !ScreenLock.isLocked, !CGEventSource.buttonState(.combinedSessionState, button: .left) else { return false }
         CGWarpMouseCursorPosition(start)
         mouse(.mouseMoved, start, command: false)
         usleep(40_000)
-        guard ticket.current else { return false }
+        guard ticket.current, ownersCurrent(), AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         key(true)
         defer {
             key(false)
             if let original, ticket.current { CGWarpMouseCursorPosition(original) }
         }
         usleep(40_000)
-        guard ticket.current, !ScreenLock.isLocked else { return false }
+        guard ticket.current, ownersCurrent(), AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         mouse(.leftMouseDown, start)
         var last = start
         defer {
@@ -195,14 +221,14 @@ enum MenuBarCommandDrag {
         usleep(90_000)
         let steps = 14
         for step in 1...steps {
-            guard ticket.current else { return false }
+            guard ticket.current, ownersCurrent(), AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
             let t = CGFloat(step) / CGFloat(steps)
             last = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
             mouse(.leftMouseDragged, last)
             usleep(16_000)
         }
         usleep(90_000)
-        return ticket.current
+        return ticket.current && ownersCurrent() && AXIsProcessTrusted() && !ScreenLock.isLocked
     }
 }
 
@@ -519,6 +545,8 @@ final class MenuBarLayoutModel: ObservableObject {
         let hiderFrames = MenuBarHider.shared.axFrames()
         let screens = MenuBarPositionReview.currentScreens()
         let own = ProcessInfo.processInfo.processIdentifier
+        let startingArrangement = MenuBarTriggers.shared.arrangementRevision
+        let startingAssignment = assignmentRevision
         worker.async { [weak self] in
             let snapshot = AOMMenuShelfProbe.snapshot(apps: apps, deadline: 2.5, appLimit: apps.count)
             AOMMain.async { [weak self] in
@@ -531,15 +559,23 @@ final class MenuBarLayoutModel: ObservableObject {
                     self.status = "Allow Accessibility so AOM can read the menu bar."
                     done(true); return
                 }
-                self.lastScanComplete = snapshot.appsLeft == 0
+                let complete = snapshot.appsLeft == 0 && snapshot.items.allSatisfy { $0.process?.isCurrent == true }
+                self.lastScanComplete = complete
                 // AOM's own icons (its menu, weather) are items like any other;
                 // only the Hider's chevron and dividers are left out.
                 let native = MenuBarNativeHiding.isAvailable
+                let arrangementUnchanged = startingArrangement == MenuBarTriggers.shared.arrangementRevision
+                    && startingAssignment == self.assignmentRevision
                 let current = screens == MenuBarPositionReview.currentScreens() && AOMScreenUse.shared.isInUse
-                if current, native, !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded"),
-                   let chevron = hiderFrames.toggle, MenuBarSectionStore.all.isEmpty, !MenuBarNativeHiding.shared.isHolding {
+                    && !ScreenLock.isLocked && arrangementUnchanged
+                let migrationPending = native && !UserDefaults.standard.bool(forKey: "AOMMenuBarSections.seeded")
+                    && MenuBarSectionStore.all.isEmpty
+                let persistence = MenuBarLayoutPolicy.persistence(current: current, complete: complete,
+                    arrangementUnchanged: arrangementUnchanged, migrationPending: migrationPending,
+                    seedGeometryAvailable: hiderFrames.toggle != nil && !MenuBarNativeHiding.shared.isHolding)
+                if persistence.seed, let chevron = hiderFrames.toggle {
                     // First run on macOS 27: what already sat left of the hide arrow starts Hidden.
-                    let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own }.compactMap { item in
+                    let seed = MenuBarSectionStore.seed(items: snapshot.items.filter { $0.pid != own && !$0.ownerBundleID.isEmpty && !$0.ownerBundleID.hasPrefix("pid:") }.compactMap { item in
                         item.frame.map { (item.ownerBundleID, $0.minX) } }, chevronMinX: chevron.minX)
                     for (bundle, section) in seed { MenuBarSectionStore.set(section, for: bundle) }
                     UserDefaults.standard.set(true, forKey: "AOMMenuBarSections.seeded")
@@ -547,16 +583,21 @@ final class MenuBarLayoutModel: ObservableObject {
                 // 7.10: an app seen for the first time starts where the
                 // "New Menu Bar Items" pill is (the policy `hide` also uses).
                 let seen = MenuBarPrefs.seenApps
-                let owners = Set(snapshot.items.filter { $0.pid != own }.map(\.ownerBundleID))
+                let owners = Set(snapshot.items.filter {
+                    $0.pid != own && !$0.ownerBundleID.isEmpty && !$0.ownerBundleID.hasPrefix("pid:")
+                        && $0.scanComplete && $0.process?.isCurrent == true
+                }.map(\.ownerBundleID))
                 var sections = MenuBarSectionStore.all
                 if native {
                     let placed = MenuBarTriggerPolicy.sections(running: Array(owners), stored: sections, seen: seen,
                                                                newItems: MenuBarPrefs.newItemsSection)
-                    for (bundle, section) in placed where sections[bundle] == nil { MenuBarSectionStore.set(section, for: bundle) }
-                    sections = placed
+                    if persistence.rememberApps {
+                        for (bundle, section) in placed where sections[bundle] == nil { MenuBarSectionStore.set(section, for: bundle) }
+                        sections = placed
+                    }
                 }
-                if !owners.isSubset(of: seen) { MenuBarPrefs.seenApps = seen.union(owners) }
-                let laid = snapshot.items.filter { !MenuBarLayoutPolicy.isHiderControl($0, ownPID: own) }.map { item -> MenuBarLayoutItem in
+                if persistence.rememberApps, !owners.isSubset(of: seen) { MenuBarPrefs.seenApps = seen.union(owners) }
+                let laid = snapshot.items.filter { $0.process?.isCurrent == true && !MenuBarLayoutPolicy.isHiderControl($0, ownPID: own) }.map { item -> MenuBarLayoutItem in
                     let locked = MenuBarLayoutPolicy.lockedReason(item, ownPID: own, native: native)
                     let section: MenuBarSection = native
                         ? (locked == nil ? sections[item.ownerBundleID] ?? .shown : .shown)
@@ -587,7 +628,10 @@ final class MenuBarLayoutModel: ObservableObject {
                     let pictures = await MenuBarItemImager.capture(frames, displays: displays)
                     guard let self, ticket == self.generation else { done(false); return }
                     guard AOMScreenUse.shared.isInUse, screens == MenuBarPositionReview.currentScreens(),
-                          !ScreenLock.isLocked else { done(true); return }
+                          startingArrangement == MenuBarTriggers.shared.arrangementRevision,
+                          startingAssignment == self.assignmentRevision,
+                          AXIsProcessTrusted(), MenuBarItemImager.hasPermission, !ScreenLock.isLocked
+                    else { done(true); return }
                     let tried = collapsed || onlyMissingPictures ? Set(frames.keys) : Set(laid.map(\.imageKey))
                     self.pictureless.formUnion(tried.subtracting(pictures.images.keys))
                     // Pictures stay from earlier reads (an item behind the notch keeps its last one).
@@ -626,6 +670,10 @@ final class MenuBarLayoutModel: ObservableObject {
     func move(_ id: String, to section: MenuBarSection, before neighbor: String? = nil, undoable: Bool = true) {
         guard !isSample else { sampleMove(id, to: section, before: neighbor); return }
         guard !busy, let entry = items.first(where: { $0.id == id }) else { return }
+        guard entry.item.scanComplete, entry.item.process?.isCurrent == true else {
+            status = "The icon could not be identified from the last read. Read the icons again."
+            return
+        }
         let undo = undoable ? MoveUndo(item: entry.item, section: entry.section, neighbor: rightNeighbor(of: entry)) : nil
         guard !mirrorReadOnly, !MenuBarPositionReview.currentScreens().contains(where: { $0.mirrored }) else {
             status = "Turn off display mirroring and read the icons again before moving them."
@@ -672,9 +720,12 @@ final class MenuBarLayoutModel: ObservableObject {
                                                        divider: frames.divider, always: frames.always)
                 var moved = false
                 if let from, let to, snapshot.appsLeft == 0, neighbor == nil || before != nil,
+                   target.process?.isCurrent == true, neighborItem == nil || neighborItem?.process?.isCurrent == true,
                    input.contains(from), input.contains(CGRect(origin: to, size: CGSize(width: 1, height: 1))),
                    before.map(input.contains) ?? true {
-                    moved = MenuBarCommandDrag.perform(from: CGPoint(x: from.midX, y: from.midY), to: to, ticket: input)
+                    moved = MenuBarCommandDrag.perform(from: CGPoint(x: from.midX, y: from.midY), to: to, ticket: input) {
+                        target.process?.isCurrent == true && (neighborItem == nil || neighborItem?.process?.isCurrent == true)
+                    }
                 }
                 usleep(450_000)
                 AOMMain.async { [weak self] in
@@ -760,6 +811,10 @@ final class MenuBarLayoutModel: ObservableObject {
     /// 7.10 (macOS 27): an app's section is a setting, applied at once —
     /// all of its icons move together, nothing is dragged in the menu bar.
     func assign(_ bundle: String, to section: MenuBarSection, name: String) {
+        guard !bundle.isEmpty, !bundle.hasPrefix("pid:") else {
+            status = "This app has no stable bundle identifier."
+            return
+        }
         assignmentRevision &+= 1
         let ticket = assignmentRevision
         let arrangement = MenuBarTriggers.shared.arrangementRevision
