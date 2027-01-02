@@ -566,25 +566,47 @@ final class AudioOutputService {
         completion(success)
     }
 
-    private func attribute(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
-        AOMAX.attribute(node, key)
+    /// A soft deadline around a possibly slow AX operation. A single IPC can
+    /// finish after it, but no next read or write may begin after it.
+    struct SettingsRouteDeadline {
+        let end: TimeInterval
+        var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        var isOpen: Bool { now() < end }
+
+        func read<Value>(_ body: () -> Value) -> Value? {
+            guard isOpen else { return nil }
+            let value = body()
+            return isOpen ? value : nil
+        }
     }
-    private func text(_ node: AXUIElement, _ key: String) -> String { attribute(node, key) as? String ?? "" }
-    private func children(_ node: AXUIElement) -> [AXUIElement] { attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
-    private func descendants(_ root: AXUIElement, limit: Int = 1500) -> [AXUIElement] {
+
+    private func attribute(_ node: AXUIElement, _ key: String, deadline: SettingsRouteDeadline? = nil) -> CFTypeRef? {
+        guard let deadline else { return AOMAX.attribute(node, key) }
+        return deadline.read { AOMAX.attribute(node, key) } ?? nil
+    }
+    private func text(_ node: AXUIElement, _ key: String, deadline: SettingsRouteDeadline) -> String {
+        attribute(node, key, deadline: deadline) as? String ?? ""
+    }
+    private func children(_ node: AXUIElement, deadline: SettingsRouteDeadline) -> [AXUIElement] {
+        attribute(node, kAXChildrenAttribute, deadline: deadline) as? [AXUIElement] ?? []
+    }
+    private func descendants(_ root: AXUIElement, deadline: SettingsRouteDeadline, limit: Int = 1500) -> [AXUIElement] {
         var result = [root]; var cursor = 0
-        while cursor < result.count && result.count < limit {
-            let next = children(result[cursor]); cursor += 1
+        while cursor < result.count && result.count < limit && deadline.isOpen {
+            let next = children(result[cursor], deadline: deadline); cursor += 1
             result.append(contentsOf: next.prefix(limit - result.count))
         }
         return result
     }
-    private func hasLabel(_ node: AXUIElement, _ label: String) -> Bool {
-        [kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains {
-            text(node, $0).split(separator: "\n").contains { String($0) == label }
+    private func hasLabel(_ node: AXUIElement, _ label: String, deadline: SettingsRouteDeadline) -> Bool {
+        guard deadline.isOpen else { return false }
+        return [kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains {
+            text(node, $0, deadline: deadline).split(separator: "\n").contains { String($0) == label }
         }
     }
-    private func selectedRow(_ row: AXUIElement) -> Bool { (attribute(row, kAXSelectedAttribute) as? Bool) == true }
+    private func selectedRow(_ row: AXUIElement, deadline: SettingsRouteDeadline) -> Bool {
+        (attribute(row, kAXSelectedAttribute, deadline: deadline) as? Bool) == true
+    }
     private func selectSettingsRoute(name: String, origin: AudioOutputOrigin, completion: @escaping (AudioOutputTarget?, String) -> Void) {
         guard AXIsProcessTrusted() else { completion(nil, "Accessibility permission is required for AirPlay selection"); return }
         let previous = NSWorkspace.shared.frontmostApplication
@@ -600,7 +622,7 @@ final class AudioOutputService {
         var selected = false
         var stableChecks = 0
         var stableTarget: AudioOutputTarget?
-        let start = ProcessInfo.processInfo.systemUptime
+        let deadline = SettingsRouteDeadline(end: ProcessInfo.processInfo.systemUptime + 12)
         guard let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension"), NSWorkspace.shared.open(url) else {
             completion(nil, "Couldn't open Sound settings"); return
         }
@@ -629,28 +651,29 @@ final class AudioOutputService {
             completion(target, message)
         }
         func poll() {
-            guard ProcessInfo.processInfo.systemUptime - start < 12 else {
+            guard deadline.isOpen else {
                 finish(nil, "Sound output not found or connection timed out: \(name)"); return
             }
             var matched = false
             if let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first {
                 let root = AOMAX.app(app.processIdentifier)
                 AXUIElementSetMessagingTimeout(root, 0.5)
-                let windows = self.attribute(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
-                for window in windows {
-                    let nodes = self.descendants(window)
+                let windows = self.attribute(root, kAXWindowsAttribute, deadline: deadline) as? [AXUIElement] ?? []
+                for window in windows where deadline.isOpen {
+                    let nodes = self.descendants(window, deadline: deadline)
                     // Stable accessibility identifiers, not numbered groups or
                     // a fixed window title, avoid the old KM hierarchy dependency.
-                    if let table = nodes.first(where: { self.hasLabel($0, "OutputSourceTable") }) {
+                    if let table = nodes.first(where: { self.hasLabel($0, "OutputSourceTable", deadline: deadline) }) {
                         soundWindow = window
-                        let rows = self.children(table).filter { self.text($0, kAXRoleAttribute) == kAXRowRole }
-                        let matches = rows.filter { row in self.descendants(row, limit: 100).contains { self.hasLabel($0, name) } }
+                        let rows = self.children(table, deadline: deadline).filter { self.text($0, kAXRoleAttribute, deadline: deadline) == kAXRowRole }
+                        let matches = rows.filter { row in self.descendants(row, deadline: deadline, limit: 100).contains { self.hasLabel($0, name, deadline: deadline) } }
                         if matches.count > 1 { finish(nil, "Multiple output rows have the same name: \(name)"); return }
                         if let row = matches.first {
-                            let airPlay = self.descendants(row, limit: 100).contains { self.hasLabel($0, "AirPlay") }
-                            if self.selectedRow(row), let current = AudioOutputTarget.current,
+                            let airPlay = self.descendants(row, deadline: deadline, limit: 100).contains { self.hasLabel($0, "AirPlay", deadline: deadline) }
+                            if self.selectedRow(row, deadline: deadline), let current = AudioOutputTarget.current,
                                airPlay ? AudioOutputRestore.transportType(of: current.id) == kAudioDeviceTransportTypeAirPlay
                                        : AudioOutputRestore.name(of: current.id) == name {
+                                guard deadline.isOpen else { break }
                                 guard selected || origin.device == current else {
                                     finish(nil, "Output changed outside AOM"); return
                                 }
@@ -661,24 +684,30 @@ final class AudioOutputService {
                             } else {
                                 stableChecks = 0
                                 if !selected {
+                                    guard deadline.isOpen else { break }
                                     guard AudioOutputOrigin.current == origin else {
                                         finish(nil, "Output changed while opening Sound settings"); return
                                     }
+                                    guard deadline.isOpen else { break }
                                     let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
                                     if status == .success { selected = true }
-                                    else if AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray) == .success {
+                                    else if deadline.isOpen, AudioOutputOrigin.current == origin, deadline.isOpen,
+                                            AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray) == .success {
                                         selected = true
                                     } else { finish(nil, "Sound settings refused selection: \(name)"); return }
                                 }
                             }
                         }
-                    } else if let tabGroup = nodes.first(where: { self.hasLabel($0, "InputOutputTab") }) {
-                        let output = self.descendants(tabGroup, limit: 30).first { self.hasLabel($0, "Output") || self.hasLabel($0, "출력") }
-                        if let output { _ = AXUIElementPerformAction(output, kAXPressAction as CFString) }
+                    } else if let tabGroup = nodes.first(where: { self.hasLabel($0, "InputOutputTab", deadline: deadline) }) {
+                        let output = self.descendants(tabGroup, deadline: deadline, limit: 30).first { self.hasLabel($0, "Output", deadline: deadline) || self.hasLabel($0, "출력", deadline: deadline) }
+                        if let output, deadline.isOpen { _ = AXUIElementPerformAction(output, kAXPressAction as CFString) }
                     }
                 }
             }
             if !matched { stableChecks = 0; stableTarget = nil }
+            guard deadline.isOpen else {
+                finish(nil, "Sound output not found or connection timed out: \(name)"); return
+            }
             walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
         }
         walk.asyncAfter(deadline: .now() + 0.25, execute: poll)
