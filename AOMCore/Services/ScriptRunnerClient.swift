@@ -25,6 +25,27 @@ public enum ScriptRunnerKinds {
     }
 }
 
+/// Process-wide helper admission. A disconnected client may stop waiting long
+/// before its process was reaped. Only the actual worker owns/releases a permit.
+final class ScriptRunnerCapacity: @unchecked Sendable {
+    private let lock = NSLock()
+    private let limit: Int
+    private var active = Set<UUID>()
+
+    init(limit: Int = 2) { self.limit = max(1, limit) }
+
+    func admit() -> UUID? {
+        lock.lock(); defer { lock.unlock() }
+        guard active.count < limit else { return nil }
+        let id = UUID(); active.insert(id); return id
+    }
+
+    func finished(_ id: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        active.remove(id)
+    }
+}
+
 /// One connection per invocation. A helper crash never retries a script that
 /// may already have performed side effects. Callbacks always resume on main.
 public final class ScriptRunnerClient {

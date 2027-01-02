@@ -16,14 +16,20 @@ enum SceneReader {
     static func read() async -> Found {
         if PresetManager.isUIPreview { return sample }
         var found = Found()
+        let displaysBefore = WindowManager.shared.layoutDisplays()
         let open = await windows()
         guard !Task.isCancelled else { return Found(problems: ["Reading the scene was stopped"]) }
         let windows = open ?? []
-        if open == nil { found.problems.append("Windows: AOM is moving some right now; read again in a moment") }
+        if open == nil { found.problems.append("Windows: the complete inventory is unavailable; read again in a moment") }
         if !AXIsProcessTrusted() { found.problems.append("Windows and documents: allow AOM in System Settings › Privacy & Security › Accessibility") }
 
-        let screens = WindowManager.shared.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-        found.contents.windows = windows.compactMap { $0.placement(screens: screens, displayIDs: ids) }
+        let displaysAfter = WindowManager.shared.layoutDisplays()
+        if WindowManager.validLayoutDisplays(before: displaysBefore, after: displaysAfter) {
+            let screens = displaysAfter.map { (frame: $0.frame, visible: $0.visible) }
+            found.contents.windows = windows.compactMap { $0.placement(screens: screens, displayIDs: displaysAfter.map(\.id)) }
+        } else if open != nil {
+            found.problems.append("Windows: displays changed or couldn't be identified; window positions were not saved")
+        }
 
         async let tabs = PaletteBrowserTabs.scan()
         async let finder = Task.detached { () -> Result<[String], FilesFinder.Failure> in
@@ -58,7 +64,7 @@ enum SceneReader {
     private static let owners = SceneWindows()
 
     static func windows() async -> [WindowManager.OpenWindow]? {
-        await withCheckedContinuation { continuation in WindowManager.shared.readWindows { continuation.resume(returning: $0) } }
+        await withCheckedContinuation { continuation in WindowManager.shared.readCompleteWindows { continuation.resume(returning: $0) } }
     }
 
     /// The Dock's apps that have a window, or something open; not AOM nor the

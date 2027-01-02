@@ -260,10 +260,12 @@ final class PaletteAIChat: ObservableObject {
         let frontApp = AOMLauncherController.shared.frontApp ?? PaletteSession.previousApp()
         let asked = model, goes = egress
         task = Task { [weak self] in
-            var attached = clip.map { [$0] } ?? []
+            let clipboardAttachments = clip.map { [$0] } ?? []
+            var attached = clipboardAttachments
             var notes = notes
+            let reading = AOMScreenAttachmentSession()
             for source in screen {
-                switch await AOMAIAttachment.capture(source, frontApp: frontApp) {
+                switch await AOMAIAttachment.capture(source, frontApp: frontApp, session: reading) {
                 case .success(let attachment): attached.append(attachment)
                 case .failure(let error): notes.append(error.message)
                 }
@@ -277,6 +279,12 @@ final class PaletteAIChat: ObservableObject {
                 self.messages.append(message)
                 self.messages.append(Message(role: .error, text: "Nothing was sent: the model changed while \(screen.map(\.title).joined(separator: " and ")) was read. Ask again to send it to \(self.model.title)."))
                 return
+            }
+            if attached.count > clipboardAttachments.count, !reading.allowsRead {
+                // A prior screen read must not leak into a later turn after a
+                // lock/unlock or permission change during another attachment.
+                attached = clipboardAttachments
+                notes.append("Screen attachments were dropped because the screen session changed. Attach them again when ready.")
             }
             self.send(message, attachments: attached, scope: scope, notes: notes)
         }

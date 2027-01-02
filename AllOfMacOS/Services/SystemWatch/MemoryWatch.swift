@@ -14,8 +14,19 @@ final class MemoryWatch {
 
     static let swapLimitKey = "AOMMemoryWatch.swapGB"
     static var swapLimitGB: Double {
-        get { UserDefaults.standard.object(forKey: swapLimitKey) as? Double ?? 8 }
-        set { UserDefaults.standard.set(min(256, max(1, newValue)), forKey: swapLimitKey) }
+        get { normalizedSwapLimit(UserDefaults.standard.object(forKey: swapLimitKey) as? Double) }
+        set { UserDefaults.standard.set(normalizedSwapLimit(newValue), forKey: swapLimitKey) }
+    }
+
+    // Stored or pre-existing defaults need the same validation as a new
+    // setting. An unchecked negative/nonfinite value traps on UInt64 conversion.
+    nonisolated static func normalizedSwapLimit(_ value: Double?) -> Double {
+        guard let value, value.isFinite else { return 8 }
+        return min(256, max(1, value))
+    }
+
+    nonisolated static func swapLimitBytes(_ value: Double?) -> UInt64 {
+        UInt64(normalizedSwapLimit(value) * 1_073_741_824)
     }
 
     enum Alert: Equatable { case pressure(Int), swap(UInt64) }
@@ -53,7 +64,7 @@ final class MemoryWatch {
     /// Pure: what to alert about. Pressure 2 is Warning, 4 Critical.
     nonisolated static func alerts(pressureLevel: Int?, swapUsed: UInt64?, swapLimit: UInt64) -> [Alert] {
         var out: [Alert] = []
-        if let level = pressureLevel, level >= 2 { out.append(.pressure(level)) }
+        if let level = pressureLevel, level == 2 || level == 4 { out.append(.pressure(level)) }
         if let swap = swapUsed, swap >= swapLimit { out.append(.swap(swap)) }
         return out
     }
@@ -65,45 +76,55 @@ final class MemoryWatch {
     }
 
     private func check() {
-        guard !checking else { return }
+        guard timer != nil, !checking else { return }
         // Which kinds may post now is decided first. A quiet period needs no hardware reads.
         let now = Date()
         let mayPost = (pressure: Self.shouldPost("pressure", now: now, last: lastPosted), swap: Self.shouldPost("swap", now: now, last: lastPosted))
         guard mayPost.pressure || mayPost.swap else { return }
         checking = true
-        let limit = UInt64(Self.swapLimitGB * 1_073_741_824)
+        let limit = Self.swapLimitBytes(Self.swapLimitGB)
         let generation = generation
         Task.detached(priority: .utility) {
-            let memory = mayPost.pressure ? SystemStatus.memory() : nil
+            // Notifications need the pressure level, not the complete VM
+            // counters, page size and physical memory that the strip needs.
+            let pressureLevel = mayPost.pressure ? SystemStatus.sysctlInt("kern.memorystatus_vm_pressure_level") : nil
             let swap = mayPost.swap ? Self.swapUsed() : nil
-            let alerts = Self.alerts(pressureLevel: memory?.pressureLevel, swapUsed: swap, swapLimit: limit).filter {
+            let alerts = Self.alerts(pressureLevel: pressureLevel, swapUsed: swap, swapLimit: limit).filter {
                 switch $0 { case .pressure: return mayPost.pressure; case .swap: return mayPost.swap }
             }
             let top = alerts.isEmpty ? [] : Self.topApps(3)
+            // The process-footprint pass may take time. Reobserve only the
+            // alert kinds found above; don't publish a recovered pressure or
+            // swap episode from before that pass.
+            let hadPressure = alerts.contains { if case .pressure = $0 { return true }; return false }
+            let hadSwap = alerts.contains { if case .swap = $0 { return true }; return false }
+            let current = Self.alerts(pressureLevel: hadPressure ? SystemStatus.sysctlInt("kern.memorystatus_vm_pressure_level") : nil,
+                                      swapUsed: hadSwap ? Self.swapUsed() : nil, swapLimit: limit)
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.checking = false
                 guard generation == self.generation, self.timer != nil else { return }
-                self.post(alerts, top: top, pressure: memory?.pressure)
+                self.post(current, top: top)
             }
         }
     }
 
-    private func post(_ alerts: [Alert], top: [(name: String, bytes: UInt64)], pressure: String?) {
+    private func post(_ alerts: [Alert], top: [(name: String, bytes: UInt64)]) {
         let now = Date()
         let due = alerts.filter {
             switch $0 {
             case .pressure: return Self.shouldPost("pressure", now: now, last: lastPosted)
-            case .swap: return Self.shouldPost("swap", now: now, last: lastPosted)
+            case .swap(let bytes):
+                return bytes >= Self.swapLimitBytes(Self.swapLimitGB) && Self.shouldPost("swap", now: now, last: lastPosted)
             }
         }
         guard !due.isEmpty else { return }
         var lines: [String] = []
         for alert in due {
             switch alert {
-            case .pressure:
+            case .pressure(let level):
                 lastPosted["pressure"] = now
-                lines.append("Memory pressure: \(pressure ?? "Warning")")
+                lines.append("Memory pressure: \(level == 4 ? "Critical" : "Warning")")
             case .swap(let bytes):
                 lastPosted["swap"] = now
                 lines.append("Swap used: \(SystemStatus.memorySize(bytes))")

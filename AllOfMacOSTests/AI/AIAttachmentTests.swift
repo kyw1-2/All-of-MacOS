@@ -43,6 +43,27 @@ final class AOM74Tests: XCTestCase {
         XCTAssertEqual(cut.text.count, AOMAIAttachment.limit)
     }
 
+    func testScreenAttachmentRefusesSecretMetadataEvenWithOrdinaryOCR() {
+        let token = "sk-abcdefghijklmnopqrstuvwxyz123456"
+        if case .success = AOMAIAttachment.screenText("ordinary text", label: "Window", heading: "token \(token)") {
+            XCTFail("secret in window metadata was attached")
+        }
+        if case .success = AOMAIAttachment.screenText("ordinary text", label: "token \(token)", heading: "OCR") {
+            XCTFail("secret in attachment label was exposed")
+        }
+    }
+
+    func testScreenAttachmentSessionCannotResumeOldReadAfterLockOrSleep() {
+        var old = AOMScreenAttachmentAdmission()
+        XCTAssertTrue(old.allows(screenInUse: true, locked: false, permission: true, cancelled: false))
+        XCTAssertFalse(old.allows(screenInUse: true, locked: true, permission: true, cancelled: false))
+        XCTAssertFalse(old.allows(screenInUse: true, locked: false, permission: false, cancelled: false))
+        XCTAssertFalse(old.allows(screenInUse: true, locked: false, permission: true, cancelled: true))
+        old.observe(screenInUse: false); old.observe(screenInUse: true)
+        XCTAssertFalse(old.allows(screenInUse: true, locked: false, permission: true, cancelled: false))
+        XCTAssertTrue(AOMScreenAttachmentAdmission().allows(screenInUse: true, locked: false, permission: true, cancelled: false))
+    }
+
     func testReceiptNamesEveryAttachment() {
         var receipt = AOMAIReceipt(destination: "api.anthropic.com", leavesMac: true, allowed: "Nothing")
         receipt.attached = ["Clipboard", "Safari window"]

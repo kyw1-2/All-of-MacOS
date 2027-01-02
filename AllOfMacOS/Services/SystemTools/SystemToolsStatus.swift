@@ -24,8 +24,14 @@ enum SystemStatus {
     /// Percentage busy between two samples; nil when no time passed or the
     /// counters went backwards (they wrap at 32 bits).
     static func cpuUsage(from old: CPUTicks, to new: CPUTicks) -> Double? {
-        guard new.total > old.total, new.busy >= old.busy else { return nil }
-        return Double(new.busy - old.busy) / Double(new.total - old.total) * 100
+        // Individual 32-bit counters can wrap before their sum does. An
+        // idle wrap mixed with a busy increase would otherwise exceed 100%.
+        guard new.user >= old.user, new.system >= old.system,
+              new.idle >= old.idle, new.nice >= old.nice else { return nil }
+        let busy = Double(new.user - old.user) + Double(new.system - old.system) + Double(new.nice - old.nice)
+        let total = busy + Double(new.idle - old.idle)
+        guard total > 0 else { return nil }
+        return busy / total * 100
     }
 
     static func cpuTicks() -> CPUTicks? {
@@ -340,7 +346,10 @@ final class SystemStatusMonitor: ObservableObject {
     /// more than `window` before `now` (the newest read).
     nonisolated static func appending(_ sample: CPUSample?, to history: [CPUSample], now: Date,
                                       window: TimeInterval = cpuWindow) -> [CPUSample] {
-        (history + [sample].compactMap { $0 }).filter { now.timeIntervalSince($0.end) <= window }
+        (history + [sample].compactMap { $0 }).filter {
+            let age = now.timeIntervalSince($0.end)
+            return age >= 0 && age <= window
+        }
     }
 
     private(set) var snapshot = Snapshot()
@@ -523,6 +532,15 @@ final class SystemStatusMonitor: ObservableObject {
                 next.cpuSampledAt = reading.readAt
                 self.lastTicks = ticks
                 self.lastTicksAt = reading.readAt
+            } else if metrics.contains(.cpu) {
+                // A failed host statistics read is unknown, not the last
+                // displayed percentage. Do not join the next chart interval
+                // across the failed observation.
+                next.cpuPercent = nil
+                next.cpuSampledAt = reading.readAt
+                next.cpuSamples = Self.appending(nil, to: next.cpuSamples, now: reading.readAt)
+                self.lastTicks = nil
+                self.lastTicksAt = nil
             }
             self.sampleCount = (self.sampleCount + 1) % 5
             self.publish(next)

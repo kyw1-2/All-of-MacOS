@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// 7.29 security review (docs/security-review-7.29.md, S1): the download
@@ -17,6 +18,24 @@ public enum AOMQuarantine {
     /// has none (a local file).
     public static func mark(of source: URL) -> Data? {
         AOMFileAttribute.read(attribute, at: source.path, limit: 4_096).map(inherited)
+    }
+
+    /// Same record from the archive descriptor we actually read: a
+    /// symlink or path replacement must not change the source's provenance.
+    static func mark(ofDescriptor fd: Int32) -> Data? {
+        let size = fgetxattr(fd, attribute, nil, 0, 0, 0)
+        guard size > 0, size <= 4_096 else { return nil }
+        var bytes = Data(count: size)
+        let length = bytes.withUnsafeMutableBytes { fgetxattr(fd, attribute, $0.baseAddress, size, 0, 0) }
+        guard length > 0, length <= size else { return nil }
+        return inherited(Data(bytes.prefix(length)))
+    }
+
+    /// Apply to the file still held open, before its name is published.
+    @discardableResult
+    static func apply(_ mark: Data?, toDescriptor fd: Int32) -> Bool {
+        guard let mark, !mark.isEmpty else { return true }
+        return mark.withUnsafeBytes { fsetxattr(fd, attribute, $0.baseAddress, $0.count, 0, 0) == 0 }
     }
 
     /// Pure: the record for what came out of a marked archive: the same
