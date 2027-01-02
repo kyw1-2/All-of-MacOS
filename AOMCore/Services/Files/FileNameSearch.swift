@@ -220,6 +220,9 @@ public struct FileNameChanges: Sendable {
     private var index: FileNameIndex?
     // Byte spans of original directories superseded by this event stream.
     private var replaced = IndexSet()
+    /// Removed directory trees must stay excluded from the original index
+    /// even if a new directory is made later under the same name.
+    private var removedTrees = Set<String>()
     private var base: FileNameIndex?
     public var count: Int { folders.count }
     public private(set) var revision: UInt64 = 0
@@ -236,7 +239,10 @@ public struct FileNameChanges: Sendable {
         if base !== index {
             base = index
             replaced = []
-            if let index { for path in folders.keys { rememberSpan(path, in: index) } }
+            if let index {
+                for path in folders.keys { rememberSpan(path, in: index) }
+                for path in removedTrees { replaced.formUnion(index.spans(inTree: path)) }
+            }
         }
         var waiting = Array(Set(paths)), known: Set<String> = []
         var touched = false
@@ -244,21 +250,43 @@ public struct FileNameChanges: Sendable {
             if touched { join(); revision &+= 1 }
         }
         while let path = waiting.popLast() {
-            guard known.count <= limit, folders.count <= limit else { return false }
+            guard known.count <= limit, folders.count <= limit, removedTrees.count <= limit else { return false }
             guard known.insert(path).inserted, !Self.isSpared(path, spared) else { continue }
             touched = true
             let before = folders[path]
             let span = before == nil ? index.flatMap { rememberSpan(path, in: $0) } : nil
-            guard let now = FileNameIndex.names(in: path.isEmpty ? "/" : path) else { folders[path] = []; continue }
-            folders[path] = now.names
-            // A folder moved here brings what is in it, and tells of itself alone.
+            guard let now = FileNameIndex.names(in: path.isEmpty ? "/" : path) else {
+                forgetTree(path, in: index)
+                folders[path] = []
+                continue
+            }
+            // A folder moved here brings what is in it, and tells of itself
+            // alone. A folder removed/moved away takes all its old names too.
             let old: Set<String>
             if let before { old = Self.folderNames(before) }
+            else if removedTrees.contains(where: { Self.isInsideTree(path, root: $0) }) { old = [] }
             else if let span, let index { old = index.names.withUnsafeBytes { Self.folderNames(Array($0[span])) } }
             else { old = [] }
-            waiting += now.folders.lazy.filter { !old.contains($0) }.map { path + "/" + $0 }
+            let new = Set(now.folders)
+            for gone in old.subtracting(new) { forgetTree(path + "/" + gone, in: index) }
+            folders[path] = now.names
+            waiting += new.subtracting(old).map { path + "/" + $0 }
         }
-        return true
+        return folders.count <= limit && removedTrees.count <= limit
+    }
+
+    private static func isInsideTree(_ path: String, root: String) -> Bool {
+        path == root || path.hasPrefix(root + "/")
+    }
+
+    private mutating func forgetTree(_ path: String, in base: FileNameIndex?) {
+        // Supersede descendants from both the original and the overlay. In
+        // particular, they must not occupy the capped results before lstat.
+        folders = folders.filter { !Self.isInsideTree($0.key, root: path) }
+        guard !removedTrees.contains(where: { Self.isInsideTree(path, root: $0) }) else { return }
+        removedTrees = removedTrees.filter { !Self.isInsideTree($0, root: path) }
+        removedTrees.insert(path)
+        if let base { replaced.formUnion(base.spans(inTree: path)) }
     }
 
     @discardableResult private mutating func rememberSpan(_ path: String, in base: FileNameIndex) -> Range<Int>? {
@@ -306,14 +334,44 @@ public struct FileNameChanges: Sendable {
     /// Together with what the index has: a folder that was read again counts
     /// as it is now.
     public func merged(into found: (hits: [FileNameHit], total: Int), for term: FileNameTerm, limit: Int = 200) -> (hits: [FileNameHit], total: Int) {
-        guard !folders.isEmpty else { return found }
-        let kept = found.hits.filter { hit in folders[String(hit.path[..<(hit.path.lastIndex(of: "/") ?? hit.path.startIndex)])] == nil }
+        guard !folders.isEmpty || !removedTrees.isEmpty else { return found }
+        let kept = found.hits.filter { hit in
+            let parent = String(hit.path[..<(hit.path.lastIndex(of: "/") ?? hit.path.startIndex)])
+            return folders[parent] == nil && !removedTrees.contains { Self.isInsideTree(hit.path, root: $0) }
+        }
         let own: (hits: [FileNameHit], total: Int) = index?.search(term, limit: limit, readers: 1) ?? ([], 0)
         return (FileNameIndex.best(kept + own.hits, limit), found.total - (found.hits.count - kept.count) + own.total)
     }
 }
 
 extension FileNameIndex {
+    /// Name ranges for the directory and all indexed descendants. The table
+    /// isn't in depth-first order: follow its child links in the packed names
+    /// rather than walking the entire disk index or assuming adjacent spans.
+    fileprivate func spans(inTree path: String) -> IndexSet {
+        guard let first = number(of: path) else { return [] }
+        if first == 0 { return IndexSet(integersIn: 0..<names.count) }
+        var ranges = IndexSet()
+        var waiting = [first]
+        names.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            while let folder = waiting.popLast() {
+                let start = Int(folders[folder].start)
+                let end = folder + 1 < folders.count ? Int(folders[folder + 1].start) : bytes.count
+                guard start < end else { continue }
+                ranges.insert(integersIn: start..<end)
+                var from = start
+                for offset in start..<end where bytes[offset] == 0 || bytes[offset] == Self.slash {
+                    if bytes[offset] == Self.slash, let child = byName[UInt32(from)], child > folder {
+                        waiting.append(child)
+                    }
+                    from = offset + 1
+                }
+            }
+        }
+        return ranges
+    }
+
     func number(of path: String) -> Int? {
         guard !folders.isEmpty, path == root || path.hasPrefix(root + "/") else { return nil }
         var folder = 0
