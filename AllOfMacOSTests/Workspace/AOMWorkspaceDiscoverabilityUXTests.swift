@@ -36,11 +36,35 @@ final class AOMWorkspaceDiscoverabilityUXTests: XCTestCase {
         XCTAssertEqual(AOMDirectoryReturn.target(pages: 0, utilities: 0, topics: 0, settings: 2), .settings)
         let utilities = AOMUtilityLink.all
         XCTAssertEqual(Set(utilities.map(\.id)).count, utilities.count)
-        XCTAssertEqual(utilities.filter(\.startsAtOnce).map(\.id), ["cleaning"])
+        XCTAssertEqual(utilities.filter(\.startsAtOnce).map(\.id), ["cleaning", "reviewScreenText"])
         XCTAssertEqual(utilities.first { $0.id == "convert" }?.group, .make)
         XCTAssertEqual(AOMDirectoryColumnPolicy.columns(width: 500), 1)
         XCTAssertEqual(AOMDirectoryColumnPolicy.columns(width: 1000), 2)
         XCTAssertEqual(AOMDirectoryColumnPolicy.columns(width: 1700), 2)
+    }
+
+    func testIntegratedUtilitiesAreSearchableAndContextualActionsDoNotRun() {
+        let expected: [String: String] = [
+            "클립보드 파일 저장": "clipFile", "파일 비교 이름 충돌": "compareConflict",
+            "다운로드 출처": "downloadSource", "공유 사본 준비": "sharePreparation",
+            "화면 글자 검토": "reviewScreenText", "디스크 추출 실패": "ejectDiagnostics",
+            "단축키 충돌 진단": "explainShortcut", "네트워크 연결 포트": "networkConnections"
+        ]
+        for (query, id) in expected {
+            XCTAssertTrue(AOMUtilityLink.matching(query).contains { $0.id == id }, query)
+        }
+        XCTAssertEqual(AOMUtilityLink.all.count, 26)
+        for (id, tab) in [("clipFile", AOMMainTab.clipboard), ("compareConflict", AOMMainTab.files)] {
+            guard let item = AOMUtilityLink.all.first(where: { $0.id == id }),
+                  case .page(let destination) = item.target else {
+                XCTFail("Contextual action must navigate, not execute: \(id)"); continue
+            }
+            XCTAssertEqual(destination, tab)
+        }
+        let review = AOMUtilityLink.all.first { $0.id == "reviewScreenText" }
+        XCTAssertEqual(review?.startsAtOnce, true)
+        XCTAssertNil(AOMDirectoryReturn.target(pages: 0, utilities: 1, topics: 0, settings: 0,
+                                               utilityStarts: review?.startsAtOnce == true))
     }
 
     func testOnlyThePermissionAlreadyShownInTheTopBlockerIsOmittedFromAttention() {
