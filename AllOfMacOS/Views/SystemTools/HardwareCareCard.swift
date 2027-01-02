@@ -5,6 +5,7 @@ struct HardwareCareCard: View {
     @ObservedObject private var model = HardwareCareModel.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.aomPageActivity) private var pageActivity
+    @State private var showsSensors = false
 
     var body: some View {
         // 8.3 (UI pass): Battery & Power already heads this card; a second
@@ -12,28 +13,19 @@ struct HardwareCareCard: View {
         AOMSection(padding: AOMSpace.cardPadding) {
             VStack(alignment: .leading, spacing: AOMSpace.x3) {
                 let fansUnread = model.sample.fanCount != 0 && model.sample.fans.isEmpty
-                if model.sample.sensors.isEmpty {
-                    // 9.14: one line for what can't be read, not one for each.
-                    Text(fansUnread ? "Temperature, power and fan speed couldn’t be read." : "Temperature and power couldn’t be read.")
-                        .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                } else {
-                    AOMFlowLayout(spacing: AOMSpace.x5, lineSpacing: AOMSpace.x2) {
-                        ForEach(model.sample.sensors) { sensor in
-                            VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                                Text(sensor.name).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                                Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)").monospacedDigit()
-                            }
-                            .help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
-                            .accessibilityElement(children: .combine)
-                        }
-                    }
-                }
+                // Put the battery's actual state and everyday charge controls
+                // before diagnostics; never start the card with SMC channels.
                 if model.power?.percent != nil || model.sample.batteryPercent != nil {
                     BatteryCareSection(model: model)
                     Divider()
+                } else if AOMMacKind.current == .laptop {
+                    Text("Battery readings are not available yet.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
                 }
-                if !fansUnread || !model.sample.sensors.isEmpty { HStack {
-                    if model.sample.fanCount == 0 {
+                HStack {
+                    if model.sample.fanCount == nil {
+                        Text("Fan information has not been read.").foregroundStyle(AOMColor.textGuide)
+                    } else if model.sample.fanCount == 0 {
                         Text("This Mac has no fans.").foregroundStyle(AOMColor.textGuide)
                     } else if fansUnread {
                         Text("Fan speed couldn’t be read.").foregroundStyle(AOMColor.textGuide)
@@ -49,13 +41,14 @@ struct HardwareCareCard: View {
                             Text("Curve").tag(FanPreset.curve)
                         }.frame(maxWidth: 240).disabled(model.busy || !model.helperBundled)
                     }
-                } }
+                }
                 if model.sample.fanCount != 0 && !model.sample.fans.isEmpty && model.helperBundled {
                     AOMFootnote("Quiet returns to Auto at 75 °C or under thermal pressure", detail: "Quiet uses the verified minimum RPM and returns to Auto at 75 °C, high thermal pressure, or missing CPU/GPU readings. Max uses each fan’s verified maximum.")
                         .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
                 }
                 HStack {
-                    Text(model.helperStatus).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    Text(model.helperStatus.isEmpty ? "Checking hardware helper…" : model.helperStatus)
+                        .aomText(AOMFont.callout, AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     // 8.3 (UI pass; AlDente shows its helper's state and
                     // offers install only where it can work): a build
@@ -68,6 +61,33 @@ struct HardwareCareCard: View {
                 }
                 if !model.message.isEmpty { Text(model.message).font(AOMFont.caption).textSelection(.enabled) }
                 if model.busy { ProgressView().controlSize(.small) }
+                // A named, count-bearing disclosure for sensor-channel
+                // details. Unavailable states and fan/helper warnings above
+                // stay visible even when it is closed.
+                if model.sample.sensors.isEmpty {
+                    Text("Temperature and power readings are not available.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                } else {
+                    Divider()
+                    HStack {
+                        AOMFoldButton("Raw Sensor Readings", isExpanded: $showsSensors)
+                        Text("\(model.sample.sensors.count) channels")
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    }
+                    if showsSensors {
+                        AOMFlowLayout(spacing: AOMSpace.x5, lineSpacing: AOMSpace.x2) {
+                            ForEach(model.sample.sensors) { sensor in
+                                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                                    Text(sensor.name).aomText(AOMFont.callout, AOMColor.textGuide)
+                                    Text("\(sensor.value, specifier: "%.1f") \(sensor.unit)")
+                                        .aomText(AOMFont.body.monospacedDigit(), AOMColor.text)
+                                }
+                                .help("SMC channel: \(sensor.id). Availability and meaning vary by model.")
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
             }
         }
         // Sampled while System Tools is the selected page and on screen.
@@ -122,20 +142,25 @@ struct BatteryCareSection: View {
             }
             HStack(spacing: AOMSpace.x2) {
                 Text("Charge limit").font(AOMFont.callout.weight(.medium))
-                AOMSegmented("Charge limit", selection: Binding(get: { model.nativeLimit ?? 0 },
-                                                                 after: { model.setLimit($0 == 0 ? nil : $0) }), fills: true) {
-                    Text("Off").tag(0)
-                    ForEach(Self.limits, id: \.self) { Text("\($0)%").tag($0) }
+                if model.nativeAvailable {
+                    AOMSegmented("Charge limit", selection: Binding(get: { model.nativeLimit ?? 0 },
+                                                                     after: { model.setLimit($0 == 0 ? nil : $0) }), fills: true) {
+                        Text("Off").tag(0)
+                        ForEach(Self.limits, id: \.self) { Text("\($0)%").tag($0) }
+                    }
+                    .labelsHidden().frame(maxWidth: 360)
+                    .disabled(model.busy)
+                } else {
+                    AOMStatusPill("Not confirmed", tone: .neutral)
+                        .accessibilityLabel("Charge limit status not confirmed")
                 }
-                .labelsHidden().frame(maxWidth: 360)
-                .disabled(model.busy || !model.nativeAvailable)
                 Spacer()
             }
             if let asked = model.pendingNativeLimit ?? model.refusedNativeLimit {
                 // 9.0-t (AlDente): what was asked for beside what is in force.
                 HStack(spacing: AOMSpace.x5) {
                     limitReading("Asked for", asked)
-                    limitReading("In force", model.nativeLimit.map { "\($0)%" } ?? "Off")
+                    limitReading("In force", model.nativeAvailable ? (model.nativeLimit.map { "\($0)%" } ?? "Off") : "Not confirmed")
                     Text(model.pendingNativeLimit != nil ? "Waiting for macOS to confirm" : "macOS kept the limit it had")
                         .aomText(AOMFont.callout, model.pendingNativeLimit != nil ? AOMColor.textGuide : AOMColor.warningText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -144,7 +169,7 @@ struct BatteryCareSection: View {
                 Text(model.nativeStatus).aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: AOMSpace.x2) {
+            AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
                 Button { model.holdHere() } label: { Label("Hold Here", systemImage: "pause.circle") }
                     .help("Stop charging at this level (5% steps, 80% at least) and run on the adapter")
                     .disabled(model.busy || !model.nativeAvailable)
@@ -170,11 +195,10 @@ struct BatteryCareSection: View {
                     .help("Run on battery down to a level (needs the hardware helper)")
                     .disabled(model.busy || !model.helperReady)
                 }
-                Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
             }
             if let power = model.power {
-                HStack(spacing: AOMSpace.x3) {
+                AOMFlowLayout(spacing: AOMSpace.x3, lineSpacing: AOMSpace.x1) {
                     if let health = power.health { Label("Health \(health)%", systemImage: "heart") }
                     if let cycles = power.cycleCount { Label("\(cycles) cycles", systemImage: "arrow.triangle.2.circlepath") }
                     if let temperature = model.sample.batteryTemperature { Label("\(temperature, specifier: "%.1f") °C", systemImage: "thermometer.medium") }
