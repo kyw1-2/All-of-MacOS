@@ -106,6 +106,85 @@ public enum AOMFileCopy {
         return COPYFILE_QUIT
     }
 
+    /// A move between volumes deletes the source only after its published
+    /// copy has identical bytes and directory entries. Metadata alone cannot
+    /// demonstrate that, especially on disks that round modification times.
+    /// Never follow a link, cross a mount point, open a pipe, or accept a
+    /// partial listing. A caller can still stop during a large verification.
+    static func verifyContents(of source: URL, and destination: URL, isCancelled: () -> Bool) throws -> Bool {
+        guard let firstRoot = AOMFileSlot.stamp(source.path), let secondRoot = AOMFileSlot.stamp(destination.path) else { return false }
+        var pending = [(source, destination)]
+        let fm = FileManager.default
+
+        func sameObservation(_ file: URL, _ version: AOMFileSlot.Stamp) -> Bool {
+            AOMFileSlot.stamp(file.path) == version
+        }
+        func opened(_ file: URL, _ expected: AOMFileSlot.Stamp) throws -> FileHandle {
+            let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { throw error(errno, file.path) }
+            var actual = stat()
+            guard fstat(fd, &actual) == 0, actual.st_mode & S_IFMT == S_IFREG, AOMFileSlot.Stamp(actual) == expected else {
+                Darwin.close(fd)
+                throw CocoaError(.fileReadUnknown)
+            }
+            return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        }
+        func compareRegular(_ a: URL, _ b: URL, _ av: AOMFileSlot.Stamp, _ bv: AOMFileSlot.Stamp) throws -> Bool {
+            guard av.size == bv.size else { return false }
+            let x = try opened(a, av)
+            defer { try? x.close() }
+            let y = try opened(b, bv)
+            defer { try? y.close() }
+            var total: Int64 = 0
+            while true {
+                if isCancelled() { throw CancellationError() }
+                let next = try autoreleasepool { () throws -> (equal: Bool, count: Int64) in
+                    let one = try x.read(upToCount: 1 << 20) ?? Data()
+                    let two = try y.read(upToCount: 1 << 20) ?? Data()
+                    return (one == two, Int64(one.count))
+                }
+                if !next.equal { return false }
+                if next.count == 0 { break }
+                let read = total.addingReportingOverflow(next.count)
+                guard !read.overflow, read.partialValue <= av.size else { return false }
+                total = read.partialValue
+            }
+            var afterA = stat(), afterB = stat()
+            return total == av.size && fstat(x.fileDescriptor, &afterA) == 0 && fstat(y.fileDescriptor, &afterB) == 0
+                && AOMFileSlot.Stamp(afterA) == av && AOMFileSlot.Stamp(afterB) == bv
+        }
+
+        while let (a, b) = pending.popLast() {
+            if isCancelled() { throw CancellationError() }
+            guard let av = AOMFileSlot.stamp(a.path), let bv = AOMFileSlot.stamp(b.path), av.kind == bv.kind,
+                  av.device == firstRoot.device, bv.device == secondRoot.device else { return false }
+            switch av.kind {
+            case S_IFREG:
+                guard try compareRegular(a, b, av, bv) else { return false }
+            case S_IFLNK:
+                let x = try fm.destinationOfSymbolicLink(atPath: a.path), y = try fm.destinationOfSymbolicLink(atPath: b.path)
+                guard x.utf8.elementsEqual(y.utf8) else { return false }
+            case S_IFDIR:
+                let left = try fm.contentsOfDirectory(at: a, includingPropertiesForKeys: nil, options: [])
+                let right = try fm.contentsOfDirectory(at: b, includingPropertiesForKeys: nil, options: [])
+                guard left.count == right.count else { return false }
+                // String equality folds equivalent Unicode spellings. A
+                // volume that holds both distinct aliases cannot be mapped
+                // safely to a normalized destination, so refuse ambiguity.
+                let leftNames = Set(left.map(\.lastPathComponent))
+                let rightNames = Dictionary(grouping: right, by: \.lastPathComponent)
+                guard leftNames.count == left.count, rightNames.count == right.count else { return false }
+                for item in left {
+                    guard let match = rightNames[item.lastPathComponent]?.first else { return false }
+                    pending.append((item, match))
+                }
+            default: return false
+            }
+            guard sameObservation(a, av), sameObservation(b, bv) else { return false }
+        }
+        return true
+    }
+
     /// Gives an item a name nothing has. False: the name is on another disk, so
     /// the item has to be copied there.
     static func rename(_ source: URL, to destination: URL) throws -> Bool {

@@ -383,7 +383,10 @@ public final class FilesTransferQueue: ObservableObject {
             }
             tally.next(sizes[number])
             say()
-            let came = transfer(item, isCancelled: isCancelled, copied: { tally.add($0); say() }, trash: trash)
+            let came = transfer(item, isCancelled: isCancelled, copied: { tally.add($0); say() }, verifying: {
+                report(AOMJobProgress("Checking the copy", done: Int64(number + 1), total: Int64(items.count),
+                                      unit: .items, part: tally.part, detail: item.source.lastPathComponent))
+            }, trash: trash)
             if let made = came.made { result.made.append(made) }
             if let left = came.leftover { result.leftovers.append(left) }
             switch came.outcome {
@@ -439,7 +442,7 @@ public final class FilesTransferQueue: ObservableObject {
     /// its name when it is whole, so stopping it leaves nothing half-way.
     /// `rename`: false for another disk, as `AOMFileCopy.rename`.
     nonisolated static func transfer(_ job: FilesTransferJob, isCancelled: () -> Bool = { false }, copied: (Int64) -> Void = { _ in },
-                                     rename: (URL, URL) throws -> Bool = AOMFileCopy.rename,
+                                     verifying: () -> Void = {}, rename: (URL, URL) throws -> Bool = AOMFileCopy.rename,
                                      trash: (URL) throws -> Void = FilesTransferQueue.toTrash)
         -> (outcome: FilesTransferJob.Outcome, made: URL?, leftover: URL?) {
         let exists: (URL) -> Bool = { FolderRulesSafety.exists($0.path) }
@@ -519,6 +522,7 @@ public final class FilesTransferQueue: ObservableObject {
         }
         /// What a move to another disk copies: a folder with all that is in it.
         var original: FolderCompare.TreeSignature?
+        var originalVersion: AOMFileSlot.Stamp?
         func failed(_ reason: String) -> (FilesTransferJob.Outcome, URL?, URL?) {
             let left = unstagePrepared()
             return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)
@@ -530,9 +534,13 @@ public final class FilesTransferQueue: ObservableObject {
             if job.move, replaces { isMoved = try rename(job.source, staging) }
             if !isMoved {
                 if job.move {
+                    originalVersion = AOMFileSlot.stamp(job.source.path)
                     original = FolderCompare.treeSignature(job.source, check: .original, isCancelled: isCancelled)
                     if isCancelled() { throw CancellationError() }
-                    guard original != nil else { return (.failed("The source could not be fully checked."), nil, nil) }
+                    guard let originalVersion, original != nil, AOMFileSlot.stamp(job.source.path) == originalVersion,
+                          !job.isPinnedReview || originalVersion == job.sourceVersion else {
+                        return (.failed("The source could not be fully checked."), nil, nil)
+                    }
                 }
                 try AOMFileCopy.item(at: job.source, to: staging, isCancelled: isCancelled, copied: copied)
             }
@@ -578,8 +586,37 @@ public final class FilesTransferQueue: ObservableObject {
                 return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
             }
             if isCancelled() { return (.stopped, destination, nil) }
-            guard let original, current == original else {
+            guard let original, let originalVersion, current == original, AOMFileSlot.stamp(job.source.path) == originalVersion else {
                 return (.failed("It changed while it was moved. The copy is there, and the original was kept."), destination, nil)
+            }
+            // Check actual contents before deleting the only original. The
+            // metadata-only prepared vs published signature cannot detect
+            // a same-size write or a damaged copy with dates restored.
+            verifying()
+            guard let publishedVersion = AOMFileSlot.stamp(destination.path),
+                  let publishedIdentity = FolderCompare.treeSignature(destination, check: .original, isCancelled: isCancelled) else {
+                return isCancelled() ? (.stopped, destination, nil) :
+                    (.failed("The copy could not be verified. The original was kept."), destination, nil)
+            }
+            do {
+                guard try AOMFileCopy.verifyContents(of: job.source, and: destination, isCancelled: isCancelled) else {
+                    return (.failed("The published copy is not identical. The original was kept."), destination, nil)
+                }
+            } catch is CancellationError {
+                return (.stopped, destination, nil)
+            } catch {
+                return (.failed("The copy could not be verified. The original was kept."), destination, nil)
+            }
+            // A child checked earlier in a large tree may have been edited
+            // while a later child was read. Recheck both complete trees and
+            // the root versions after verifying, as close to deletion as possible.
+            let finalSource = FolderCompare.treeSignature(job.source, check: .original, isCancelled: isCancelled)
+            let finalCopy = FolderCompare.treeSignature(destination, check: .original, isCancelled: isCancelled)
+            if isCancelled() { return (.stopped, destination, nil) }
+            guard stillFolder(), finalSource == original, finalCopy == publishedIdentity,
+                  AOMFileSlot.stamp(job.source.path) == originalVersion,
+                  AOMFileSlot.stamp(destination.path) == publishedVersion else {
+                return (.failed("A file changed during verification. The original was kept."), destination, nil)
             }
             do { try FileManager.default.removeItem(at: job.source) } catch {
                 return (.failed("The copy is there, but the original couldn't be removed: " + FilesFileActions.reason(error)), destination, nil)
