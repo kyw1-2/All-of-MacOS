@@ -130,7 +130,7 @@ final class ConnectionMap: ObservableObject {
         Task.detached(priority: .utility) {
             let result = await AOMProcessRunner.run("/usr/bin/nettop", ["-L", "1", "-n", "-x", "-J", "state"],
                                               timeout: 5, outputLimit: 8 << 20)
-            let parsed = result.succeeded ? Self.parse(result.stdoutText).map { row in
+            let parsed = result.succeeded && !result.stdoutIncomplete ? Self.parse(result.stdoutText).map { row in
                 var row = row
                 row.started = PaletteProcesses.bsd(pid_t(row.pid))?.started
                 return row

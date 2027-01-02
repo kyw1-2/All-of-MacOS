@@ -75,13 +75,14 @@ enum PaletteBrowserTabs {
         var tabs: [Tab] = []
         /// Windows whose tabs couldn't be read.
         var failedWindows = 0
+        var malformed = false
     }
 
     /// Pure: the script's JSON to tabs (window and tab numbers from 1).
     static func parse(_ json: String, browser: Browser) -> Read {
         guard let data = json.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let windows = object["windows"] as? [[String: Any]] else { return Read() }
+              let windows = object["windows"] as? [[String: Any]] else { return Read(malformed: true) }
         var read = Read()
         for window in windows {
             let position = (window["index"] as? Int) ?? 0
@@ -199,7 +200,10 @@ enum PaletteBrowserTabs {
 
     /// One browser's tabs now.
     static func read(_ browser: Browser) async -> Result<Read, AOMAIError> {
-        await run(["-l", "JavaScript", "-e", readScript(browser)]).map { parse($0, browser: browser) }
+        await run(["-l", "JavaScript", "-e", readScript(browser)]).flatMap { response in
+            let read = parse(response, browser: browser)
+            return read.malformed ? .failure(AOMAIError(message: "the browser returned an unreadable tab list")) : .success(read)
+        }
     }
 
     /// Every running browser's tabs, read in parallel.
@@ -277,7 +281,10 @@ enum PaletteBrowserTabs {
         let result = await AOMProcessRunner.run("/usr/bin/osascript", arguments, timeout: 10)
         let err = result.stderrText
         if let launchError = result.launchError { return .failure(AOMAIError(message: launchError)) }
-        if result.succeeded { return .success(result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if result.succeeded {
+            guard !result.stdoutIncomplete else { return .failure(AOMAIError(message: "the browser returned an incomplete response")) }
+            return .success(result.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
         if err.contains("-1743") || err.localizedCaseInsensitiveContains("not authorized") {
             return .failure(AOMAIError(message: "allow AOM in System Settings › Privacy & Security › Automation"))
         }

@@ -181,7 +181,7 @@ final class BluetoothBatteries: ObservableObject {
         Task.detached(priority: .utility) {
             let result = await AOMProcessRunner.run("/usr/sbin/system_profiler", ["SPBluetoothDataType", "-json"],
                                               timeout: 20, outputLimit: 4 << 20)
-            let parsed = result.succeeded ? Self.parse(result.stdout) : nil
+            let parsed = result.succeeded && !result.stdoutIncomplete ? Self.parse(result.stdout) : nil
             await MainActor.run {
                 let shared = BluetoothBatteries.shared
                 shared.reading = false
