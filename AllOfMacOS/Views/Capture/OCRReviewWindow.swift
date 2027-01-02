@@ -34,6 +34,14 @@ final class OCRReviewWindow: NSObject, NSWindowDelegate {
         recording = ScreenRecordingService.shared.$isRecording.removeDuplicates().sink { [weak self] active in
             if active { self?.close() }
         }
+        // Include selection and recognition, not just the eventual window.
+        permissionWatch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.ticket == request else { return }
+                if !self.permits(request) { self.close(request); return }
+            }
+        }
         return request
     }
 
@@ -59,13 +67,6 @@ final class OCRReviewWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         self.window = window
         AOMOverlayActivation.present(window)
-        permissionWatch = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                guard let self, self.ticket == request else { return }
-                if !self.permits(request) { self.close(request); return }
-            }
-        }
         return true
     }
 
@@ -158,7 +159,7 @@ private struct OCRReviewView: View {
                         TextEditor(text: $model.text).font(.body)
                             .border(Color.secondary.opacity(0.25))
                             .accessibilityLabel("Recognized editable text")
-                        if model.usedLiveText { Text("Live Text output: no line confidence for this transcript.").font(.caption).foregroundStyle(.secondary) }
+                        if model.usedLiveText { Text("Live Text output: line confidence is unavailable. The boxes below are independent Vision detections, not an exact mapping to this transcript.").font(.caption).foregroundStyle(.secondary) }
                         else { Text("Check number-containing lines and lower recognition scores. Scores are not guarantees of correctness.").font(.caption).foregroundStyle(.secondary) }
                         if !model.lines.isEmpty {
                             ScrollView {

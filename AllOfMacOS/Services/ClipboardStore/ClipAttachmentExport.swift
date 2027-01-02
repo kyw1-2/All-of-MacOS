@@ -192,7 +192,7 @@ final class ClipAttachmentSession: ObservableObject {
     let entries: [Entry]
     private weak var store: ClipboardStore?
     private var active = true
-    private var running = 0
+    private static var running = 0
 
     init?(_ selection: [ClipboardEntry], store: ClipboardStore) {
         guard !selection.isEmpty, selection.count <= ClipAttachmentExport.maximumItems,
@@ -203,7 +203,7 @@ final class ClipAttachmentSession: ObservableObject {
 
     func invalidate() { active = false }
     func live(_ item: Entry) -> ClipboardEntry? {
-        guard active, AOMScreenUse.shared.isInUse, let store,
+        guard active, AOMScreenUse.shared.isInUse, !ScreenLock.isLocked, let store,
               let entry = item.intent.resolve(store.entries.first(where: { $0.id == item.id }), matchingBoards: true),
               ClipAttachmentExport.allows(entry, locked: store.lockedBoardIDs,
                   hidden: ClipboardVeil.hides(entry), excluded: store.settings.excludes(entry.sourceBundleID), at: Date()) else { return nil }
@@ -213,14 +213,14 @@ final class ClipAttachmentSession: ObservableObject {
     func save(_ item: Entry, format: ClipAttachmentFormat, to target: URL) async throws {
         // File promise receivers may request several files concurrently. Limit
         // actual encoders, not just their delegate queue, to two.
-        while running >= 2 {
+        while Self.running >= 2 {
             guard active else { throw ClipAttachmentExport.Failure.changed }
             try await Task.sleep(for: .milliseconds(50))
         }
         try Task.checkCancellation()
         guard let entry = live(item), item.formats.contains(format) else { throw ClipAttachmentExport.Failure.changed }
-        running += 1
-        defer { running -= 1 }
+        Self.running += 1
+        defer { Self.running -= 1 }
         let worker = Task.detached(priority: .userInitiated) { [weak self] in
             let staged = try ClipAttachmentExport.stage(ClipAttachmentExport.payload(entry, format: format), at: target)
             defer { staged.discard() }
