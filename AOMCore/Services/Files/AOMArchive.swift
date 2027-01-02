@@ -496,8 +496,8 @@ public enum AOMArchive {
         var skipped: [AOMJobFailure] = []
         var files: [(url: URL, path: String, size: Int64)] = []
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
-        var taken = Set<String>()
-        for item in items {
+        var windowsPaths = WindowsNames.ArchivePaths()
+        for (selection, item) in items.enumerated() {
             let base = item.deletingLastPathComponent()
             func add(_ file: URL) throws {
                 if isCancelled() { throw Failure.cancelled }
@@ -506,7 +506,7 @@ public enum AOMArchive {
                 let facts = try? file.resourceValues(forKeys: Set(keys))
                 if forWindows {
                     if facts?.isSymbolicLink == true { skipped.append(AOMJobFailure(relative, "a link, which Windows can't follow")); return }
-                    guard let path = WindowsNames.path(relative, isDirectory: facts?.isDirectory == true, taken: &taken) else { return }
+                    guard let path = windowsPaths.path(relative, isDirectory: facts?.isDirectory == true, selection: selection) else { return }
                     relative = path
                 }
                 files.append((file, relative, Int64(facts?.fileSize ?? 0)))
