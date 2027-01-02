@@ -145,7 +145,7 @@ struct PasteboardSnapshot: Equatable {
         let name = pasteboard.name, change = pasteboard.changeCount
         DispatchQueue.global(qos: .userInitiated).async {
             let board = NSPasteboard(name: name)
-            let copy = read(board, limit: limit, complete: true)
+            let copy = board.changeCount == change ? read(board, limit: limit, complete: true) : nil
             let readVersion = board.changeCount
             AOMMain.async {
                 then(validated(copy, expected: change, readVersion: readVersion, deliveryVersion: pasteboard.changeCount))
