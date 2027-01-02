@@ -36,7 +36,7 @@ enum WhatsNew {
         Item(version: "9.25.0", symbol: "rectangle.split.1x2", title: "Each Page Shows Its Parts",
              detail: "Files, Focus, automations, folder rules and Menu Bar name what they hold near the top, so less waits further down or in a menu.",
              note: "Improved"),
-        Item(version: "9.25.0", symbol: "gearshape", title: "AI & Agents, Data & Backup",
+        Item(version: "9.25.0", symbol: "person.2.badge.gearshape", title: "AI & Agents, Data & Backup",
              detail: "Two Settings pages have names that say what is in them. Agent accounts and their usage are in the first.",
              note: "Renamed"),
         Item(version: "9.25.0", symbol: "doc.badge.plus", title: "Clips as Files, Pictures Ready to Share",

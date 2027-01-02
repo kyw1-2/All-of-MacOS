@@ -158,7 +158,7 @@ final class ConnectionMap: ObservableObject {
                    Double(observed) / 1_000_000 <= began.timeIntervalSince1970 { row.started = observed }
                 return row
             } : nil
-            await MainActor.run {
+            await MainActor.run { [weak self] in
                 guard let map = self else { return }
                 map.reading = false
                 guard map.viewTimer != nil || map.watchTimer != nil else { return }

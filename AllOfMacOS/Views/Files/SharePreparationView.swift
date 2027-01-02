@@ -131,6 +131,9 @@ struct SharePreparationView: View {
 /// Inspect the actual editor revision. Weak redactions do not hide content
 /// from the advisory scan. No annotations, clipboard or project are changed.
 struct AnnotationSharePreparationView: View {
+    /// The picture as it was when the sheet opened: a value of its own, read on one background task.
+    private struct Held: @unchecked Sendable { let document: AnnotationDocument }
+
     let scan: AnnotationPrivacyScan
     let name: String
     let approval: AOMCancelFlag
@@ -175,9 +178,9 @@ struct AnnotationSharePreparationView: View {
         .padding(AOMSpace.x4)
         .frame(width: 590)
         .task {
-            let snapshot = scan.document
+            let held = Held(document: scan.document)
             let scale = scan.scale
-            let rendered = await SharePreparationWork.run { snapshot.renderFlat(objects: snapshot.objects, scale: scale) }
+            let rendered = await SharePreparationWork.run { held.document.renderFlat(objects: held.document.objects, scale: scale) }
             guard !Task.isCancelled, isCurrent(), let rendered else {
                 looking = false; advisory = "The image could not be checked or changed. Close and try again."; return
             }
