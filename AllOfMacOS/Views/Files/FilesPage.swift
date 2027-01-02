@@ -163,12 +163,47 @@ struct FilesPage: View {
             FilesShelfSection(settings: settings, shelf: shelf, toast: toast, openShortcutSettings: openShortcutSettings,
                               quickLook: quickLook)
             FilesPart("Open Files & Folders", detail: "Recent downloads, screenshots and your favorite locations.")
+            if let selection { selectedPathActions(selection) }
             FilesAdaptiveColumns(minimumColumnWidth: 316, spacing: AOMSpace.x3) {
                 FilesRecentSection(recent: recent, scope: recentBinding, files: recentFiles,
                                    toast: toast, quickLook: quickLook,
                                    selection: selection, onSelect: { selection = $0 })
                 favoritesSection
             }
+        }
+    }
+
+    /// The old Tools menu could use the selected workspace item for Compare
+    /// and Convert Media. Retain that shortcut in an explicitly named local
+    /// action strip, instead of carrying a hidden path into File Tools.
+    private func selectedPathActions(_ source: FilesLocationSelection) -> some View {
+        let isFolder: Bool = {
+            if case .favorite = source { return true }
+            return source.url.hasDirectoryPath
+        }()
+        return AOMFlowLayout(spacing: AOMSpace.x2) {
+            Text("Selected: \(source.url.lastPathComponent)")
+                .aomText(AOMFont.callout, AOMColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(isFolder ? "Compare Folder…" : "Compare File…") {
+                guard !FilesPageSamples.enabled, pageActivity.isActive,
+                      selection == source, recentScope.reconcile(source, visible: recentShown) == source else { return }
+                if case .favorite(let path) = source, !settings.favorites.contains(path) { return }
+                tools.selectedURL = isFolder ? URL(fileURLWithPath: source.url.path, isDirectory: true) : source.url
+                tools.run(isFolder ? .folderCompare : .fileCompare)
+            }
+            .buttonStyle(AOMSoftButtonStyle())
+            if !isFolder {
+                Button("Convert Media…") {
+                    guard !FilesPageSamples.enabled, pageActivity.isActive,
+                          selection == source, recentScope.reconcile(source, visible: recentShown) == source else { return }
+                    tools.selectedURL = source.url
+                    tools.run(.convertMedia)
+                }
+                .buttonStyle(AOMSoftButtonStyle())
+            }
+            Button("Clear Selection") { selection = nil }
+                .buttonStyle(AOMSoftButtonStyle())
         }
     }
 
