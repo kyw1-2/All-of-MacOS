@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.22
+        Item(version: "9.22.0", symbol: "lock.rotation", title: "Two-Factor Codes Lock with the Screen",
+             detail: "The codes lock as soon as your screen does, and a QR scan that was still running then adds nothing.",
+             note: "Improved"),
+        Item(version: "9.22.0", symbol: "rectangle.stack", title: "Scenes Know What Is Open",
+             detail: "A page open only in a private window is opened again, and nothing opens twice when a browser couldn't be read in full.",
+             note: "Improved"),
         // 9.21
         Item(version: "9.21.0", symbol: "eye.slash", title: "Private Stays Private",
              detail: "What you copied as private stays so through every kind of paste, and connected agents no longer see hidden or expired items.",
