@@ -771,10 +771,6 @@ struct MenuBarLayoutEditor: View {
                 if model.isSample { AOMPreviewLayoutReport.note("Menu Bar", ["selected": id]) }
             }
             #endif
-        } else {
-            Text("Select an icon by name or on the map to inspect its placement and move it without dragging.")
-                .aomText(AOMFont.callout, AOMColor.textGuide)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

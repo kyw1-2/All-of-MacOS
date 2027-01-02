@@ -26,6 +26,11 @@ The first page says what is so before it offers anything. It had 45 things to pr
 - **AOM opens on Today.** Before, it came back to All Tools once that list had been shown there. All Tools is in the sidebar and in the View menu.
 - **Nothing is gone.** Focus, Keep Awake, New Automation, pinned automations and the quick actions are in the **Start** menu. Customize Today brings the card of quick actions back, and has switches for Agent Usage, the previews and the charts.
 
+Also in this version:
+
+- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is one press away.
+- **Focus, Folder Rules and Recap** say less around their controls.
+
 ## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
 
 The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.

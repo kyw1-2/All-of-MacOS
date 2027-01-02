@@ -92,18 +92,12 @@ struct AOMRecapPoster: View {
                      : "Bars count automation runs, captures and copies, not focus minutes.")
                     .aomText(AOMFont.callout, AOMColor.textGuide)
                     .fixedSize(horizontal: false, vertical: true)
-                if let chooseDay {
-                    if let selectedDay {
-                        AOMFlowLayout(spacing: AOMSpace.x2) {
-                            Label("Event log: \(selectedDay.formatted(date: .abbreviated, time: .omitted))", systemImage: "line.3.horizontal.decrease.circle")
-                                .aomText(AOMFont.callout, AOMColor.text)
-                            Button("Clear Day Filter") { chooseDay(selectedDay) }
-                                .buttonStyle(AOMSoftButtonStyle())
-                        }
-                    } else {
-                        Text("Choose a day in the chart to see its automation events in the log.")
-                            .aomText(AOMFont.callout, AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
+                if let chooseDay, let selectedDay {
+                    AOMFlowLayout(spacing: AOMSpace.x2) {
+                        Label("Event log: \(selectedDay.formatted(date: .abbreviated, time: .omitted))", systemImage: "line.3.horizontal.decrease.circle")
+                            .aomText(AOMFont.callout, AOMColor.text)
+                        Button("Clear Day Filter") { chooseDay(selectedDay) }
+                            .buttonStyle(AOMSoftButtonStyle())
                     }
                 }
             }

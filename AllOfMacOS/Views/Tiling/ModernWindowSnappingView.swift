@@ -9,36 +9,7 @@ import SwiftUI
 /// working area.
 struct ModernWindowSnappingView: View {
     @EnvironmentObject var appState: AppState
-    enum Placement: String, CaseIterable {
-        case windows, zones, front, controls
-
-        var title: String {
-            switch self {
-            case .windows: "Arrange Windows"
-            case .zones: "Snap Zones"
-            case .front: "Front Window"
-            case .controls: "Gestures and Controls"
-            }
-        }
-
-        var detail: String {
-            switch self {
-            case .windows: "Select any open window and choose where to put it. The desktop map also supports dragging."
-            case .zones: "Choose the displays and zones used for automatic snapping."
-            case .front: "Move the front window once, or pin a window above the others."
-            case .controls: "Configure title bar gestures, keyboard shortcuts, the grid, the Dock and advanced options."
-            }
-        }
-
-        var symbol: String {
-            switch self {
-            case .windows: "macwindow.on.rectangle"
-            case .zones: "rectangle.split.2x1"
-            case .front: "macwindow"
-            case .controls: "hand.tap"
-            }
-        }
-    }
+    enum Placement: String { case windows, zones, front }
     @State private var placement = ModernWindowSnappingView.opening
     private var manualTiling: Bool { placement == .front }
 
@@ -60,6 +31,8 @@ struct ModernWindowSnappingView: View {
     }
     @StateObject private var toast = AOMToastModel()
     @State private var selectedDisplayID: Int?
+    /// 7.36 (spec §03): gestures, the grid, keys, the Dock and advanced options fold here.
+    @AppStorage("AOMTilingShowsMoreSettings") private var showsMore = false
     @State private var zoneEdit: ZoneEdit?
 
     private struct ZoneEdit: Identifiable {
@@ -163,62 +136,55 @@ struct ModernWindowSnappingView: View {
     var body: some View {
         GeometryReader { geometry in
             let wide = wideLayout
-            VStack(spacing: 0) {
-                workAreaNavigation
-                    .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth, alignment: .leading)
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.vertical, AOMSpace.x2)
-                    .frame(maxWidth: .infinity)
-                AOMRowDivider()
-                ScrollView {
-                    // Lazy stacks: only the sections on screen are built, so the
-                    // page no longer creates every switch and pop-up (AppKit
-                    // controls) of all eleven sections each time it opens.
-                    LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                        header
-                        if placement == .windows {
-                            AOMLiveDesk(height: Self.deskHeight(for: geometry.size.height), zones: appState.effectiveSnapZones,
-                                        say: { toast.show($0, tone: $1, action: $2) }, manageLayouts: { showingWindowLayouts = true })
-                        } else if manualTiling {
-                            if wide {
-                                HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
-                                    gallerySection(compact: false)
-                                        .frame(maxWidth: .infinity)
-                                    WindowPinningCard()
-                                        .frame(width: AOMSize.inspectorIdeal)
-                                }
-                            } else {
-                                gallerySection(compact: geometry.size.width < 530)
+            ScrollView {
+                // Lazy stacks: only the sections on screen are built, so the
+                // page no longer creates every switch and pop-up (AppKit
+                // controls) of all eleven sections each time it opens.
+                LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    header
+                    if placement == .windows {
+                        AOMLiveDesk(height: Self.deskHeight(for: geometry.size.height), zones: appState.effectiveSnapZones,
+                                    say: { toast.show($0, tone: $1, action: $2) }, manageLayouts: { showingWindowLayouts = true })
+                    } else if manualTiling {
+                        if wide {
+                            HStack(alignment: .top, spacing: AOMSpace.sectionGap) {
+                                gallerySection(compact: false)
+                                    .frame(maxWidth: .infinity)
                                 WindowPinningCard()
+                                    .frame(width: AOMSize.inspectorIdeal)
                             }
-                        } else if placement == .zones {
-                            displayWorkbench(size: geometry.size)
                         } else {
-                            // Make these a directly named work area, not a disclosure below
-                            // an unrelated map. The original setting controls are unchanged.
-                            LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                                titleBarSection
-                                gesturesSection
-                                SwishModifierRolesSection(snapOn: trackpadSnapOn)
-                                gridSection
-                                keyboardSection
-                                dockSection
-                                advancedSection
-                                readinessSection
-                            }
+                            gallerySection(compact: geometry.size.width < 530)
+                            WindowPinningCard()
                         }
+                    } else {
+                        displayWorkbench(size: geometry.size)
                     }
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.top, AOMSpace.pageTop)
-                    .padding(.bottom, AOMSpace.x8)
-                    .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth + AOMSpace.pageMargin * 2, alignment: .topLeading)
-                    .aomSteadyWidth(in: geometry.size.width)
+                    DisclosureGroup(isExpanded: $showsMore) {
+                        LazyVStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                            titleBarSection
+                            gesturesSection
+                            SwishModifierRolesSection(snapOn: trackpadSnapOn)
+                            gridSection
+                            keyboardSection
+                            dockSection
+                            advancedSection
+                            readinessSection
+                        }
+                    } label: {
+                        Text("More Options")
+                    }
+                    .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Title bar gestures, keys, the grid, the Dock and advanced"))
                 }
-                .scrollIndicators(.automatic)
-                .defaultScrollAnchor(PreviewScrollAnchor.current)
-                .aomScrollEdge()
-                .id(placement)
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.top, AOMSpace.pageTop)
+                .padding(.bottom, AOMSpace.x8)
+                .frame(maxWidth: AOMMainTab.snapping.archetype.maxWidth + AOMSpace.pageMargin * 2, alignment: .topLeading)
+                .aomSteadyWidth(in: geometry.size.width)
             }
+            .scrollIndicators(.automatic)
+            .defaultScrollAnchor(PreviewScrollAnchor.current)
+            .aomScrollEdge()
             // D02: two columns from 900 pt, back to one below 900 only after
             // 20 pt of hysteresis, so a resize across it doesn't reorder the
             // sections on every point.
@@ -434,70 +400,43 @@ struct ModernWindowSnappingView: View {
         } message: { review in Text(review.message) }
     }
 
-    private var workAreaNavigation: some View {
-        // Small window: the work areas wrap instead of disappearing under
-        // an unlabeled Tools menu or squeezing the page description.
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 146), spacing: AOMSpace.x2)], spacing: AOMSpace.x1) {
-            ForEach(Placement.allCases, id: \.self) { area in
-                let selected = placement == area
-                Button { placement = area } label: {
-                    HStack(spacing: AOMSpace.x2) {
-                        Image(systemName: area.symbol)
-                            .foregroundStyle(selected ? AOMColor.accent : AOMColor.textGuide)
-                            .accessibilityHidden(true)
-                        Text(area.title).font(AOMFont.callout.weight(selected ? .semibold : .regular))
-                            .foregroundStyle(selected ? AOMColor.text : AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                    }
-                    .padding(.horizontal, AOMSpace.x2)
-                    .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                    .background { if selected { AOMRowPlate(selected: true) } }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(AOMRowButtonStyle())
-                .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
-                .accessibilityHint(area.detail)
-                .help(area.detail)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Window tiling work areas")
-        .onChange(of: placement) { _, _ in pointerLayout = nil; focusedLayout = nil }
-    }
-
     private var header: some View {
         let drag = appState.currentPreset.snappingEnabled
         let status = WindowTilingOverview.status(global: appState.globalEnabled, drag: drag, swipe: trackpadSnapOn,
                                                   hasZones: appState.effectiveSnapZones.contains { $0.isEnabled && $0.isValid },
                                                   monitoring: appState.snapMonitoring)
-        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            AOMPageHeader(placement.title, subtitle: placement.detail, status: placement == .zones ? status : nil) {
-                SnapUndoButton(command: snapUndoCommand)
+        let title = switch placement {
+        case .windows: "Your Windows"
+        case .zones: "Automatic Placement"
+        case .front: "One-Time Placement"
+        }
+        let subtitle = switch placement {
+        case .windows: "Drag to move a window"
+        case .zones: "Windows snap into place as you drag or swipe them"
+        case .front: "Moves the front window once"
+        }
+        return AOMPageHeader(title, subtitle: subtitle, status: placement == .zones ? status : nil,
+                             help: "Windows places what is open now. Snap Zones sets up automatic placement. Tile Window moves the front window once and includes window pinning.") {
+            AOMWorkTabs("Window placement", selection: $placement,
+                        [(.windows, "Windows", "macwindow.on.rectangle"), (.zones, "Snap Zones", "rectangle.split.2x1"),
+                         (.front, "Tile Window", "macwindow")])
+            .help("Place the windows that are open, set up automatic snapping, or place the front window once")
+            .onChange(of: placement) { _, _ in pointerLayout = nil; focusedLayout = nil }
+            SnapUndoButton(command: snapUndoCommand)
+            Menu("Tools") {
+                Button("Saved Windows…") { showingWindowLayouts = true }
+                    .help("Save, preview or restore window positions")
+                Button("Scenes…") { showingScenes = true }
+                Button("Window Switcher") { WindowSwitcherController.shared.show() }
             }
-            // These are destinations, not settings. They were formerly hidden
-            // together in Tools and couldn't be found without opening a menu.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) { layoutDestinations }
-                VStack(alignment: .leading, spacing: AOMSpace.x1) { layoutDestinations }
-            }
+            .accessibilityLabel("Saved Windows, Scenes and Window Switcher")
+            .aomCoachAnchor("tiling.saved")
         }
         #if DEBUG || AOM_INTERNAL_PREVIEWS
         .onAppear {
             if WindowTilingPreview.enabled { AOMPreviewLayoutReport.note("Window Tiling", ["status": status.text]) }
         }
         #endif
-    }
-
-    @ViewBuilder private var layoutDestinations: some View {
-        Button("Saved Windows…", systemImage: "rectangle.on.rectangle") { showingWindowLayouts = true }
-            .help("Save, preview or restore window positions")
-            .aomCoachAnchor("tiling.saved")
-        Button("Scenes…", systemImage: "square.stack") { showingScenes = true }
-            .help("Manage your work scenes")
-        Button("Window Switcher", systemImage: "macwindow.badge.plus") { WindowSwitcherController.shared.show() }
-            .help("Open the window switcher")
     }
 
     /// The captured ID, not a fresh lookup when an old menu item fires.
