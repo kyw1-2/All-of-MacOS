@@ -50,14 +50,15 @@ struct NetworkThroughputGauge: View {
 
 /// 7.23: the busiest apps on the network right now, from nettop.
 struct AppTrafficList: View {
-    @StateObject private var traffic = AppTraffic()
+    @ObservedObject private var traffic = AppTraffic.shared
+    @State private var trafficOwner = UUID()
 
     var body: some View {
         Group {
             if let problem = traffic.problem {
                 AOMSettingRow("Couldn't read traffic by app", detail: problem) { Button("Try Again") { traffic.refresh() } }
             } else if traffic.rows.isEmpty {
-                AOMSettingRow(traffic.hasRead ? "No app is using the network" : "Reading…", detail: "Updated every 3 seconds") { EmptyView() }
+                AOMSettingRow(traffic.hasRead ? "No measured app traffic above 1 B/s" : "Reading…", detail: "Updated every 3 seconds") { EmptyView() }
             } else {
                 ForEach(traffic.rows) { row in
                     HStack(spacing: AOMSpace.x3) {
@@ -78,7 +79,7 @@ struct AppTrafficList: View {
                 }
             }
         }
-        .aomOnWindowVisibilityChange { if $0 { traffic.start() } else { traffic.stop() } }
-        .onDisappear { traffic.stop() }
+        .aomOnWindowVisibilityChange { if $0 { traffic.start(view: trafficOwner) } else { traffic.stop(view: trafficOwner) } }
+        .onDisappear { traffic.stop(view: trafficOwner) }
     }
 }

@@ -103,7 +103,7 @@ struct LocalServerRow: View {
     private var isOpenToNetwork: Bool { server.ports.contains(where: \.isOpenToNetwork) }
 
     private var place: String {
-        guard let folder = server.folder else { return isOpenToNetwork ? "Open to your network" : "This Mac only" }
+        guard let folder = server.folder else { return isOpenToNetwork ? "Non-loopback bind" : "Loopback or unknown bind" }
         return (folder as NSString).abbreviatingWithTildeInPath
     }
 
