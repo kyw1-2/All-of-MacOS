@@ -25,6 +25,14 @@ final class AutomationAccessTests: XCTestCase {
         let data = try JSONEncoder().encode(client)
         let decoded = try JSONDecoder().decode(ClipboardMCPTool.self, from: data)
         XCTAssertNil(decoded.automationAccess)
+        XCTAssertFalse(decoded.allowsAutomation)
+        var mutable = decoded
+        mutable.automationAccess = false
+        XCTAssertFalse(mutable.allowsAutomation)
+        mutable.automationAccess = true
+        XCTAssertTrue(mutable.allowsAutomation)
+        mutable.automationAccess = nil
+        XCTAssertFalse(mutable.allowsAutomation)
     }
 
     func testAutomationToolsAreHiddenAndRejectedWithoutScope() async throws {

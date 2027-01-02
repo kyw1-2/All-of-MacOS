@@ -14,6 +14,9 @@ public struct ClipboardMCPTool: Codable, Identifiable, Equatable {
     /// original access until the user explicitly enables automation for them.
     public var automationAccess: Bool?
 
+    /// Missing legacy permissions and explicit denials never grant automation.
+    public var allowsAutomation: Bool { automationAccess == true }
+
     public init(id: UUID = UUID(), name: String, client: String, tokenHash: String, createdAt: Date = Date(),
                 lastUsed: Date? = nil, automationAccess: Bool? = nil) {
         self.id = id; self.name = name; self.client = client; self.tokenHash = tokenHash; self.createdAt = createdAt
