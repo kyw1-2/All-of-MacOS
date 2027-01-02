@@ -1,4 +1,4 @@
-import AOMCore
+@testable import AOMCore
 import XCTest
 @testable import AllOfMacOS
 
@@ -87,6 +87,30 @@ final class WholeFileNamesTests: XCTestCase {
         for path in [outer, inner, "\(inner)/\(korean)"] {
             XCTAssertEqual(WholeFileNames.storedName(path).map(WindowsNames.isInPieces), false, path)
         }
+    }
+
+    func testTwoByteDistinctNamesNeverCountAsOneEvenWhenCanonicallyEqual() {
+        let from = "한글.txt".decomposedStringWithCanonicalMapping
+        let to = "한글.txt".precomposedStringWithCanonicalMapping
+        XCTAssertEqual(from, to)
+        XCTAssertTrue(WholeFileNames.hasSingleSpelling([from, "other.txt"], from: from, to: to))
+        XCTAssertFalse(WholeFileNames.hasSingleSpelling([from, to], from: from, to: to))
+        XCTAssertFalse(WholeFileNames.hasSingleSpelling([to], from: from, to: to))
+        XCTAssertFalse(WholeFileNames.hasSingleSpelling([], from: from, to: to))
+    }
+
+    func testSeparateHardLinkSpellingsAreNotRenamedOverOneAnother() throws {
+        let original = try file(pieces, "내용")
+        let whole = "\(folder.path)/\(korean)"
+        // APFS normally aliases already-equivalent spellings; on a filesystem
+        // that permits both entries, verify the two hard links are untouched.
+        guard link(original, whole) == 0 else {
+            throw XCTSkip("This filesystem does not permit both spellings")
+        }
+        guard case .failed = WholeFileNames.repair(original) else { return XCTFail("distinct hard link must not be replaced") }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
+        XCTAssertEqual(try String(contentsOfFile: original, encoding: .utf8), "내용")
+        XCTAssertEqual(try String(contentsOfFile: whole, encoding: .utf8), "내용")
     }
 
     /// The names as they stand in the ZIP, with what says that they are UTF-8.
