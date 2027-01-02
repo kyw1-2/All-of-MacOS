@@ -20,7 +20,32 @@ struct AutomationEditorID: Hashable {
     }
 }
 
+/// Keep the edited rule, its execution history and advanced options as
+/// separate explicit workspaces. The choice belongs to the selected identity,
+/// not a global filter or another preset's automation.
+enum AutomationEditorArea: String, CaseIterable, Hashable {
+    case workflow = "Workflow", runs = "Runs & History", options = "Options"
+
+    var description: String {
+        switch self {
+        case .workflow: "Choose what starts this automation, where it applies, and what it does."
+        case .runs: "Inspect recorded outcomes or stop a currently running invocation."
+        case .options: "Configure execution policy, input-specific behavior, and other advanced settings."
+        }
+    }
+
+    func visibleStep(_ inspected: UUID?) -> UUID? { self == .workflow ? inspected : nil }
+
+    static func automaticState(enabled: Bool) -> String {
+        enabled ? "Automatic trigger enabled. Scope and AOM's global state still apply."
+                : "Automatic trigger off. You can still run the steps manually."
+    }
+
+    static let manualMeaning = "Run Steps Now performs actual actions in the current context. It is not a simulation."
+}
+
 struct AutomationEditorDraft {
+    var area: AutomationEditorArea = .workflow
     var expandedSteps: Set<UUID> = []
     var showsInput = false
     var showsOptions = false
