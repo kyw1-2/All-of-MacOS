@@ -218,6 +218,38 @@ enum AOMLocalProxy {
         return ok
     }
 
+    // The proxy writes its own diagnostics. Keep both generations private,
+    // and never recursively remove an unexpected directory named proxy.log.1.
+    static func openLog(folder: URL) -> FileHandle? {
+        let directory = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else { return nil }
+        defer { close(directory) }
+        var parent = stat()
+        guard fstat(directory, &parent) == 0, parent.st_uid == getuid(),
+              parent.st_mode & (S_IWGRP | S_IWOTH) == 0 else { return nil }
+
+        func append(_ name: String, create: Bool) -> (handle: FileHandle, size: off_t)? {
+            let flags = O_WRONLY | O_APPEND | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC
+            let fd = openat(directory, name, create ? flags | O_CREAT : flags, 0o600)
+            guard fd >= 0 else { return nil }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  info.st_uid == getuid(), info.st_nlink == 1, fchmod(fd, 0o600) == 0 else {
+                close(fd)
+                return nil
+            }
+            return (FileHandle(fileDescriptor: fd, closeOnDealloc: true), info.st_size)
+        }
+
+        guard let log = append("proxy.log", create: true) else { return nil }
+        if log.size > 5_000_000, renameat(directory, "proxy.log", directory, "proxy.log.1") == 0 {
+            return append("proxy.log", create: true)?.handle
+        }
+        // A previous release may have created this with the default umask.
+        _ = append("proxy.log.1", create: false)
+        return log.handle
+    }
+
     @MainActor
     private static func start(folder: URL, snapshot: ScriptSnapshot) -> Bool {
         // 7.27.1: one AOM started before that stopped answering is stopped,
@@ -233,16 +265,7 @@ enum AOMLocalProxy {
         guard let input = try? snapshot.standardInput() else { return false }
         defer { try? input.close() }
         process.standardInput = input
-        let log = folder.appendingPathComponent("proxy.log")
-        // 7.27: kept under 5 MB (the previous log moves to proxy.log.1).
-        if let size = try? FileManager.default.attributesOfItem(atPath: log.path)[.size] as? Int, size > 5_000_000 {
-            let old = folder.appendingPathComponent("proxy.log.1")
-            try? FileManager.default.removeItem(at: old)
-            try? FileManager.default.moveItem(at: log, to: old)
-        }
-        if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
-        if let handle = try? FileHandle(forWritingTo: log) {
-            handle.seekToEndOfFile()
+        if let handle = openLog(folder: folder) {
             process.standardOutput = handle
             process.standardError = handle
         } else {
