@@ -37,7 +37,7 @@ struct AOMHomeView: View {
     @State private var focusDirectorySearch = false
     /// What the measured width of the content column allows.
     @State private var fit = AOMTodayLayout(width: 1000)
-    /// Today or All Tools; remembered.
+    /// Today or All Tools, until AOM starts anew (`AOMWorkspaceDestination.startOnToday`).
     @AppStorage(AOMWorkspaceDestination.key) private var savedToday = true
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     // A preview must not write its choice into the user's preferences or the
