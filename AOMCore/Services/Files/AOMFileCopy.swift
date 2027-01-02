@@ -106,6 +106,17 @@ public enum AOMFileCopy {
         return COPYFILE_QUIT
     }
 
+    static func openedRegular(_ file: URL, _ expected: AOMFileSlot.Stamp) throws -> FileHandle {
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw error(errno, file.path) }
+        var actual = stat()
+        guard fstat(fd, &actual) == 0, actual.st_mode & S_IFMT == S_IFREG, AOMFileSlot.Stamp(actual) == expected else {
+            Darwin.close(fd)
+            throw CocoaError(.fileReadUnknown)
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     /// A move between volumes deletes the source only after its published
     /// copy has identical bytes and directory entries. Metadata alone cannot
     /// demonstrate that, especially on disks that round modification times.
@@ -119,21 +130,11 @@ public enum AOMFileCopy {
         func sameObservation(_ file: URL, _ version: AOMFileSlot.Stamp) -> Bool {
             AOMFileSlot.stamp(file.path) == version
         }
-        func opened(_ file: URL, _ expected: AOMFileSlot.Stamp) throws -> FileHandle {
-            let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            guard fd >= 0 else { throw error(errno, file.path) }
-            var actual = stat()
-            guard fstat(fd, &actual) == 0, actual.st_mode & S_IFMT == S_IFREG, AOMFileSlot.Stamp(actual) == expected else {
-                Darwin.close(fd)
-                throw CocoaError(.fileReadUnknown)
-            }
-            return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        }
         func compareRegular(_ a: URL, _ b: URL, _ av: AOMFileSlot.Stamp, _ bv: AOMFileSlot.Stamp) throws -> Bool {
             guard av.size == bv.size else { return false }
-            let x = try opened(a, av)
+            let x = try openedRegular(a, av)
             defer { try? x.close() }
-            let y = try opened(b, bv)
+            let y = try openedRegular(b, bv)
             defer { try? y.close() }
             var total: Int64 = 0
             while true {
