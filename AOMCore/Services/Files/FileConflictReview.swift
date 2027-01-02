@@ -81,6 +81,15 @@ public struct FileConflictReview: Equatable, Sendable {
     public func inspect(_ item: Item, byteLimit: Int64 = 128 << 20, previewLimit: Int64 = 4 << 20,
                         seconds: TimeInterval = 5, isCancelled: () -> Bool = { false }) -> Inspection {
         func unknown(_ why: String) -> Inspection { .init(status: .unknown(why), sourcePreview: nil, destinationPreview: nil) }
+        // Thread-scoped policy is restored before return. Unlike a prior
+        // metadata check, it also protects the open/read if a provider strips
+        // the resident bytes between those steps.
+        let prior = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+        guard prior >= 0, setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
+                                       IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0 else {
+            return unknown("could not disable cloud materialization")
+        }
+        defer { _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, prior) }
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, seconds)
         func stopped() -> Bool { isCancelled() || ProcessInfo.processInfo.systemUptime >= deadline }
         guard items.contains(item), !stopped(), stillMatches(item), let av = item.source.stamp, let bv = item.destination.stamp else {
