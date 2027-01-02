@@ -303,6 +303,23 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertFalse(PresetManager.isBackedUpSetting(ClipboardMCPSettings.toolsKey), "AI tool access is never restored silently")
     }
 
+    func testKeychainMigrationOnlyScrubsVerifiedBackups() async throws {
+        let backups = try folder()
+        let bytes = Data(#"{"parameters":{"text":"fixture-value"}}"#.utf8)
+        let owned = try XCTUnwrap(PresetManager.saveBackup(data: bytes, directory: backups, settings: try defaults()))
+        let notes = backups.appendingPathComponent("notes.json")
+        let copied = backups.appendingPathComponent("preset_backup_2026-01-01_00-00-00.json")
+        try bytes.write(to: notes)
+        try bytes.write(to: copied)
+        let outcome = await withCheckedContinuation { done in
+            TypeTextKeychainMigration.scrubBackups(secret: "fixture-value", in: backups) { done.resume(returning: $0) }
+        }
+        XCTAssertEqual(outcome.backupsCleaned, 1)
+        XCTAssertFalse(PresetSecretScrubber.contains(try Data(contentsOf: owned), secret: "fixture-value"))
+        XCTAssertEqual(try Data(contentsOf: notes), bytes)
+        XCTAssertEqual(try Data(contentsOf: copied), bytes)
+    }
+
     func testAForeignFileInABackupFolderIsNeverListedRestoredOrPruned() throws {
         let backups = try folder()
         let foreign = backups.appendingPathComponent("notes.json")
