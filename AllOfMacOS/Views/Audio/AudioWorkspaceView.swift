@@ -195,7 +195,7 @@ struct AudioWorkspaceView: View {
                 // With the lines, the output's card holds the volume.
                 if !hasLines { mixAndOutput(width: width) }
                 notices
-                deskBar(count: listing.count)
+                deskBar
                 if devicesShown {
                     devicesContent
                 } else if hasLines {
@@ -497,26 +497,27 @@ struct AudioWorkspaceView: View {
 
     // MARK: Work areas
 
-    private func deskBar(count: Int) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            workTabs
-            if !devicesShown && service.isSupported {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AOMSpace.x3) {
-                        appCount(count)
-                        Spacer(minLength: AOMSpace.x2)
-                        layoutPicker
-                        appScopeAndAdd
-                    }
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        HStack(spacing: AOMSpace.x2) {
-                            appCount(count)
-                            Spacer(minLength: AOMSpace.x2)
-                            layoutPicker
-                        }
-                        appScopeAndAdd
-                    }
-                }
+    /// The two work areas and the mixer's own choices on one line; a narrow
+    /// window moves the choices under the tabs.
+    private var deskBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x3) {
+                workTabs
+                Spacer(minLength: AOMSpace.x4)
+                mixerChoices
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                workTabs
+                mixerChoices
+            }
+        }
+    }
+
+    @ViewBuilder private var mixerChoices: some View {
+        if !devicesShown && service.isSupported {
+            HStack(spacing: AOMSpace.x2) {
+                layoutPicker
+                appScopeAndAdd
             }
         }
     }
@@ -525,13 +526,6 @@ struct AudioWorkspaceView: View {
         AOMWorkTabs("Audio controls", selection: $devicesShown,
                     [(false, "App Mixer", "slider.horizontal.3"), (true, "Devices & Settings", "hifispeaker")])
             .help("App Mixer changes individual apps. Devices & Settings controls input, output effects and listening safety.")
-    }
-
-    private func appCount(_ count: Int) -> some View {
-        Text(count == 1 ? "1 app" : "\(count) apps")
-            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-            .lineLimit(1)
-            .accessibilityLabel(count == 1 ? "One listed app" : "\(count) listed apps")
     }
 
     private var layoutPicker: some View {

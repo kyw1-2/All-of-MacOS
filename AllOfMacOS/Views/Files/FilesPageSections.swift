@@ -28,6 +28,7 @@ struct FilesFavoriteRow: View {
     var relink: (() -> Void)? = nil
     @State private var targeted = false
     @State private var hovering = false
+    @FocusState private var buttonsFocused: Bool
 
     private var name: String { info.name }
     private var exists: Bool { info.exists }
@@ -138,10 +139,11 @@ struct FilesFavoriteRow: View {
                     AOMIconButton("minus.circle", label: "Remove \(name) from favorites", help: Self.removal, action: remove)
                 }
             }
-            // Quiet until the pointer is on the row; the right-click menu and
-            // VoiceOver actions still carry both commands.
-            .opacity(hovering ? 1 : 0)
-            .allowsHitTesting(hovering)
+            // Quiet until the pointer or the keyboard is on them; the
+            // right-click menu and VoiceOver still carry both commands.
+            .focused($buttonsFocused)
+            .opacity(hovering || buttonsFocused ? 1 : 0)
+            .allowsHitTesting(hovering || buttonsFocused)
         }
         .padding(.horizontal, AOMSpace.rowInset)
         .padding(.vertical, AOMSpace.x0_5)

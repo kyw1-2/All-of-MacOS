@@ -72,3 +72,24 @@ no new colour or font is introduced.
 - Colour everywhere? Sidebar is neutral until selection; dense agenda rows are neutral; semantic warning/accent colour is reserved for attention, selection and primary action.
 - Same dashboard repeated? Capture is a gallery, Clipboard is list/detail, Automation is a list/editor, System Tools is readings/switches, Files is workspace/list.
 - Copy repeating the title or inventing status? Header tally, library title, row metadata and ordinary sidebar values were removed from the face of the page and kept in tooltips/inspectors.
+
+## Second pass
+
+Looked at again beside Things 3, Granola and Raycast on the Mac, iStat Menus 7 and Apple's own guidelines for layout,
+sidebars and toolbars. Nothing was removed; this is where things stand now.
+
+| Page | Still wrong after the first pass | Now |
+|---|---|---|
+| System Tools | Seven readings of one weight; a menu hid whether the other toggles were on; the lower half was empty. | Four large figures, out of range first, and one line for the rest. Every toggle with its switch in one list. Categories as plain rows with their counts. |
+| Capture | Three rows over the pictures at 1320 points, and the unsaved count twice. | One row: Capture Area, Record Screen, More; then filter, size, Select and Quick Look. |
+| Menu Bar | Ten names in two rows before the map. | Four places, the one on screen, and All Settings with the same two headings. |
+| Audio | Four layers before the mixer. | Tabs, layout and scope on one line; the app count is gone. |
+| Clipboard | Two filled buttons. | Copy only. |
+| Today | The agents' bars sat under their figures; Recent Activity was one more card. | Bars and figures have columns; Recent Activity stands on the page. |
+| Automation | A shortcut's row didn't say its keys. | Keys, then what it does. |
+| All Tools | Setup Guide alone on a second line of filters; tall rows in one column. | Setup Guide beside the search; lower rows in two columns. |
+| Recap, Focus, Text Actions | Three buttons by the title, closing cards, the same sentence twice, setting capsules. | One button and a menu, plain closing rows, said once, setting rows. |
+| Files | Row buttons could take the keyboard while invisible. | They show when the keyboard is on them. |
+| Sidebar | A running Focus round and a full disk said nothing. | Both speak, and only then. |
+
+Window Tiling and Folder Rules were looked at and left as they were.

@@ -491,15 +491,9 @@ struct CaptureStudioView: View {
                 if recordingService.isRecording {
                     activeRecordingBanner
                 }
-                captureTiles
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Capture tools")
-                    .aomCoachAnchor("capture.tools")
+                commandBar(frame)
                     .modifier(CaptureScreenAccessNotice())
-                if !history.entries.isEmpty {
-                    filterBar(frame)
-                    keepingLine(frame)
-                }
+                if !history.entries.isEmpty { keepingLine(frame) }
             }
             .padding(.horizontal, AOMSpace.pageMargin)
             .padding(.top, AOMSpace.pageTop)
@@ -613,6 +607,8 @@ struct CaptureStudioView: View {
                             .disabled(filteredEntries.isEmpty || selection.isPicking)
                         Button("Select All") { selectAll() }
                             .disabled(filteredEntries.isEmpty)
+                        let unsaved = searchResults.count(.unsaved)
+                        if unsaved > 0 { Button("Select \(unsaved) Unsaved") { selectUnsaved() } }
                     }
                     Button(history.unavailableCount > 0 ? "Clear Available Captures…" : "Clear History…", role: .destructive) {
                         pendingRemoval = CaptureRemovalReview(all: history.entries, unavailableCount: history.unavailableCount)
@@ -701,33 +697,28 @@ struct CaptureStudioView: View {
         ]
     }
 
-    /// Common commands stay on the primary strip, or its named mode menu.
-    /// The other tools remain under More Tools.
+    /// Area and recording stand out; the other ways to capture share one menu.
     static let tileIDs = ["area", "window", "fullScreen", "scrolling", "text", "record"]
-    static let screenshotModeIDs = ["window", "fullScreen", "scrolling"]
-    static let persistentActionIDs = ["area", "text", "record"]
+    static let screenshotModeIDs = ["window", "fullScreen", "scrolling", "text"]
+    static let persistentActionIDs = ["area", "record"]
 
-    /// A compact command strip, not a dashboard of six equal cards. Give
-    /// the image library its vertical space. At narrow widths group only
-    /// related screenshot modes, leaving capture, text, and recording labelled.
-    private var captureTiles: some View {
-        let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
-        return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    if let area = shown.first { command(area) }
-                    screenshotModes(shown)
-                    ForEach(shown.filter { Self.persistentActionIDs.dropFirst().contains($0.id) }) { tool in command(tool) }
-                    moreMenu
-                }.fixedSize()
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+    /// Everything over the pictures on one line: what makes a capture at the
+    /// start, what sorts the captures at the end. The pictures have the page;
+    /// a narrow window moves the second half under the first.
+    private func commandBar(_ frame: CaptureGallerySearch.Library) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            if history.entries.isEmpty {
+                captureTiles
+            } else {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: AOMSpace.x2) {
-                        if let area = shown.first { command(area) }
-                        screenshotModes(shown)
+                        captureTiles
+                        Spacer(minLength: AOMSpace.x5)
+                        filterBar(frame)
                     }
-                    HStack(spacing: AOMSpace.x2) {
-                        ForEach(shown.filter { Self.persistentActionIDs.dropFirst().contains($0.id) }) { command($0) }
-                        moreMenu
+                    VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                        captureTiles
+                        filterBar(frame)
                     }
                 }
             }
@@ -740,20 +731,21 @@ struct CaptureStudioView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var captureTiles: some View {
+        let shown = Self.tileIDs.compactMap { id in tools.first { $0.id == id } }
+        return HStack(spacing: AOMSpace.x2) {
+            ForEach(shown.filter { Self.persistentActionIDs.contains($0.id) }) { tool in command(tool) }
+            moreMenu(shown)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Capture tools")
+        .aomCoachAnchor("capture.tools")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("capture.tiles", ["count": shown.count, "step": recordingSteps.first?.title ?? ""])
 #endif
-    }
-
-    private func screenshotModes(_ shown: [Tool]) -> some View {
-        Menu {
-            ForEach(shown.filter { Self.screenshotModeIDs.contains($0.id) }) { tool in
-                Button(action: tool.action) { Label(tool.title, systemImage: tool.symbol) }
-            }
-        } label: { Label("Screenshot Modes", systemImage: "rectangle.on.rectangle") }
-            .menuStyle(.aomSoft)
-            .accessibilityLabel("Screenshot Modes")
-            .help("Capture a window, full screen, or scrolling page")
     }
 
     @ViewBuilder private func command(_ tool: Tool) -> some View {
@@ -777,8 +769,12 @@ struct CaptureStudioView: View {
         }
     }
 
-    private var moreMenu: some View {
+    private func moreMenu(_ shown: [Tool]) -> some View {
         Menu {
+            ForEach(shown.filter { Self.screenshotModeIDs.contains($0.id) }) { tool in
+                Button(action: tool.action) { Label(tool.title + (tool.shortcut.map { "  \($0)" } ?? ""), systemImage: tool.symbol) }
+            }
+            Divider()
             Button("Capture an Area in \(selfTimerInterval) Seconds") { CaptureCoordinator.shared.captureWithSelfTimer() }
             AOMPicker("Count Down", selection: $selfTimerInterval, SelfTimerInterval.choices, id: \.self) { Text("\($0) Seconds").tag($0) }
                 .pickerStyle(.inline)
@@ -792,63 +788,26 @@ struct CaptureStudioView: View {
             Toggle("Add Copied Text to Clipboard", isOn: Binding(get: { textCapture.additiveClipboard },
                                                                  set: { textCapture.additiveClipboard = $0 }))
         } label: {
-            Label("More Tools", systemImage: "ellipsis.circle")
+            Label("More", systemImage: "ellipsis")
         }
         .menuStyle(.aomSoft)
-        .accessibilityLabel("More capture tools")
-        .help("All-In-One, QR Code, Measure Screen and more")
+        .accessibilityLabel("More ways to capture")
+        .help("Window, full screen, scrolling, text, a timer, QR codes and more")
     }
 
-    /// One click per size or List, even at the minimum. Abbreviate the sizes,
-    /// then Quick Look's name, before any scope is cut off; choosing a layout
-    /// never changes the query.
+    /// What is shown, and how: which captures, then the size of the pictures.
+    /// Each is one pop-up that says its choice, as Photos keeps them.
     private func filterBar(_ frame: CaptureGallerySearch.Library) -> some View {
-        let items = CaptureFilter.allCases.map { filter in
-            AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: frame.results.count(filter))
-        }
-        let preview = CaptureLibraryPreview(in: frame.entries, selection: selection)
-        let unsaved = frame.results.count(.unsaved)
-        let choosing = selection.isPicking || selection.chosen.count > 1
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x3) {
-                AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures")
-                    .layoutPriority(1)
-                if unsaved > 0, !choosing { unsavedButton(unsaved) }
-                libraryActions(preview, compact: false)
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures", wrapsLabels: true)
-                HStack {
-                    Spacer()
-                    if unsaved > 0, !choosing { unsavedButton(unsaved) }
-                    libraryActions(preview, compact: true)
+        HStack(spacing: AOMSpace.x2) {
+            AOMPopUp("Filter captures", selection: $selectedFilter) {
+                ForEach(CaptureFilter.allCases) { filter in
+                    Label("\(filter == .all ? "All Captures" : filter.rawValue)  \(frame.results.count(filter))", systemImage: filter.symbol)
+                        .tag(filter)
                 }
             }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// The unsaved count stays in the filter row instead of adding another
-    /// line above the pictures. Selecting them is still one press.
-    private func unsavedButton(_ count: Int) -> some View {
-        Button {
-            selectedFilter = .unsaved
-            let ids = searchResults.entries(in: .unsaved).map(\.id)
-            selection.startPicking(with: nil)
-            selection.chooseAll(in: ids)
-            galleryFocused = true
-        } label: {
-            Label("\(count) unsaved", systemImage: "tray")
-        }
-        .buttonStyle(AOMSoftButtonStyle())
-        .controlSize(.small)
-        .fixedSize()
-        .help("Choose the captures that have no saved file yet")
-        .accessibilityLabel("Select \(count) unsaved captures")
-    }
-
-    private func libraryActions(_ preview: CaptureLibraryPreview?, compact: Bool) -> some View {
-        HStack(spacing: AOMSpace.x2) {
+            .labelsHidden()
+            .help("Show screenshots, recordings, unsaved or kept captures only")
+            layoutPicker
             if !selection.isPicking, selection.chosen.count <= 1 {
                 Button("Select") { choose() }
                     .buttonStyle(AOMSoftButtonStyle())
@@ -856,10 +815,19 @@ struct CaptureStudioView: View {
                     .accessibilityLabel("Select captures")
                     .help("Choose several captures to save or remove")
             }
-            previewButton(preview, compact: false)
-            layoutPicker(compact: compact)
+            previewButton(CaptureLibraryPreview(in: frame.entries, selection: selection))
         }
         .fixedSize()
+    }
+
+    /// Every capture without a file of its own, chosen at once: from the
+    /// Capture Options menu and from the line over a selection.
+    private func selectUnsaved() {
+        selectedFilter = .unsaved
+        let ids = searchResults.entries(in: .unsaved).map(\.id)
+        selection.startPicking(with: nil)
+        selection.chooseAll(in: ids)
+        galleryFocused = true
     }
 
     /// 9.16.0: from "N captures have no file" straight to choosing them, and
@@ -870,37 +838,21 @@ struct CaptureStudioView: View {
             CaptureKeepingLine(
                 keeping: CaptureKeeping(unsaved: frame.results.count(.unsaved)), chosen: CaptureSelectionSnapshot(chosenEntries),
                 isPicking: isChoosing, isSaving: savingSelection,
-                select: {
-                    selectedFilter = .unsaved
-                    let ids = searchResults.entries(in: .unsaved).map(\.id)
-                    selection.startPicking(with: nil)
-                    selection.chooseAll(in: ids)
-                    galleryFocused = true
-                },
+                select: { selectUnsaved() },
                 save: { save(chosenEntries) }, remove: { requestRemoval(chosenEntries) },
                 end: { clearSelection(); galleryFocused = true })
         }
     }
 
-    private func previewButton(_ preview: CaptureLibraryPreview?, compact: Bool) -> some View {
+    private func previewButton(_ preview: CaptureLibraryPreview?) -> some View {
         let hint = preview == nil ? (selection.chosen.count > 1 ? "Select just one capture to look at it" : "No capture to look at")
             : selection.single == nil ? "Show the first capture large (⌘Y)" : "Show the selected capture large (⌘Y)"
-        return Button { look(preview) } label: {
-            HStack(spacing: AOMSpace.x1) {
-                if compact {
-                    Image(systemName: AOMVerb.quickLook.symbol)
-                } else {
-                    Label(AOMVerb.quickLook.title, systemImage: AOMVerb.quickLook.symbol)
-                    AOMKeycap(text: "⌘Y").accessibilityHidden(true)
-                }
-            }
-        }
-        .buttonStyle(AOMSoftButtonStyle())
-        .fixedSize()
-        .disabled(preview == nil)
-        .help(hint)
-        .accessibilityLabel(AOMVerb.quickLook.title)
-        .accessibilityHint(hint)
+        return Button { look(preview) } label: { Image(systemName: AOMVerb.quickLook.symbol) }
+            .buttonStyle(AOMSoftButtonStyle())
+            .disabled(preview == nil)
+            .help(hint)
+            .accessibilityLabel(AOMVerb.quickLook.title)
+            .accessibilityHint(hint)
     }
 
     /// The one that was asked for, or none when it is no longer there.
@@ -910,16 +862,15 @@ struct CaptureStudioView: View {
         view(current)
     }
 
-    private func layoutPicker(compact: Bool) -> some View {
-        AOMSegmented("Capture layout", selection: $density) {
-            Text(compact ? "S" : "Small").accessibilityLabel("Small thumbnails").tag(0)
-            Text(compact ? "M" : "Medium").accessibilityLabel("Medium thumbnails").tag(1)
-            Text(compact ? "L" : "Large").accessibilityLabel("Large thumbnails").tag(2)
+    private var layoutPicker: some View {
+        AOMPopUp("Capture layout", selection: $density) {
+            Text("Small").tag(0)
+            Text("Medium").tag(1)
+            Text("Large").tag(2)
+            Divider()
             Text("List").tag(3)
         }
         .labelsHidden()
-        .controlSize(.regular)
-        .fixedSize()
         .help("Small, medium or large thumbnails, or a list")
     }
 

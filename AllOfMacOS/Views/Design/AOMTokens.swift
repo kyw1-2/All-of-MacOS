@@ -214,6 +214,10 @@ enum AOMSize {
     static let moduleWords: CGFloat = 132
     /// The switch of a whole page, at the end of its header.
     static let moduleHeader: CGFloat = 220
+    /// A large reading with its name and its note (System Tools).
+    static let readingMinimum: CGFloat = 150
+    /// A switch with its name, two or three to a line (System Tools).
+    static let switchRow: CGFloat = 290
     static let ruleSwitch: CGFloat = 160
     /// The Mac's output beside it: a name, a slider and its figure.
     static let audioOutput: CGFloat = 340
@@ -237,6 +241,7 @@ enum AOMSize {
     /// That icon, also in Today's table, and the width of the figures in both.
     static let usageAppIcon: CGFloat = 20
     static let usageFigures: CGFloat = 58
+    static let usageBar: CGFloat = 72
     /// A side of Compare: room for a file's whole name where the window has it.
     static let sourceWell: CGFloat = 420
     /// An agent's ring in the menu bar itself (9.5.1).
@@ -278,7 +283,7 @@ enum AOMSize {
     static let todayChip: CGFloat = 168
     /// A place in All Tools: two lines of what it is for, and all twelve in
     /// the smallest window.
-    static let directoryRow: CGFloat = 70
+    static let directoryRow: CGFloat = 52
     /// The narrowest System Tools health card that also shows the four meters.
     /// 9.4: the bar of a coding agent's limit, with its words over it.
     static let agentLimitBar: CGFloat = 260

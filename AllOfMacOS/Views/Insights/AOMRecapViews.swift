@@ -112,21 +112,19 @@ struct AOMRecapPoster: View {
         }
     }
 
+    /// The log is what one goes on to; the rest waits in the menu.
     private var overviewActions: some View {
-        AOMFlowLayout(spacing: AOMSpace.x2) {
+        HStack(spacing: AOMSpace.x2) {
             if let jumpToLog {
                 Button("Event Log", systemImage: "list.bullet.rectangle", action: jumpToLog)
                     .buttonStyle(AOMSoftButtonStyle())
                     .help("Jump to recorded automation events")
             }
-            if let showsHours {
-                AOMFoldButton("Runs by Hour", isExpanded: showsHours)
-                    .help("Show when automations ran by hour")
-            }
-            if let save {
-                Button("Save as Image…", systemImage: "square.and.arrow.down", action: save)
-                    .buttonStyle(AOMSoftButtonStyle())
-                    .help("Save a poster without app names or window titles")
+            if showsHours != nil || save != nil {
+                AOMIconMenu(label: "Recap Options", help: "Runs by hour, and save the recap as an image") {
+                    if let showsHours { Toggle("Show Runs by Hour", isOn: showsHours) }
+                    if let save { Button("Save as Image…", systemImage: "square.and.arrow.down", action: save) }
+                }
             }
         }
     }

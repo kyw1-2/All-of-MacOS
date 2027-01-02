@@ -141,21 +141,28 @@ struct AOMFeatureDirectory: View {
         let found = self.found
         VStack(alignment: .leading, spacing: AOMSpace.x4) {
             HStack(spacing: AOMSpace.x2) {
-                Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
-                TextField(searchPrompt, text: $query)
-                    .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused)
-                    .accessibilityLabel(searchPrompt)
-                    .onSubmit { openByReturn() }
-                if !query.isEmpty {
-                    AOMIconButton("xmark.circle.fill", label: "Clear tool search") { query = ""; searchFocused = true }
-                } else { AOMKeycap(text: "⌘F") }
+                HStack(spacing: AOMSpace.x2) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(AOMColor.textSecondary)
+                    TextField(searchPrompt, text: $query)
+                        .textFieldStyle(.plain).focusEffectDisabled().focused($searchFocused)
+                        .accessibilityLabel(searchPrompt)
+                        .onSubmit { openByReturn() }
+                    if !query.isEmpty {
+                        AOMIconButton("xmark.circle.fill", label: "Clear tool search") { query = ""; searchFocused = true }
+                    } else { AOMKeycap(text: "⌘F") }
+                }
+                .font(AOMFont.entry)
+                .padding(.horizontal, AOMSpace.x4)
+                .frame(height: ClipboardSearchBar.height)
+                .aomCardBackground(radius: ClipboardSearchBar.height / 2)
+                .overlay { if searchFocused { Capsule().aomInnerLine(AOMColor.accent, width: 2) } }
+                // A guide, not a kind of tool: beside the search, not among
+                // the groups, where it stood alone on a second line.
+                Button(scope == .setup ? "Show All Tools" : "Setup Guide") { scope = scope == .setup ? .all : .setup }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .help(scope == .setup ? "Back to every tool" : "What to set up first, by what you want to do")
             }
-            .font(AOMFont.entry)
-            .padding(.horizontal, AOMSpace.x4)
-            .frame(height: ClipboardSearchBar.height)
-            .aomCardBackground(radius: ClipboardSearchBar.height / 2)
-            .overlay { if searchFocused { Capsule().aomInnerLine(AOMColor.accent, width: 2) } }
-            AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group", wrapsLabels: true)
+            AOMScopeBar(items: Self.scopes, selection: $scope, accessibilityLabel: "Group")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
             .aomPreviewSection("workspace.tools", ["count": found.pages.count, "utilities": found.utilities.count,
                                                   "filtered": !query.isEmpty, "scope": scope.name])
@@ -183,7 +190,7 @@ struct AOMFeatureDirectory: View {
                         let utilities = found.utilities.filter { $0.group == group }
                         if !pages.isEmpty || !utilities.isEmpty {
                             VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                                AOMSectionTitle(group.title, detail: group.purpose)
+                                AOMSectionTitle(group.title, help: group.purpose)
                                 directoryRows(pages: pages, utilities: utilities)
                             }
                         }
@@ -315,7 +322,7 @@ struct AOMFeatureDirectory: View {
 
     private static let scopes: [AOMScopeItem<AOMDirectoryScope>] = [AOMScopeItem(id: .all, title: "All")]
         + AOMFeatureGroup.allCases.map { AOMScopeItem(id: .group($0), title: $0.title) }
-        + [AOMScopeItem(id: .utilities, title: "Utilities"), AOMScopeItem(id: .setup, title: "Setup Guide")]
+        + [AOMScopeItem(id: .utilities, title: "Utilities")]
 }
 
 /// The places and utilities as quiet grouped rows, one or two to a row; every page fits
@@ -332,7 +339,7 @@ struct AOMDirectoryGrid<Rows: View>: View {
 }
 
 enum AOMDirectoryColumnPolicy {
-    nonisolated static func columns(width: CGFloat) -> Int { width >= 720 ? 2 : 1 }
+    nonisolated static func columns(width: CGFloat) -> Int { width >= 600 ? 2 : 1 }
 }
 
 /// A place or a utility: its icon tile, its name and what it is for.
@@ -378,7 +385,7 @@ struct AOMDirectoryRow: View {
                 if let words = verb ?? keys { Text(words).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize() }
             }
             .padding(.horizontal, AOMSpace.x2)
-            .padding(.vertical, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1)
             .frame(maxWidth: .infinity, minHeight: AOMSize.directoryRow, alignment: .leading)
         }
         .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))

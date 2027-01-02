@@ -30,6 +30,9 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.28
+        Item(version: "9.28.0", symbol: "macwindow", title: "One Thing Leads Each Page",
+             detail: "Pictures, lists and readings start higher, with fewer buttons over them. In Capture the other ways to capture are in More; in Menu Bar six settings are in All Settings; in Recap two actions are in the ··· menu.",
+             note: "Improved"),
         Item(version: "9.28.0", symbol: "rectangle.3.group", title: "Today, Quieter",
              detail: "Next leads. Agent Limits shows one figure per agent, This Mac shows three readings, and the secondary lists are shorter. The full details stay in the menu bar and Settings.",
              note: "Improved"),

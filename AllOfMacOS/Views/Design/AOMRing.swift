@@ -125,10 +125,14 @@ struct AOMFoldButton: View {
 /// only, no badge before them.
 struct AOMDisclosureCardStyle: DisclosureGroupStyle {
     var detail: String?
+    /// What follows the page's subject: a row on the page under a thin line,
+    /// not one more card.
+    var isQuiet = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x5) {
+        VStack(alignment: .leading, spacing: isQuiet ? AOMSpace.x3 : AOMSpace.x5) {
+            if isQuiet { AOMDivider() }
             Button {
                 withAnimation(reduceMotion ? nil : AOMMotion.standard) { configuration.isExpanded.toggle() }
             } label: {
@@ -142,14 +146,21 @@ struct AOMDisclosureCardStyle: DisclosureGroupStyle {
                         .aomText(AOMFont.callout.weight(.semibold), AOMColor.textGuide)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                 }
-                .padding(.leading, AOMSpace.x5)
-                .padding(.trailing, AOMSpace.x5)
-                .frame(minHeight: AOMSize.foldRow)
+                .padding(.horizontal, isQuiet ? AOMSpace.x1 : AOMSpace.x5)
+                .frame(minHeight: isQuiet ? AOMSize.rowStandard : AOMSize.foldRow)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(AOMModuleButtonStyle())
+            .modifier(AOMDisclosureFace(isQuiet: isQuiet))
             .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
             if configuration.isExpanded { configuration.content.transition(.opacity) }
         }
+    }
+}
+
+private struct AOMDisclosureFace: ViewModifier {
+    let isQuiet: Bool
+    func body(content: Content) -> some View {
+        if isQuiet { content.buttonStyle(AOMRowButtonStyle()) } else { content.buttonStyle(AOMModuleButtonStyle()) }
     }
 }
 

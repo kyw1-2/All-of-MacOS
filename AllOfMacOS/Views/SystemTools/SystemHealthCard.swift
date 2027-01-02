@@ -90,55 +90,73 @@ struct SystemHealthCard: View {
         }
     }
 
+    /// What leads the page: whatever is out of its usual range, then the
+    /// processor, memory, disk and battery.
+    static func leading(_ parts: [AOMMacPart], warns: (AOMMacPart) -> Bool) -> [AOMMacPart] {
+        let abnormal = parts.filter(warns)
+        return abnormal + parts.filter { !warns($0) }.prefix(max(0, 4 - abnormal.count))
+    }
+
+    /// Four figures read at a glance, and one quiet line for the others. Each
+    /// is a button for its part's tools.
     private func summaryReadings(_ plan: AOMMacPlan) -> some View {
-        // Put the common instruments first. Each reading is one named button,
-        // with its measured value and state, rather than another icon maze.
         let order: [AOMMacPart] = [.cpu, .memory, .disk, .battery, .heat, .network, .display]
-        let visible = order.filter { plan.meters[$0] != nil }.sorted { one, other in
-            // An abnormal reading is the reason this section is being read.
-            // Put those first; the rest keep their familiar order.
-            let oneWarns = plan.meters[one]?.level != .normal
-            let otherWarns = plan.meters[other]?.level != .normal
-            if oneWarns != otherWarns { return oneWarns }
-            return (order.firstIndex(of: one) ?? 0) < (order.firstIndex(of: other) ?? 0)
-        }
-        return AOMSection("Current readings", detail: "Select a reading for its tools") {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.moduleHeader), spacing: AOMSpace.x2, alignment: .leading)],
-                      alignment: .leading, spacing: AOMSpace.x1) {
-                ForEach(visible) { item in
-                    if let meter = plan.meters[item] {
-                        Button { choose(item) } label: {
-                            HStack(alignment: .center, spacing: AOMSpace.x2) {
-                                Image(systemName: meter.symbol)
-                                    .font(AOMFont.body.weight(.medium))
-                                    .foregroundStyle(meter.level == .normal ? AOMColor.textSecondary : AOMColor.warningText)
-                                    .frame(width: AOMIcon.row, height: AOMIcon.row)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                                    Text(meter.title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
-                                    Text(meter.value).aomText(AOMFont.headline.monospacedDigit(), AOMColor.text)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Text(meter.note).aomText(AOMFont.callout, meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText)
-                                        .fixedSize(horizontal: false, vertical: true)
+        let parts = order.filter { plan.meters[$0] != nil }
+        let lead = Self.leading(parts) { plan.meters[$0]?.level != .normal }
+        let rest = parts.filter { !lead.contains($0) }
+        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.readingMinimum), spacing: AOMSpace.x4, alignment: .topLeading)],
+                      alignment: .leading, spacing: AOMSpace.x2) {
+                ForEach(lead) { part in
+                    if let meter = plan.meters[part] { reading(part, meter) { leadingFigure(part, meter) } }
+                }
+            }
+            if !rest.isEmpty {
+                AOMDivider()
+                AOMFlowLayout(spacing: AOMSpace.x6, lineSpacing: AOMSpace.x1) {
+                    ForEach(rest) { part in
+                        if let meter = plan.meters[part] {
+                            reading(part, meter) {
+                                HStack(spacing: AOMSpace.x2) {
+                                    Text(meter.title).aomText(AOMFont.callout, AOMColor.textGuide)
+                                    Text(meter.value).aomText(AOMFont.callout.weight(.medium).monospacedDigit(), AOMColor.text)
+                                    if chosen == part { chosenMark }
                                 }
-                                Spacer(minLength: AOMSpace.x1)
-                                Image(systemName: chosen == item ? "checkmark" : "chevron.right")
-                                    .aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
-                                    .accessibilityHidden(true)
+                                .frame(minHeight: AOMIcon.hitArea)
                             }
-                            .padding(AOMSpace.x2)
-                            .frame(maxWidth: .infinity, minHeight: AOMIcon.hitArea, alignment: .leading)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(AOMRowButtonStyle())
-                        .accessibilityLabel(meter.spoken)
-                        .accessibilityHint(chosen == item ? "Return to overview tools" : "Open \(item.title) tools")
-                        .accessibilityAddTraits(.aomSelected(chosen == item, base: .isButton))
                     }
                 }
             }
-            .padding(AOMSpace.x1)
         }
+    }
+
+    private func leadingFigure(_ part: AOMMacPart, _ meter: AOMPanelStatus.Meter) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            HStack(spacing: AOMSpace.x1) {
+                Text(meter.title).aomText(AOMFont.callout.weight(.medium), AOMColor.textGuide)
+                if chosen == part { chosenMark }
+            }
+            Text(meter.value).aomText(AOMFont.display, AOMColor.text).lineLimit(1).minimumScaleFactor(0.7)
+            Text(meter.note).aomText(AOMFont.callout, meter.level == .normal ? AOMColor.textGuide : AOMColor.warningText).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var chosenMark: some View {
+        Image(systemName: "checkmark").aomText(AOMFont.caption.weight(.semibold), AOMColor.accent).accessibilityHidden(true)
+    }
+
+    private func reading<Face: View>(_ part: AOMMacPart, _ meter: AOMPanelStatus.Meter, @ViewBuilder face: () -> Face) -> some View {
+        Button { choose(part) } label: {
+            face().padding(.horizontal, AOMSpace.x2).padding(.vertical, AOMSpace.x1).contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+        .padding(.horizontal, -AOMSpace.x2)
+        .help("\(meter.title): \(meter.note)")
+        .accessibilityLabel(meter.spoken)
+        .accessibilityHint(chosen == part ? "Return to overview tools" : "Open \(part.title) tools")
+        .accessibilityAddTraits(.aomSelected(chosen == part, base: .isButton))
     }
 
     private func diagram(_ plan: AOMMacPlan, _ health: AOMMacHealth) -> some View {

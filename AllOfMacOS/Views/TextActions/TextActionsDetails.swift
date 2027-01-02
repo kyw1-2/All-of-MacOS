@@ -171,13 +171,11 @@ struct TextActionsBarDetail: View {
     /// Layout and labels change the stage itself. They are safe to
     /// configure before the system-wide selection monitor is enabled.
     private var presentationControls: some View {
-        AOMModuleGrid {
+        AOMSection {
             AOMChoiceRow("Position", symbol: settings.position == .above ? "arrow.up.to.line" : "arrow.down.to.line",
                          selection: $settings.position, [(.above, "Above the selection"), (.below, "Below the selection")])
             AOMToggleRow("Show action names", symbol: "textformat", isOn: $settings.showsNames)
         }
-        .environment(\.aomModules, true)
-        .padding(.bottom, AOMSpace.x2)
     }
 
     private var shortcutDetail: String {

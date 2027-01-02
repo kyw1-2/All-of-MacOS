@@ -5,6 +5,17 @@ The durable visual decisions for All of MacOS. Read this before changing any UI;
 current rulebook. Where an older ledger disagrees, this file wins. The sources for 9.0 are in
 `docs/AOM-9.0-UI-References.md`.
 
+## 9.28 — one lead, and the rest quiet
+
+Sources and what changed on each page: `docs/design-9.28-calm-today.md`. Where an older rule below disagrees, this one holds.
+
+- **One thing leads a page**, by size and by place: the next event, the pictures, the list, the map, the readings. What is beside it stands on the page with space and a thin line, not on a card of its own.
+- **At most two buttons stand out beside the lead.** The other ways to do it share one menu, and a row's own actions wait for the pointer, the keyboard or the right-click menu.
+- **Choices over a collection share one line.** Which items and how large are pop-ups that say their choice; a second line only in a narrow window.
+- **A switch is a row in a list**, several to a card, when a page has many of them. The capsule is for a page's own master switch.
+- **The sidebar has one ink**; only the page on screen has its colour. A row's end speaks only when something needs a look: a round that runs, a recording, a disk that runs short, an agent that waits, a tool that is paused.
+- **Said once.** No count beside a list that shows it, no sentence that repeats the title or the line under it.
+
 ## 9.27 — folders in a list
 
 - **A folder is for reading a list, a group says where something runs.** The Automations list has folders (`AutomationFolders`, kept in `Trigger.folder`, which no monitor reads). "Group" stays the word for activation groups.
@@ -226,7 +237,7 @@ macOS 27. Nothing here invents a style; it picks the parts of theirs that suit a
      one (`aomPrimaryButton`).
 
    *Icon tiles tell tools apart in a list*: a white symbol on a flat coloured rounded square with one hairline
-   (`AOMIconTile`, corner 0.24 of its side), in the sidebar (22 pt, 16 in a short window), in Settings, on a launcher
+   (`AOMIconTile`, corner 0.24 of its side), in Settings, on a launcher
    result and at the front of a list (28). A tool keeps one tint everywhere, no two look alike, and the white symbol is
    3:1 on each (`AOM90ThemeTests`). A page's header, a sheet's title, an empty page and a HUD have the symbol plain
    (`AOMTitleMark`), and so has a button: the sidebar has already said which tool this is. In the launcher only a page
@@ -268,10 +279,10 @@ words as well.
   Sidebar brings back the five groups (Now, Make, Arrange, Run, Machine). A page under More keeps its key, its place in
   the View menu and every way to it, and opening it that way opens More.
   One footer row holds the "AOM is on" switch, the context, More and Settings; nothing critical sits there alone.
-  9.4: a tile shows what its tool holds where that is one thing (`AOMSidebarTile`: the date, a
-  copied colour or picture, the ring of a Focus round), and a row's end says one value (`AOMSidebarValue`: captures
-  today, the last copy's time, what plays, free space). A warning takes the value's place. They follow events, never
-  a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
+  9.28: unselected pages have their symbol in one quiet ink; the page on screen has its tool's colour, or what its tool
+  holds (`AOMSidebarTile`: the date, a copied colour or picture, the ring of a Focus round). A row's end says only what
+  needs a look (`AOMSidebarValue`: agents that wait, the minutes of a round, a disk that runs short). A warning takes
+  the value's place. They follow events, never a clock faster than half a minute, and ask no tool to work. View › Show Content in Sidebar turns them off.
 - *Today* (9.4) says what AOM is doing and what can be done next, in the order it is looked for, and has something real
   in every part on a new Mac without a calendar. A pending request and its action share the date and weather row.
   Multiple requests have their own rows directly under it. Quick actions and *This Mac* share a surface.

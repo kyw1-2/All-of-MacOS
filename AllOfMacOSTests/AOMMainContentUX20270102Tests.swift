@@ -12,8 +12,10 @@ final class AOMMainContentUX20270102Tests: XCTestCase {
         XCTAssertTrue(primary.isDisjoint(with: modes))
         XCTAssertEqual(primary.union(modes), Set(CaptureStudioView.tileIDs))
         XCTAssertEqual(CaptureStudioView.persistentActionIDs.first, "area")
-        XCTAssertTrue(primary.contains("text"))
         XCTAssertTrue(primary.contains("record"))
+        // 9.28: two stand out, text is the last of the modes in More.
+        XCTAssertEqual(primary.count, 2)
+        XCTAssertTrue(modes.contains("text"))
     }
 
     func testClipboardResponsiveHeaderChoosesStableStackedLayoutAtNarrowWidths() {

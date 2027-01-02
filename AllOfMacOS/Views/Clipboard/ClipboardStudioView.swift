@@ -402,7 +402,8 @@ struct ClipboardStudioView: View {
         Button { ClipboardPanelController.shared.show() } label: {
             Label("Open Shelf", systemImage: "rectangle.bottomthird.inset.filled").labelStyle(.titleAndIcon)
         }
-        .aomPrimaryButton()
+        // Copy is the page's one filled button.
+        .buttonStyle(AOMSoftButtonStyle())
         .accessibilityLabel("Open Shelf")
         .aomCoachAnchor("clipboard.openShelf")
         .help("Browse and paste recent copies without leaving your app")

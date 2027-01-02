@@ -35,7 +35,6 @@ extension Trigger {
     var aomRowDetail: String {
         var input = input.displayName
         if requiredModifiers != nil { input = "\(modifierLabel) \(input)" }
-        if case .keyboardShortcut = self.input { return aomActionSummary }
         return aomHasCustomName ? "\(input) → \(aomActionSummary)" : aomActionSummary
     }
 
@@ -106,6 +105,7 @@ struct AutomationListRow: View, Equatable {
     @State private var isMenuOpen = false
     /// "…" is.
     @State private var isListOpen = false
+    @State private var hovering = false
 
     init(trigger: Trigger, isSelected: Bool, mark: Bool? = nil, isAtCursor: Bool = false, isPreviewed: Bool = false,
          sharedInput: Bool = false, lastRun: Date? = nil, outcome: AutomationRun.Outcome? = nil, scope: String? = nil,
@@ -194,6 +194,8 @@ struct AutomationListRow: View, Equatable {
             if mark == nil {
                 AOMRowActions(target: "Automation", isOpen: $isListOpen, actions: actions)
                     .accessibilityLabel("Actions for \(trigger.aomListTitle)")
+                    // Quiet in a long list, never gone: clear on the row in hand.
+                    .opacity(hovering || isSelected || isListOpen ? 1 : 0.35)
             }
             Toggle("Enabled", isOn: Binding(get: { enabled }, set: setEnabled))
                 .labelsHidden()
@@ -216,6 +218,7 @@ struct AutomationListRow: View, Equatable {
             if isMenuOpen || isAtCursor { shape.strokeBorder(AOMColor.accent, lineWidth: 2) }
         }
         .contentShape(shape)
+        .onHover { hovering = $0 }
         .help(detail)
         .accessibilityElement(children: .contain)
         .aomActionMenu(isOpen: $isMenuOpen, actions)

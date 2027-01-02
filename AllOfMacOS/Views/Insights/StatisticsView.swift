@@ -373,7 +373,7 @@ struct StatisticsView: View {
             } label: {
                 Text("Automation Details")
             }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs"))
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs", isQuiet: true))
             .id(Anchor.numbers)
             // Recommendations are not the report. Keep them available in
             // their own named section rather than a promotional card wall.
@@ -382,7 +382,7 @@ struct StatisticsView: View {
             } label: {
                 Text("Explore Other Tools")
             }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Features you can set up or turn on"))
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Features you can set up or turn on", isQuiet: true))
             .id("insights.ready")
         }
     }

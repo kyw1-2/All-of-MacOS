@@ -413,8 +413,9 @@ struct AOMSidebar: View, Equatable {
         case .audio: EmptyView()
         case .folderRules, .textActions, .files, .focus:
             if let module = AOMModule(tab: tab), let status = AOMModuleStatusBoard.status(for: module) {
-                AOMModuleSidebarBadge(status: status) { EmptyView() }
+                AOMModuleSidebarBadge(status: status) { AOMSidebarValue(tab: tab) }
             }
+        case .tools: AOMSidebarValue(tab: tab)
         default: EmptyView()
         }
     }

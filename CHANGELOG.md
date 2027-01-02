@@ -5,12 +5,15 @@
 - **Agent Limits is one figure per agent.** The tightest limit is shown with a single bar. The two periods, every reset and the full table stay in the menu bar and Settings, and a reset is written on Today only when a limit is nearly used up.
 - **This Mac is three readings, not five.** Processor, memory and the battery (or storage) sit in a plain section; storage, network and charts stay in System Tools.
 - **Less at once:** Next lists three items before More, Made Today shows four tiles, Recent Activity shows three lines, and both secondary columns are borderless.
-- **Sidebar:** unselected icons use one quiet ink; only the selected page carries its colour. Values such as the last copy time, disk free or a paused/off label leave the row; recording, paused/locked/review and waiting-agent states remain.
-- **Capture:** the photos start higher. Area, Screenshot Modes, Text, Record and More share one tool row; the self-timer moves into More. The redundant "Capture Library" title is gone and filters/actions share one row.
-- **Clipboard:** the board row keeps Open Shelf and Clipboard Tools. Save/Pause History and Hide/Show Contents live in History Options; search and filters share the next row.
-- **Automation:** a list row is its name and one condition/action line. Scope, last run and the full flow stay in the editor/inspector and in the row help.
-- **System Tools:** abnormal readings come first. Favorites and four common toggles lead, remaining toggles are under More Toggles, and the nine category capsules become one Browse Categories menu after the switches.
-- **All Tools and Files:** All Tools uses small monochrome icons and one-line descriptions; Files favorite rows reveal Open/Remove on hover and keep them in the right-click menu and VoiceOver actions.
+- **Sidebar:** unselected icons use one quiet ink; only the selected page carries its colour. The last copy time, today's captures and the playing app leave the row. Recording, paused, locked, review and waiting agents remain, and so do the minutes left of a Focus round; free space shows once the disk runs short.
+- **Capture:** everything over the pictures is on one line. Capture Area and Record Screen stand out; Window, Full Screen, Scrolling, Text, the timer, QR Code and Measure Screen are in **More**. What is shown and how large are two pop-ups. **Select … Unsaved** is in the Capture Options menu.
+- **Clipboard:** Copy is the one filled button. The board row keeps Open Shelf and Clipboard Tools. Save/Pause History and Hide/Show Contents live in History Options; search and filters share the next row.
+- **Automation:** a list row is its name and one line with its trigger, a shortcut's keys too, and what it does. Scope, last run and the full flow stay in the editor/inspector and in the row help.
+- **System Tools:** four large readings lead, whatever is out of its usual range first; fans, network and display are one quiet line. All quick toggles are one list with their switches, and the categories are a plain list with how many tools each holds.
+- **All Tools and Files:** All Tools uses small monochrome icons and one-line descriptions in two columns, and **Setup Guide** is beside the search field. Files favorite rows reveal Open/Remove under the pointer or the keyboard and keep them in the right-click menu and VoiceOver actions.
+- **Menu Bar:** the map starts higher. Arrange Icons, Apps and Icons, Panel and Menu and System Stats are on one row; the other six settings are in **All Settings** beside them.
+- **Audio:** the two work areas, the layout and the apps to show share one line.
+- **Recap, Focus and Text Actions:** Runs by Hour and Save as Image are in Recap's ··· menu, and its two closing sections are plain rows. Focus says its options once. The bar's position and names are setting rows.
 
 ## [9.27.0] - 2027-01-02 — Automations in folders
 

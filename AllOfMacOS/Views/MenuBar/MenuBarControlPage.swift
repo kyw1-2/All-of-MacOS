@@ -3,7 +3,7 @@ import AppKit
 import ApplicationServices
 import SwiftUI
 
-/// All work areas remain directly selectable, organized by the task they configure.
+/// Every work area has its place under the task it configures.
 enum MenuBarSettingsTab: String, CaseIterable, Identifiable {
     case general, layout, items, bar, hotkeys, advanced, weather, aomMenu, stats, scripts
     static let key = "AOMMenuBarSettingsTab"
@@ -218,40 +218,31 @@ struct MenuBarControlPage: View {
         }
     }
 
+    /// The places used most stand in sight, with the one on screen; the other
+    /// settings are in the menu under the same two headings. Ten names in two
+    /// rows came before the map they set up.
     private var sections: some View {
-        VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            ForEach(MenuBarSettingsTab.navigationGroups) { group in
-                VStack(alignment: .leading, spacing: AOMSpace.x1) {
-                    Text(group.title).aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
-                        .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: AOMSpace.x1)], spacing: AOMSpace.x1) {
+        let shown = MenuBarSettingsTab.quickPanes + (MenuBarSettingsTab.quickPanes.contains(tab) ? [] : [tab])
+        return HStack(spacing: AOMSpace.x2) {
+            AOMScopeBar(items: shown.map { AOMScopeItem(id: $0.rawValue, title: $0.navigationTitle, symbol: $0.symbol) },
+                        selection: $tabRaw, accessibilityLabel: "Menu Bar settings")
+            Menu {
+                ForEach(MenuBarSettingsTab.navigationGroups) { group in
+                    Section(group.title) {
                         ForEach(group.panes) { area in
-                            let chosen = area == tab
-                            Button { tabRaw = area.rawValue } label: {
-                                HStack(spacing: AOMSpace.x2) {
-                                    Image(systemName: area.symbol)
-                                        .foregroundStyle(chosen ? AOMColor.accent : AOMColor.textGuide)
-                                        .accessibilityHidden(true)
-                                    Text(area.navigationTitle)
-                                        .font(AOMFont.callout.weight(chosen ? .semibold : .regular))
-                                        .foregroundStyle(chosen ? AOMColor.text : AOMColor.textGuide)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 0)
-                                    if chosen { Image(systemName: "checkmark").accessibilityHidden(true) }
-                                }
-                                .padding(.horizontal, AOMSpace.x2)
-                                .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
-                                .background { if chosen { AOMRowPlate(selected: true) } }
-                                .contentShape(Rectangle())
+                            Toggle(isOn: Binding(get: { area == tab }, set: { _ in tabRaw = area.rawValue })) {
+                                Label(area.navigationTitle, systemImage: area.symbol)
                             }
-                            .buttonStyle(AOMRowButtonStyle())
-                            .accessibilityAddTraits(.aomSelected(chosen, base: .isButton))
-                            .accessibilityHint(area.instructions)
                             .help(area.instructions)
                         }
                     }
                 }
+            } label: {
+                Label("All Settings", systemImage: "ellipsis")
             }
+            .menuStyle(.aomSoft)
+            .fixedSize()
+            .help("Hiding and reveal, the hidden icons bar, shortcuts, weather, scripts and more")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Menu Bar management sections")

@@ -97,21 +97,21 @@ private struct AOMTodayAgentRow: View {
         .contentShape(Rectangle())
     }
 
-    private var used: some View {
+    /// The bar and the figure keep their own columns, so four agents read
+    /// down the page as one small chart.
+    @ViewBuilder private var used: some View {
         let percent = cell.percent
         let isTight = (percent ?? 0) >= 90
-        let figure = percent.map { $0 >= 100 ? "Used up" : "\($0)%" } ?? "—"
-        return VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-            Text(figure).aomText(AOMFont.headline.monospacedDigit(), isTight ? AOMColor.warningText : AOMColor.text)
-            AOMTodayBar(share: Double(percent ?? 0) / 100,
-                        color: isTight ? AOMColor.warning : cell.agent.tint.bottomColor)
-                .padding(.leading, AOMSpace.x3)
-        }
-        .frame(width: AOMSize.usageFigures)
+        AOMTodayBar(share: Double(percent ?? 0) / 100,
+                    color: isTight ? AOMColor.warning : cell.agent.tint.bottomColor)
+            .frame(width: AOMSize.usageBar)
+        Text(percent.map { $0 >= 100 ? "Used up" : "\($0)%" } ?? "—")
+            .aomText(AOMFont.headline.monospacedDigit(), isTight ? AOMColor.warningText : AOMColor.text)
+            .frame(width: AOMSize.usageFigures, alignment: .trailing)
     }
 }
 
-/// How much of something, as a thin line under its figure.
+/// How much of something, as a thin line beside its figure.
 struct AOMTodayBar: View {
     let share: Double
     let color: Color

@@ -113,9 +113,6 @@ struct FocusSessionSection: View {
                 Divider()
                 AOMChoiceRow("Protection", detail: plan.protection.detail, symbol: "shield", selection: binding(\.protection),
                              FocusSessionPlan.Protection.allCases.map { ($0, $0.title) })
-                Text(Self.optionsSummary(plan))
-                    .aomText(AOMFont.body, AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer(minLength: 0)
                     Button(action: start) { Label("Start Focus", systemImage: "play.fill") }

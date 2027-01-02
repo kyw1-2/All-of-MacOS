@@ -263,9 +263,10 @@ struct AOMTodayWorkCard: View {
                 VStack(spacing: 0) { ForEach(shown) { row($0) } }.padding(.horizontal, -AOMSpace.x2)
             }
         }
-        .padding(AOMSpace.x4)
+        // On the page itself, as the agents and This Mac: only what comes
+        // next, or waits for an answer, stands on a card.
+        .padding(AOMSpace.x1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .aomCardBackground()
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.work", ["lines": work.lines.count, "shown": shown.count, "today": work.isToday])

@@ -84,26 +84,6 @@ private struct AOMSidebarDayTile: View {
     }
 }
 
-/// What the sidebar shows of the captures: how many there are of today. The
-/// last one stood in the tile for a day: a screen at 22 points is a pale square,
-/// and the row lost the sign it is found by.
-struct AOMSidebarCaptures: Equatable {
-    var today = 0
-
-    @MainActor init(_ entries: [CaptureHistoryEntry], now: Date = Date()) {
-        let morning = Calendar.current.startOfDay(for: now)
-        // Newest first: nothing after the first older one is of today.
-        today = entries.prefix { $0.capturedAt >= morning }.count
-    }
-}
-
-private extension WorkspaceValueProjection where Value == AOMSidebarCaptures {
-    convenience init(lastOf captures: CaptureHistory) {
-        self.init(initial: AOMSidebarCaptures(captures.entries),
-                  publisher: captures.objectWillChange.receive(on: DispatchQueue.main)) { _ in AOMSidebarCaptures(captures.entries) }
-    }
-}
-
 /// What the sidebar shows of the clipboard: which item came last and when,
 /// never what it says.
 struct AOMSidebarClip: Equatable {
@@ -224,6 +204,9 @@ struct AOMSidebarValue: View {
         if showsContent {
             switch tab {
             case .home: AOMSidebarWaitingValue()
+            // Only while a round runs, and only once the disk runs short.
+            case .focus: AOMSidebarFocusValue()
+            case .tools: AOMSidebarDiskValue()
             default: EmptyView()
             }
         }
@@ -269,41 +252,6 @@ private struct AOMSidebarWaitingValue: View {
     }
 }
 
-private struct AOMSidebarCaptureValue: View {
-    @StateObject private var captures = WorkspaceValueProjection(lastOf: CaptureHistory.shared)
-
-    var body: some View {
-        let today = captures.value.today
-        if today > 0 { AOMSidebarValueText("\(today)", spoken: today == 1 ? "1 capture today" : "\(today) captures today") }
-    }
-}
-
-private struct AOMSidebarClipValue: View {
-    @StateObject private var clip = WorkspaceValueProjection(lastOf: ClipboardStore.shared)
-
-    var body: some View {
-        if let time = clip.value.time() { AOMSidebarValueText(time, spoken: "Last copy at \(time)") }
-    }
-}
-
-/// The app that plays, when the mixer knows of one. Nothing is asked for it:
-/// the name comes with the changes the mixer already announces.
-private struct AOMSidebarPlayingValue: View {
-    @StateObject private var playing = WorkspaceValueProjection<String?>(
-        initial: Self.name, publisher: NotificationCenter.default.publisher(for: .aomAudioAppsChanged).receive(on: DispatchQueue.main)) { _ in Self.name }
-
-    @MainActor private static var name: String? {
-        if PresetManager.isUIPreview { return AppAudioMixerService.previewSamples?.first(where: \.isPlaying)?.name }
-        guard #available(macOS 14.2, *) else { return nil }
-        let engine = AppAudioEngine.shared
-        return engine.appIdentitySnapshot.first { engine.playingPIDs.contains($0.pid) }?.name
-    }
-
-    var body: some View {
-        if let name = playing.value { AOMSidebarValueText(name, spoken: "\(name) is playing") }
-    }
-}
-
 private struct AOMSidebarFocusValue: View {
     @StateObject private var round = WorkspaceValueProjection(roundOf: FocusSession.shared)
 
@@ -317,7 +265,7 @@ private struct AOMSidebarFocusValue: View {
     }
 }
 
-/// Free space on the startup disk, read off the main thread when the sidebar
+/// Free space on a startup disk that runs short, read off the main thread when the sidebar
 /// is on screen and every quarter of an hour.
 private struct AOMSidebarDiskValue: View {
     @State private var free: Int64?
@@ -330,11 +278,20 @@ private struct AOMSidebarDiskValue: View {
             }
         }
         .aomVisibleTask {
-            if PresetManager.isUIPreview { free = 96_000_000_000; return }
+            guard !PresetManager.isUIPreview else { return }
             while !Task.isCancelled {
-                free = await Task.detached(priority: .utility) { SystemStatus.startupDisk()?.available }.value
+                free = await Task.detached(priority: .utility) {
+                    SystemStatus.startupDisk().flatMap { AOMSidebarDisk.runsShort(free: $0.available, total: $0.total) ? $0.available : nil }
+                }.value
                 try? await Task.sleep(for: .seconds(900))
             }
         }
+    }
+}
+
+enum AOMSidebarDisk {
+    /// Under a tenth of the disk, or under 15 GB: worth a word in the sidebar.
+    static func runsShort(free: Int64, total: Int64) -> Bool {
+        total > 0 && (free < 15_000_000_000 || Double(free) / Double(total) < 0.10)
     }
 }

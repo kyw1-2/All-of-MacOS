@@ -190,6 +190,75 @@ struct SystemToggleTile: View {
     }
 }
 
+/// The same switch as a row of the overview's list: its name, its state in
+/// words only where the switch can't show it, and the switch at the end.
+struct SystemToggleRow: View {
+    let info: SystemToolInfo
+    let state: SystemToolState?
+    let isRunning: Bool
+    let isFavorite: Bool
+    let run: () -> Void
+    let toggleFavorite: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let toggles = SystemToggleTile.exposesToggle(info.id, state: state), isOn = state?.tone == .success
+        let press = SystemToolPress(.toggle, picks: info.id == .bluetooth, isOn: toggles ? isOn : nil)
+        Button(action: run) {
+            HStack(spacing: AOMSpace.x3) {
+                Image(systemName: info.symbol)
+                    .font(AOMFont.body.weight(.medium))
+                    .foregroundStyle(toggles && isOn ? AOMColor.accent : AOMColor.textSecondary)
+                    .frame(width: AOMIcon.row)
+                    .accessibilityHidden(true)
+                Text(info.title).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
+                Spacer(minLength: 0)
+                if isRunning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    if let words { Text(words).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1) }
+                    Color.clear.frame(width: AOMIcon.hitArea, height: 1)
+                    SystemToolPressMark(press: press).frame(width: AOMSpace.x8, alignment: .trailing)
+                }
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+        .disabled(isRunning)
+        .help("\(info.help)\n\(press.words).")
+        .contextMenu {
+            Button("Run Now") { run() }.disabled(isRunning)
+            Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", action: toggleFavorite)
+        }
+        .accessibilityLabel(info.title)
+        .accessibilityValue(isRunning ? "Working…" : state?.text ?? words ?? "")
+        .accessibilityHint(info.help)
+        .accessibilityAddTraits(.aomIf(toggles, .isToggle))
+        .accessibilityAction(named: isFavorite ? "Remove from Favorites" : "Add to Favorites", toggleFavorite)
+        // The star waits for the pointer beside the switch; the right-click
+        // menu and VoiceOver carry it too.
+        .overlay(alignment: .trailing) {
+            if hovering, !isRunning {
+                SystemToolFavoriteButton(title: info.title, selected: isFavorite, action: toggleFavorite)
+                    .padding(.trailing, AOMSpace.x8 + AOMSpace.x3 + AOMSpace.x2)
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+
+    /// What the switch alone doesn't say: a device's name, a time, no reading.
+    private var words: String? {
+        switch state {
+        case .on(let text)?: text == "On" ? nil : text
+        case .off(let text)?: text == "Off" ? nil : text
+        case .value(let text)?: text
+        case nil: info.id == .bluetooth ? "Choose a device" : "Status unavailable"
+        }
+    }
+}
+
 /// Accepts one dropped app bundle when the tile takes one.
 private struct SystemToolDropModifier: ViewModifier {
     let dropApp: ((URL) -> Void)?

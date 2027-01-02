@@ -328,45 +328,58 @@ struct SystemToolsView: View {
                 grid(projection.pinned)
             }
             if let toggles = projection.groups.first(where: { $0.group == .toggles }), !toggles.tools.isEmpty {
-                let preferred: [SystemToolID] = [.darkMode, .keepAwake, .wifi, .bluetooth]
-                let primary = preferred.compactMap { id in toggles.tools.first { $0.id == id } }
-                let shown = primary.isEmpty ? Array(toggles.tools.prefix(4)) : primary
-                let more = toggles.tools.filter { info in !shown.contains(where: { $0.id == info.id }) }
-                AOMSectionTitle("Quick Toggles", detail: "Common Mac settings") {
-                    if !more.isEmpty {
-                        Menu {
-                            ForEach(more) { info in Button(info.title) { model.run(info.id) } }
-                        } label: {
-                            Label("More Toggles", systemImage: "ellipsis")
-                        }
-                        .menuStyle(.aomSoft)
-                    }
+                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                    AOMSectionTitle("Quick Toggles")
+                    toggleList(Self.frequentFirst(toggles.tools))
                 }
-                toggleGrid(shown)
             }
-            // The full catalog is a place to go, not nine equally loud
-            // capsules above the switches people came for.
-            AOMSectionTitle("Browse tools", detail: "\(projection.count) available") {
-                HStack(spacing: AOMSpace.x2) {
-                    Menu {
-                        ForEach(projection.categories) { group in
-                            let count = projection.groups.first(where: { $0.group == group })?.tools.count ?? 0
-                            let pinned = projection.pinned.filter { $0.group == group }.count
-                            Button { openCategory(group) } label: {
-                                Label(count + pinned > 0 ? "\(group.name) · \(count + pinned)" : group.name,
-                                      systemImage: group.symbol)
-                            }
-                        }
-                    } label: {
-                        Label("Browse Categories", systemImage: "square.grid.2x2")
-                    }
-                    .menuStyle(.aomSoft)
+            // The catalog is a place to go: plain names with how many tools
+            // each holds, so the switches above keep the weight.
+            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                AOMSectionTitle("Browse Tools") {
                     Button("All Tools") { openCatalog() }
                         .buttonStyle(AOMSoftButtonStyle())
                         .accessibilityLabel("Browse all System Tools")
                 }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.moduleMinimum), spacing: AOMSpace.x4, alignment: .leading)],
+                          alignment: .leading, spacing: 0) {
+                    ForEach(projection.categories.filter { $0 != .toggles }) { group in
+                        categoryRow(group, count: (projection.groups.first { $0.group == group }?.tools.count ?? 0)
+                                        + projection.pinned.filter { $0.group == group }.count)
+                    }
+                }
             }
         }
+    }
+
+    /// The switches most people reach for stand first; the rest keep the
+    /// catalog's order.
+    static func frequentFirst(_ tools: [SystemToolInfo]) -> [SystemToolInfo] {
+        let frequent: [SystemToolID] = [.darkMode, .keepAwake, .wifi, .bluetooth]
+        return frequent.compactMap { id in tools.first { $0.id == id } } + tools.filter { !frequent.contains($0.id) }
+    }
+
+    private func categoryRow(_ group: SystemToolGroup, count: Int) -> some View {
+        Button { openCategory(group) } label: {
+            HStack(spacing: AOMSpace.x3) {
+                Image(systemName: group.symbol)
+                    .font(AOMFont.body.weight(.medium))
+                    .foregroundStyle(AOMColor.textSecondary)
+                    .frame(width: AOMIcon.row)
+                    .accessibilityHidden(true)
+                Text(group.name).aomText(AOMFont.body, AOMColor.text).lineLimit(1)
+                Spacer(minLength: AOMSpace.x1)
+                if count > 0 { Text("\(count)").aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide) }
+                Image(systemName: "chevron.right").aomText(AOMFont.caption.weight(.semibold), AOMColor.textTertiary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, AOMSpace.x2)
+            .frame(maxWidth: .infinity, minHeight: AOMSize.rowStandard, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
+        .padding(.horizontal, -AOMSpace.x2)
+        .accessibilityLabel(count == 1 ? "\(group.name), 1 tool" : "\(group.name), \(count) tools")
     }
 
     private func openCatalog() {
@@ -497,14 +510,37 @@ struct SystemToolsView: View {
                                      toggleFavorite: { model.toggleFavorite(info.id) })
                 }
             }
-            ForEach(tools.filter { model.rowFailures[$0.id] != nil }) { info in
-                HStack {
-                    Text("\(info.title): \(model.rowFailures[info.id] ?? "")").aomText(AOMFont.callout, AOMColor.warningText)
-                    Spacer()
-                    Button("Read Again") { model.reread(info.id) }.controlSize(.small)
+            toggleFailures(tools)
+        }
+    }
+
+    /// The overview's switches: one list in two columns, each with its own
+    /// switch, in place of a capsule for every setting.
+    private func toggleList(_ tools: [SystemToolInfo]) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: AOMSize.switchRow), spacing: AOMSpace.x4, alignment: .leading)],
+                      alignment: .leading, spacing: 0) {
+                ForEach(tools) { info in
+                    SystemToggleRow(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
+                                    isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
+                                    toggleFavorite: { model.toggleFavorite(info.id) })
                 }
-                .padding(.horizontal, AOMSpace.x3)
             }
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x2)
+            .aomCardBackground()
+            toggleFailures(tools)
+        }
+    }
+
+    private func toggleFailures(_ tools: [SystemToolInfo]) -> some View {
+        ForEach(tools.filter { model.rowFailures[$0.id] != nil }) { info in
+            HStack {
+                Text("\(info.title): \(model.rowFailures[info.id] ?? "")").aomText(AOMFont.callout, AOMColor.warningText)
+                Spacer()
+                Button("Read Again") { model.reread(info.id) }.controlSize(.small)
+            }
+            .padding(.horizontal, AOMSpace.x3)
         }
     }
 
