@@ -17,12 +17,16 @@ public struct FileNameTerm: Equatable, Sendable {
     /// Nil for what would find half of the disk: a single letter.
     public init?(_ text: String) {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        // The index uses POSIX separators, including slash before a Unicode
+        // combining mark. A query must not match across packed-name delimiters.
+        guard !text.utf8.contains(0) else { return nil }
         var path: String?
-        if text.contains("/") {
-            let isWhole = text.hasPrefix("/"), parts = text.split(separator: "/", omittingEmptySubsequences: true)
+        if text.utf8.contains(47) {
+            let isWhole = text.utf8.first == 47
+            let parts = text.utf8.split(separator: 47).map { String(decoding: $0, as: UTF8.self) }
             let folder = parts.dropLast().joined(separator: "/")
             if !folder.isEmpty { path = ((isWhole ? "/" : "") + folder + "/").precomposedStringWithCanonicalMapping }
-            text = parts.last.map(String.init) ?? ""
+            text = parts.last ?? ""
         }
         let words = text.split(separator: " ").map(String.init)
         guard let longest = words.map(\.utf8.count).max(), longest > 1 else { return nil }
@@ -117,6 +121,11 @@ extension FileNameIndex {
                                 while start > from, bytes[start - 1] != 0, bytes[start - 1] != Self.slash { start -= 1 }
                                 while end < to, bytes[end] != 0, bytes[end] != Self.slash { end += 1 }
                                 place = end + 1
+                                // FileNameIndex opens only well-formed caches;
+                                // still never count or render an unterminated
+                                // internal snapshot or cross-name match.
+                                guard end < to, hit + needle.count <= end else { continue }
+                                if bytes[start] == 46 && (end - start == 1 || (end - start == 2 && bytes[start + 1] == 46)) { continue }
                                 if !replaced.isEmpty, replaced.contains(start) { continue }
                                 // Found by the other spelling already.
                                 if index > 0, long.spellings[0].withUnsafeBufferPointer({ Self.find($0, in: bytes, from: start, to: end, lower) }) != nil { continue }
