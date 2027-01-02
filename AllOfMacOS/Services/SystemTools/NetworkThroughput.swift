@@ -166,6 +166,9 @@ final class AppTraffic: ObservableObject {
     private var timer: Timer?
     private var screenUse: AnyCancellable?
     private var reading: Task<Void, Never>?
+    private var generation: UInt64 = 0
+    private let reader: @Sendable () -> Reading?
+    private let synthetic: Bool
     var isReading: Bool { timer != nil }
 
     /// Each process's bytes so far, by PID.
@@ -175,6 +178,9 @@ final class AppTraffic: ObservableObject {
         var time: TimeInterval
     }
     private var last: Reading?
+
+    init() { reader = { Self.read() }; synthetic = false }
+    init(reader: @escaping @Sendable () -> Reading?) { self.reader = reader; synthetic = true }
 
     func start() { start(following: .shared) }
 
@@ -201,32 +207,37 @@ final class AppTraffic: ObservableObject {
 
     private func pause() {
         timer?.invalidate(); timer = nil
-        reading?.cancel(); reading = nil
+        generation &+= 1
+        // nettop is a blocking subprocess. Task cancellation cannot stop its
+        // current read, so keep the occupied slot until that task returns.
+        reading?.cancel()
         last = nil
+        if hasRead { hasRead = false }
+        if !rows.isEmpty { rows = [] }
+        if problem != nil { problem = nil }
     }
     deinit { timer?.invalidate(); reading?.cancel() }
 
     func refresh() {
-        guard timer != nil, reading == nil, !PresetManager.isRunningTests else { return }
+        guard timer != nil, reading == nil, synthetic || !PresetManager.isRunningTests else { return }
         // One from before the window was hidden says nothing about now.
         let now = ProcessInfo.processInfo.systemUptime
         let recent = last.flatMap { now - $0.time < 15 ? $0 : nil }
-        // 7.27: weak, so a closed sheet's model is not kept by the read.
+        let revision = generation
+        let read = reader
+        // Even a cancelled pass guarantees that the occupied slot is released
+        // on the main actor, then a reopened view can request one fresh pass.
         reading = Task.detached(priority: .utility) { [weak self] in
-            guard !Task.isCancelled else { return }
-            var before = recent
-            if before == nil {
-                before = Self.read()
-                do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            }
-            guard !Task.isCancelled else { return }
-            let after = before == nil ? nil : Self.read()
-            let rows = before.flatMap { before in after.map { Self.rows(from: before, to: $0) } }
+            let pair = await Self.readPair(recent: recent, read: read)
             await MainActor.run {
-                guard let self, !Task.isCancelled else { return }
+                guard let self else { return }
                 self.reading = nil
-                self.last = after
-                if let rows {
+                guard self.generation == revision, self.timer != nil, !Task.isCancelled else {
+                    if self.timer != nil { self.refresh() }
+                    return
+                }
+                self.last = pair?.after
+                if let rows = pair?.rows {
                     self.rows = Array(rows.filter { $0.total >= 1 }.prefix(12))
                     self.problem = nil
                     if !self.hasRead { self.hasRead = true }
@@ -235,6 +246,21 @@ final class AppTraffic: ObservableObject {
                 }
             }
         }
+    }
+
+    private nonisolated static func readPair(recent: Reading?, read: @Sendable () -> Reading?) async -> (after: Reading?, rows: [Row]?)? {
+        guard !Task.isCancelled else { return nil }
+        var before = recent
+        if before == nil {
+            before = read()
+            guard before != nil else { return (nil, nil) }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return nil }
+        }
+        guard !Task.isCancelled else { return nil }
+        let after = before == nil ? nil : read()
+        guard !Task.isCancelled else { return nil }
+        let rows = before.flatMap { before in after.map { Self.rows(from: before, to: $0) } }
+        return (after, rows)
     }
 
     /// 9.2: one sample, compared with the last one. nettop was asked for two a
