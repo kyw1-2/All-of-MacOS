@@ -45,6 +45,7 @@ final class AOMAccessWatch: ObservableObject {
     /// Keeps `entries` up to date until the calling task is cancelled; a view
     /// awaits it in its `aomVisibleTask`.
     func follow() async {
+        guard !Task.isCancelled else { return }
         followers += 1
         if followers == 1 {
             screenUse = screen.$isInUse.removeDuplicates().sink { [weak self] active in
@@ -58,8 +59,14 @@ final class AOMAccessWatch: ObservableObject {
     }
 
     private func stop() {
+        // TCC IPC runs on a detached task and may not observe cancellation
+        // until the current call returns. Keep the slot occupied meanwhile.
         clock?.cancel()
+    }
+
+    private func finished() {
         clock = nil
+        if followers > 0, screen.isInUse { start() }
     }
 
     private func take(_ found: [Entry]) {
@@ -67,8 +74,10 @@ final class AOMAccessWatch: ObservableObject {
     }
 
     private func start() {
+        guard clock == nil, followers > 0, screen.isInUse else { return }
         let interval = interval, ask = ask
         clock = Task { [weak self] in
+            defer { self?.finished() }
             while !Task.isCancelled {
                 let found = await Task.detached(priority: .utility) { ask() }.value
                 guard !Task.isCancelled else { return }
