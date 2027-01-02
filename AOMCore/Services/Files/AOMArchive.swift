@@ -442,6 +442,28 @@ public enum AOMArchive {
 
     // MARK: Writing
 
+    /// A regular file selected by lstat can become a symbolic link or a pipe
+    /// before it is opened. Refuse those paths without following or waiting.
+    /// Validate the opened file rather than trusting its name again.
+    static func openPackedRegular(_ file: URL, expected: AOMFileSlot.Stamp) throws -> FileHandle {
+        let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw Failure.write("\(file.lastPathComponent) couldn't be opened as the reviewed file.") }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              AOMFileSlot.Stamp(info) == expected else {
+            Darwin.close(descriptor)
+            throw Failure.write("\(file.lastPathComponent) changed before it was packed.")
+        }
+        return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
+    /// A timestamp-only touch does not change the archive's bytes. A moved
+    /// or replaced leaf and a changed size must nevertheless prevent publish.
+    private static func isSamePackedFile(_ before: AOMFileSlot.Stamp, _ now: stat) -> Bool {
+        let current = AOMFileSlot.Stamp(now)
+        return before.device == current.device && before.file == current.file && before.kind == current.kind && before.size == current.size
+    }
+
     /// Makes an archive of `items` (files and folders, kept under their own
     /// names, with their permissions; a link as a link) at `destination`.
     /// Blocking. Returns what can't be packed (a socket), and why. 9.3 (U1):
@@ -492,6 +514,8 @@ public enum AOMArchive {
         }
         var completed = false
         defer { if !completed, ownsPartial() { _ = unlink(partial.path) } }
+        var archiveFile = stat()
+        guard fstat(held, &archiveFile) == 0 else { throw Failure.write("The partial archive could not be verified.") }
         let own: Set<String> = [destination.standardizedFileURL.path, partial.standardizedFileURL.path]
         var skipped: [AOMJobFailure] = []
         var files: [(url: URL, path: String, size: Int64)] = []
@@ -533,6 +557,8 @@ public enum AOMArchive {
             say()
             var status = stat()
             guard lstat(file.path, &status) == 0 else { throw Failure.write("\(relative): \(String(cString: strerror(errno)))") }
+            // Also exclude the same staging file reached through an alias.
+            if status.st_dev == archiveFile.st_dev && status.st_ino == archiveFile.st_ino { continue }
             guard let entry = archive_entry_new() else { throw Failure.write("no memory") }
             defer { archive_entry_free(entry) }
             archive_entry_set_pathname(entry, relative.precomposedStringWithCanonicalMapping)
@@ -545,7 +571,10 @@ public enum AOMArchive {
             case S_IFDIR, S_IFLNK:
                 let isLink = status.st_mode & S_IFMT == S_IFLNK
                 archive_entry_set_filetype(entry, UInt32(isLink ? AOM_AE_IFLNK : AOM_AE_IFDIR))
-                if isLink { archive_entry_set_symlink(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path)) }
+                if isLink {
+                    if forWindows { skipped.append(AOMJobFailure(relative, "a link, which Windows can't follow")); continue }
+                    archive_entry_set_symlink(entry, try FileManager.default.destinationOfSymbolicLink(atPath: file.path))
+                }
                 guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
                 continue
             default:
@@ -554,7 +583,8 @@ public enum AOMArchive {
                 continue
             }
             guard archive_write_header(writer, entry) == AOM_ARCHIVE_OK else { throw Failure.write(errorString(writer)) }
-            let handle = try FileHandle(forReadingFrom: file)
+            let before = AOMFileSlot.Stamp(status)
+            let handle = try openPackedRegular(file, expected: before)
             defer { try? handle.close() }
             var supplied: Int64 = 0
             // 9.2: a pool for each chunk, so a large file isn't in memory
@@ -572,7 +602,9 @@ public enum AOMArchive {
             // A short input can be silently zero-padded to the declared size
             // when libarchive closes an entry. Refuse that archive instead; a
             // file only written to meanwhile (a database, a log) stops nothing.
-            guard supplied == Int64(status.st_size) else {
+            var finished = stat(), named = stat()
+            guard supplied == Int64(status.st_size), fstat(handle.fileDescriptor, &finished) == 0,
+                  lstat(file.path, &named) == 0, isSamePackedFile(before, finished), isSamePackedFile(before, named) else {
                 throw Failure.write("\(relative) changed while it was being packed.")
             }
         }
