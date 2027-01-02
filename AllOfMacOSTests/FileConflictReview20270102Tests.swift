@@ -46,4 +46,24 @@ final class FileConflictReview20270102Tests: XCTestCase {
             guard case .unknown = linked.inspect(try XCTUnwrap(linked.items.first)).status else { return XCTFail("link must not be read") }
         }
     }
+
+    @MainActor func testInspectionBelongsOnlyToPendingJobQuestion() {
+        let jobs = AOMJobs(now: { 0 }, wakes: false)
+        let job = jobs.start(.transfer, "Synthetic")
+        let folder = URL(fileURLWithPath: "/fixture/destination")
+        let source = URL(fileURLWithPath: "/fixture/source/report.txt")
+        let raw = FilesDualPanePlan.Review(taken: ["report.txt"], reviewed: [:], sources: [:], destinations: [:], folderIdentity: nil)
+        let review = FileConflictReview(sources: [source], folder: folder, review: raw)
+        let question = AOMJobQuestion("Conflict", choices: [.init("keepBoth", "Keep Both")])
+        job.ask(question, conflictReview: review) { _ in }
+        XCTAssertEqual(job.conflictReview, review)
+        job.answer("keepBoth", for: question)
+        XCTAssertNil(job.conflictReview)
+        job.ask(question, conflictReview: review) { _ in }
+        job.ask(question) { _ in }
+        XCTAssertNil(job.conflictReview)
+        job.ask(question, conflictReview: review) { _ in }
+        job.stop()
+        XCTAssertNil(job.conflictReview)
+    }
 }

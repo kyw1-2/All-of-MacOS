@@ -262,9 +262,9 @@ public final class FilesTransferQueue: ObservableObject {
         FilesDualPanePlan.lookUpReviewed(drop.sources, in: drop.folder) { review in
             guard !task.state.isEnded else { return }
             guard !review.taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
-            var question = FilesDualPanePlan.question(review.taken, in: drop.folder)
-            question.conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
-            task.ask(question) { answer in
+            let question = FilesDualPanePlan.question(review.taken, in: drop.folder)
+            let conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
+            task.ask(question, conflictReview: conflictReview) { answer in
                 self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: review.reviewed)
             }
         }

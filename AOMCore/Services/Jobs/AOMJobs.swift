@@ -97,6 +97,9 @@ public final class AOMJob: ObservableObject, Identifiable {
     private var pace = AOMJobPace()
     /// Told what was chosen, or nil when it was stopped instead.
     private var answered: ((String?) -> Void)?
+    /// Main-app-only inspection attached to a pending transfer question.
+    /// AOMJobQuestion remains a pure value also compiled by Archive Preview.
+    @Published public private(set) var conflictReview: FileConflictReview?
     /// How many of its tool's rows are on screen: a success seen there needs
     /// no place in the list.
     fileprivate var watchers = 0
@@ -138,8 +141,8 @@ public final class AOMJob: ObservableObject, Identifiable {
 
     /// Asks in its row. The answer is the id of a choice; none comes when the
     /// job is stopped instead.
-    public func ask(_ question: AOMJobQuestion, then answer: @escaping (String) -> Void) {
-        put(question) { choice in choice.map(answer) }
+    public func ask(_ question: AOMJobQuestion, conflictReview: FileConflictReview? = nil, then answer: @escaping (String) -> Void) {
+        put(question, conflictReview: conflictReview) { choice in choice.map(answer) }
     }
 
     /// The id of the choice, or nil when the job was stopped instead.
@@ -147,9 +150,10 @@ public final class AOMJob: ObservableObject, Identifiable {
         await withCheckedContinuation { answer in put(question) { answer.resume(returning: $0) } }
     }
 
-    private func put(_ question: AOMJobQuestion, _ answer: @escaping (String?) -> Void) {
+    private func put(_ question: AOMJobQuestion, conflictReview: FileConflictReview? = nil, _ answer: @escaping (String?) -> Void) {
         guard !state.isEnded, state.phase != .stopping else { return answer(nil) }
         withdraw()
+        self.conflictReview = conflictReview
         answered = answer
         change { $0.phase = .asking(question) }
     }
@@ -158,6 +162,7 @@ public final class AOMJob: ObservableObject, Identifiable {
         guard let current = state.question, displayed == nil || displayed == current,
               current.choices.contains(where: { $0.id == choice }), let answered else { return }
         self.answered = nil
+        conflictReview = nil
         change { $0.phase = .running }
         answered(choice)
     }
@@ -166,6 +171,7 @@ public final class AOMJob: ObservableObject, Identifiable {
     private func withdraw() {
         let asked = answered
         answered = nil
+        conflictReview = nil
         asked?(nil)
     }
 
