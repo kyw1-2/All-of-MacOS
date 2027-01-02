@@ -1,3 +1,16 @@
+## [9.22.0] - 2027-01-02 — Half an answer isn't one
+
+Looked through what AOM does with an answer that came late, came only in part, or belonged to an earlier question.
+
+- **Two-factor codes** lock as soon as the screen locks or sleeps. A QR scan that was still running then adds nothing, and accounts are added and removed only while the codes are unlocked.
+- **Scenes**: a page open only in a private window no longer counts as open. When a browser's windows couldn't all be read, AOM says so instead of opening pages a second time. Several windows of the same terminal are one step, and the list of processes is read once for all terminals. When the open windows can't be read, they aren't moved by an older list.
+- **Repositories, connections, traffic by app and Bluetooth batteries**: an answer that was cut short is no longer shown as complete. A repository whose state couldn't be read in full says so instead of looking up to date.
+- **The launcher's and Quick Entry's shortcut**: a press of the old keys that was still on its way when you changed them does nothing.
+- **Reading text from pictures**: when many pictures come at once, the next ones wait for a free place, also those from tables, iPhone scans and quick text capture. One you stopped keeps its place until macOS is done with it.
+- **Screen capture**: a list of windows read before a display came or went isn't used afterwards; it is read once more.
+- **Names with Hangul in pieces**: two files that are the same one under two spellings are left alone, a folder that couldn't be read to its end is reported, and links to folders aren't followed.
+- **Changed permissions** are looked for one reading at a time, also when the screen locks and unlocks in between.
+
 ## [9.21.0] - 2027-01-02 — What you looked at is what it acts on
 
 Looked through the parts of AOM that act a moment after you asked: the file, app or account may have changed by then.

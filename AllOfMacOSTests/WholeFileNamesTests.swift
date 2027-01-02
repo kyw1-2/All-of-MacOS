@@ -102,11 +102,9 @@ final class WholeFileNamesTests: XCTestCase {
     func testSeparateHardLinkSpellingsAreNotRenamedOverOneAnother() throws {
         let original = try file(pieces, "내용")
         let whole = "\(folder.path)/\(korean)"
-        // APFS normally aliases already-equivalent spellings; on a filesystem
-        // that permits both entries, verify the two hard links are untouched.
-        guard link(original, whole) == 0 else {
-            throw XCTSkip("This filesystem does not permit both spellings")
-        }
+        // APFS takes both spellings for one name, so the second can't be made
+        // there; a disk that holds both keeps the two hard links untouched.
+        guard link(original, whole) == 0 else { return XCTAssertEqual(errno, EEXIST) }
         guard case .failed = WholeFileNames.repair(original) else { return XCTFail("distinct hard link must not be replaced") }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
         XCTAssertEqual(try String(contentsOfFile: original, encoding: .utf8), "내용")
