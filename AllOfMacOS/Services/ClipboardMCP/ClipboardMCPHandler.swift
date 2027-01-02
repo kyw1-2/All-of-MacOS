@@ -37,7 +37,7 @@ enum ClipboardMCPHandler {
             return value.isFinite && value.rounded(.towardZero) == value && abs(value) <= 9_007_199_254_740_991
         }()
         let hasResult = message["result"] != nil, hasError = message["error"] != nil
-        if message["method"] == nil, hasResult != hasError, validID { return .ignore }
+        if message["method"] == nil, hasResult != hasError { return .ignore }
         guard let method = message["method"] as? String, !method.isEmpty, !hasResult, !hasError else { return .invalid }
         if let params = message["params"], !(params is [String: Any]) { return .invalid }
         guard let id else { return .ignore }
@@ -60,9 +60,10 @@ enum ClipboardMCPHandler {
         }
         switch method {
         case "initialize":
-            let requested = (message["params"] as? [String: Any])?["protocolVersion"] as? String
+            // The server supports this version. Echoing an arbitrary version
+            // requested by the client claims capabilities we do not implement.
             return result([
-                "protocolVersion": requested ?? protocolVersion,
+                "protocolVersion": protocolVersion,
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "all-of-macos", "title": "All of MacOS Clipboard",
                                "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1"],

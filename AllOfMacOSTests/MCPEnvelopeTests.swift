@@ -22,6 +22,9 @@ final class MCPEnvelopeTests: XCTestCase {
         let store = ClipboardStore()
         await store.ready()
         let count = store.entries.count
+        let initialized = ClipboardMCPHandler.handle(["jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": ["protocolVersion": "2099-01-01"]], store: store)
+        XCTAssertEqual((initialized?["result"] as? [String: Any])?["protocolVersion"] as? String, ClipboardMCPHandler.protocolVersion)
         let call: [String: Any] = ["jsonrpc": "2.0", "method": "tools/call",
             "params": ["name": "create_item", "arguments": ["content": "synthetic MCP envelope test"]] as [String: Any]]
         XCTAssertNil(ClipboardMCPHandler.handle(call, store: store))
