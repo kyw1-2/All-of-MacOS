@@ -1,4 +1,5 @@
 import AOMCore
+import AppKit
 import Combine
 import CoreAudio
 import AudioToolbox
@@ -12,9 +13,10 @@ import Foundation
 final class AudioLevelListener {
     enum Side { case output, input }
     private let side: Side
-    private var changed: (() -> Void)?
-    private var listeners: [AOMPropertyListener] = []
-    private var quietChanges: NSObjectProtocol?
+    private static weak var output: Source?
+    private static weak var input: Source?
+    private var source: Source?
+    private var subscription: AnyCancellable?
 
     init(_ side: Side) { self.side = side }
 
@@ -38,32 +40,16 @@ final class AudioLevelListener {
     }
 
     func start(_ changed: @escaping () -> Void) {
-        guard self.changed == nil else { return }
-        self.changed = changed
-        bind()
-        guard side == .output else { return }
-        quietChanges = NotificationCenter.default.addObserver(forName: AudioOutputService.didSetQuietLevel, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.changed?() }
-        }
+        guard subscription == nil else { return }
+        let live = (side == .output ? Self.output : Self.input) ?? Source(side)
+        if side == .output { Self.output = live } else { Self.input = live }
+        source = live
+        subscription = live.changed.sink { changed() }
     }
 
     func stop() {
-        changed = nil
-        removeAll()
-        if let quietChanges { NotificationCenter.default.removeObserver(quietChanges) }
-        quietChanges = nil
-    }
-
-    private func bind() {
-        removeAll()
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        // 9.3.1: with a restart of macOS's audio service every listener is gone.
-        listen(system, AudioOutputService.address(kAudioHardwarePropertyServiceRestarted), rebinds: true)
-        listen(system, AudioOutputService.address(kAudioHardwarePropertyDevices), rebinds: true)
-        listen(system, AudioOutputService.address(side == .output ? kAudioHardwarePropertyDefaultOutputDevice
-                                                                  : kAudioHardwarePropertyDefaultInputDevice), rebinds: true)
-        guard let device = side == .output ? AudioOutputService.currentDeviceID() : AudioOutputService.defaultInputDeviceID() else { return }
-        for property in Self.levelProperties(side) { listen(device, property) }
+        subscription = nil
+        source = nil
     }
 
     /// Include the very same virtual master scalar used for output readback.
@@ -82,29 +68,57 @@ final class AudioLevelListener {
         return properties
     }
 
-    private func listen(_ device: AudioObjectID, _ property: AudioObjectPropertyAddress, rebinds: Bool = false) {
-        var property = property
-        guard AudioObjectHasProperty(device, &property) else { return }
-        let listener = AOMPropertyListener(device, property) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, let changed = self.changed else { return }
-                if rebinds {
-                    AudioOutputService.invalidateDeviceCache()
-                    self.bind()
-                }
-                changed()
+    /// One set of HAL listeners per side, owned only by active readers. Rebind
+    /// before notifying them so a wake or a route change cannot leave a reader
+    /// attached to the previous device. AOMPropertyListener removes on deinit.
+    @MainActor
+    private final class Source {
+        let changed = PassthroughSubject<Void, Never>()
+        private let side: Side
+        private var listeners: [AOMPropertyListener] = []
+        private var observations: Set<AnyCancellable> = []
+
+        init(_ side: Side) {
+            self.side = side
+            bind()
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+                .merge(with: NotificationCenter.default.publisher(for: AudioServiceRestart.didRestart))
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in self?.refreshRoute() }.store(in: &observations)
+            if side == .output {
+                NotificationCenter.default.publisher(for: AudioOutputService.didSetQuietLevel)
+                    .merge(with: NotificationCenter.default.publisher(for: DisplayMediaKeys.controlsDiscovered))
+                    .sink { [weak self] _ in AOMMain.now { self?.changed.send() } }.store(in: &observations)
             }
         }
-        if let listener { listeners.append(listener) }
-    }
 
-    private func removeAll() {
-        listeners.forEach { $0.remove() }
-        listeners.removeAll()
-    }
+        private func refreshRoute() {
+            AudioOutputService.invalidateDeviceCache()
+            bind()
+            changed.send()
+        }
 
-    deinit {
-        if let quietChanges { NotificationCenter.default.removeObserver(quietChanges) }
+        private func bind() {
+            listeners.removeAll()
+            let system = AudioObjectID(kAudioObjectSystemObject)
+            listen(system, AudioOutputService.address(kAudioHardwarePropertyServiceRestarted), rebinds: true)
+            listen(system, AudioOutputService.address(kAudioHardwarePropertyDevices), rebinds: true)
+            listen(system, AudioOutputService.address(side == .output ? kAudioHardwarePropertyDefaultOutputDevice
+                                                                      : kAudioHardwarePropertyDefaultInputDevice), rebinds: true)
+            guard let device = side == .output ? AudioOutputService.currentDeviceID() : AudioOutputService.defaultInputDeviceID() else { return }
+            for property in AudioLevelListener.levelProperties(side) { listen(device, property) }
+        }
+
+        private func listen(_ device: AudioObjectID, _ property: AudioObjectPropertyAddress, rebinds: Bool = false) {
+            var property = property
+            guard AudioObjectHasProperty(device, &property) else { return }
+            let listener = AOMPropertyListener(device, property) { [weak self] in
+                MainActor.assumeIsolated {
+                    if rebinds { self?.refreshRoute() } else { self?.changed.send() }
+                }
+            }
+            if let listener { listeners.append(listener) }
+        }
     }
 }
 
