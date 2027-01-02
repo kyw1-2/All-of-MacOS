@@ -96,7 +96,7 @@ struct ClipAttachmentView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Clipboard Attachments").font(.headline)
             Text("\(session.entries.count) selected clipboard item(s). Create new files; your clipboard and original history are unchanged.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
             if session.entries.contains(where: { $0.formats.contains(.markdown) }) {
                 Picker("Text format", selection: $textFormat) {
                     Text(ClipAttachmentFormat.text.title).tag(ClipAttachmentFormat.text)
@@ -110,15 +110,15 @@ struct ClipAttachmentView: View {
                 }
             }
             Text("Only recognized text/links or single-frame images. Links are text files. Review the selected clipboard contents before exporting; files may still contain personal information.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(AOMColor.textGuide).fixedSize(horizontal: false, vertical: true)
             ZStack {
-                RoundedRectangle(cornerRadius: 10).strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                RoundedRectangle(cornerRadius: AOMRadius.well).strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
                 Label("Drag as File", systemImage: "doc.badge.plus").padding(20)
                 if !saving { ClipAttachmentDrag(session: session, formats: formats) }
             }.frame(height: 72)
                 .help("Drag to a file-capable app. If it doesn't accept file promises, save a file instead.")
             Text("If the destination does not take dragged files, use Save as File. Existing files are never overwritten.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(AOMColor.textGuide)
             if let status { Text(status).font(.callout).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Button(saving ? "Cancel Saving" : "Close") {

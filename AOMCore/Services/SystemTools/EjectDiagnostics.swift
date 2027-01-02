@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Darwin
 
 /// An on-demand eject operation for the volume that was actually selected.
@@ -87,8 +87,8 @@ public enum EjectDiagnostics {
         return .present(pin)
     }
 
-    public static func attempt(_ target: Target) -> Outcome {
-        attempt(target, current: observe, eject: { try NSWorkspace.shared.unmountAndEjectDevice(at: $0) })
+    public static func attempt(_ target: Target, eject: (URL) throws -> Void) -> Outcome {
+        attempt(target, current: observe, eject: eject)
     }
 
     /// Test seam: explicit call only. Identity is checked before dispatch.
