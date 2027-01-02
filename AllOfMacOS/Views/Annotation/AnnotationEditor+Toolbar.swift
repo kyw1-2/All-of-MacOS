@@ -98,6 +98,8 @@ extension AnnotationEditorView {
                     }
                     Divider()
                     Button("Prepare Sharing Copy…") {
+                        shareApproval.set()
+                        shareApproval = AOMCancelFlag()
                         shareScan = AnnotationPrivacyScan(document, scale: scale)
                         showingSharePreparation = true
                     }
