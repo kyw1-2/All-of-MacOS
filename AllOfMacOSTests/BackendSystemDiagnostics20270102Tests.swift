@@ -42,4 +42,18 @@ final class BackendSystemDiagnostics20270102Tests: XCTestCase {
         XCTAssertTrue(SystemStatusMonitor.appending(nil, to: [future], now: now).isEmpty)
     }
 
+    func testInvalidStoredMemoryThresholdCannotTrapAndUnknownPressureDoesNotAlert() {
+        let gb: UInt64 = 1_073_741_824
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(nil), 8 * gb)
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(.nan), 8 * gb)
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(.infinity), 8 * gb)
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(-1), gb)
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(999), 256 * gb)
+        XCTAssertEqual(MemoryWatch.swapLimitBytes(4.5), 4 * gb + gb / 2)
+        for invalid in [-1, 0, 1, 3, 5, Int.max] {
+            XCTAssertTrue(MemoryWatch.alerts(pressureLevel: invalid, swapUsed: nil, swapLimit: 8 * gb).isEmpty)
+        }
+        XCTAssertEqual(MemoryWatch.alerts(pressureLevel: 2, swapUsed: nil, swapLimit: 8 * gb), [.pressure(2)])
+        XCTAssertEqual(MemoryWatch.alerts(pressureLevel: 4, swapUsed: nil, swapLimit: 8 * gb), [.pressure(4)])
+    }
 }
