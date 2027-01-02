@@ -121,16 +121,39 @@ final class WindowManager: ObservableObject {
     @MainActor func beginNativeSnap() -> UUID { history.begin() }
     @MainActor func endNativeSnap(_ request: UUID) { history.invalidate(request) }
 
-    @Published private(set) var layouts: [SavedWindowLayout] = {
-        guard let data = UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1") else { return [] }
+    @Published private(set) var layouts: [SavedWindowLayout] = []
+    private static let layoutsKey = "AOMWindowLayoutsV1"
+    private let defaults: UserDefaults
+    private var layoutData: Data?
+    private var settingsChanges: AnyCancellable?
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        reloadLayouts()
+        // Restore Backup replaces the defaults while this manager stays alive.
+        settingsChanges = NotificationCenter.default.publisher(for: .aomSettingChanged).sink { [weak self] _ in
+            if Thread.isMainThread { self?.reloadLayouts() }
+            else { DispatchQueue.main.async { [weak self] in self?.reloadLayouts() } }
+        }
+    }
+
+    private func reloadLayouts() {
+        let data = defaults.data(forKey: Self.layoutsKey)
+        guard data != layoutData else { return }
+        layoutData = data
+        guard let data else { layouts = []; return }
         // 9.6.2: what was saved is read, whatever its size. Data that can't be
         // is put aside, not written over by the next layout.
-        guard let layouts = try? JSONDecoder().decode([SavedWindowLayout].self, from: data) else {
-            UserDefaults.standard.set(data, forKey: WindowManager.unreadLayoutsKey)
-            return []
+        guard let decoded = try? JSONDecoder().decode([SavedWindowLayout].self, from: data) else {
+            if let previous = defaults.data(forKey: Self.unreadLayoutsKey), previous != data {
+                StoredPreference.preserve(Self.unreadLayoutsKey, in: defaults)
+            }
+            defaults.set(data, forKey: Self.unreadLayoutsKey)
+            layouts = []
+            return
         }
-        return layouts
-    }()
+        layouts = decoded
+    }
     static let unreadLayoutsKey = "AOMWindowLayoutsV1.unread"
     /// More than this is no place for the preferences.
     nonisolated static let layoutBytes = 2_000_000
@@ -245,8 +268,13 @@ final class WindowManager: ObservableObject {
     private func readPlacements(_ told: @escaping ([(target: Target, placement: SavedWindowPlacement)]?) -> Void) {
         guard !layoutBusy, moving.isEmpty else { lastLayoutResult = Self.stillMoving; told(nil); return }
         let before = layoutDisplays()
+        let snapshot = layoutData
         readWindows { windows in
             guard let windows else { self.lastLayoutResult = Self.stillMoving; told(nil); return }
+            guard snapshot == self.layoutData else {
+                self.lastLayoutResult = "Saved layouts changed while the windows were read. Try again."
+                told(nil); return
+            }
             let after = self.layoutDisplays()
             guard before == after else {
                 self.lastLayoutResult = "Displays changed while the windows were read. Try again."
@@ -333,8 +361,13 @@ final class WindowManager: ObservableObject {
     }
     @discardableResult
     private func persistLayouts() -> Bool {
-        guard let data = try? JSONEncoder().encode(layouts), data.count <= Self.layoutBytes || data.count <= UserDefaults.standard.data(forKey: "AOMWindowLayoutsV1")?.count ?? 0 else { return false }
-        UserDefaults.standard.set(data, forKey: "AOMWindowLayoutsV1")
+        guard layoutData == defaults.data(forKey: Self.layoutsKey),
+              let data = try? JSONEncoder().encode(layouts), data.count <= Self.layoutBytes || data.count <= (layoutData?.count ?? 0) else { return false }
+        if defaults.object(forKey: Self.layoutsKey) != nil, layoutData == nil {
+            StoredPreference.preserve(Self.layoutsKey, in: defaults)
+        }
+        layoutData = data
+        defaults.set(data, forKey: Self.layoutsKey)
         return true
     }
     func restoreLayout(name: String, reviewed: SavedWindowRestorePlan? = nil, completion: @escaping (Bool) -> Void) {
