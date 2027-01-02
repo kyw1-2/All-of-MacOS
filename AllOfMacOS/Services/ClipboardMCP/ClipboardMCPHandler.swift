@@ -27,7 +27,7 @@ enum ClipboardMCPHandler {
     /// responses cannot execute a request, and malformed JSON is never sent to
     /// a tool. JSON numbers outside the exactly representable range should use
     /// string IDs, so the reply cannot accidentally identify another request.
-    static func envelope(_ message: [String: Any]) -> Envelope {
+    nonisolated static func envelope(_ message: [String: Any]) -> Envelope {
         guard message["jsonrpc"] as? String == "2.0" else { return .invalid }
         let id = message["id"]
         let validID: Bool = {
