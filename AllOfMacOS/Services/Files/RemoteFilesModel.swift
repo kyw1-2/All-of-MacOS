@@ -447,7 +447,7 @@ final class RemoteFilesModel: ObservableObject {
     /// this very name do.
     nonisolated static func reviewedForDeletion(_ item: RemoteItem, in listing: RemoteDirectoryListing) -> Bool {
         let found = listing.items.filter { $0.path.utf8.elementsEqual(item.path.utf8) }
-        guard let first = found.first else { return listing.isCut || listing.skippedUnsafeCount > 0 }
+        guard let first = found.first else { return listing.isCut || (listing.skippedUnsafeCount > 0 && !listing.mayHideAddressableItems) }
         return found.count == 1 && Self.isStill(item, first)
     }
 
