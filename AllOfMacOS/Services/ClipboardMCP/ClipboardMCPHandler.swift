@@ -182,7 +182,7 @@ enum ClipboardMCPHandler {
             }
             if let raw = arguments["type"] as? String, !raw.isEmpty {
                 guard let kind = ClipboardSearchQuery.kind(named: raw) else {
-                    throw ToolError("Unknown type \(raw). Use text, link, image, file or color.")
+                    throw ToolError("Unknown type \(ClipboardMCPHandler.safeLabel(raw)). Use text, link, image, file or color.")
                 }
                 self.kind = kind
             }
@@ -228,6 +228,10 @@ enum ClipboardMCPHandler {
         ClipboardIntelligence.shared.itemClass(entry) == .secret
     }
 
+    private static func safeLabel(_ text: String) -> String {
+        ClipboardSecretScanner.containsSecret(inText: text) ? ClipboardSecretScanner.placeholder : text
+    }
+
     static func summary(_ entry: ClipboardEntry, store: ClipboardStore) -> [String: Any] {
         let preview = String(entry.previewText.prefix(240))
         // The strings about to leave are checked once more, uncached.
@@ -238,9 +242,9 @@ enum ClipboardMCPHandler {
             "title": secret ? "Hidden secret" : entry.title,
             "preview": secret ? ClipboardSecretScanner.placeholder : preview,
             "timestamp": iso.string(from: entry.lastCopiedAt),
-            "pinboards": store.boards.filter { entry.pinboardIDs.contains($0.id) }.map(\.name),
+            "pinboards": store.boards.filter { entry.pinboardIDs.contains($0.id) }.map { safeLabel($0.name) },
         ]
-        if let app = entry.sourceName ?? entry.sourceBundleID { item["app"] = app }
+        if let app = entry.sourceName ?? entry.sourceBundleID { item["app"] = safeLabel(app) }
         return item
     }
 
@@ -262,7 +266,7 @@ enum ClipboardMCPHandler {
         guard let raw = arguments[key] as? String, let id = UUID(uuidString: raw),
               // 8.9 (R-242): an item in a locked pinboard is never given to MCP.
               let entry = visible(in: store).first(where: { $0.id == id }) else {
-            throw ToolError("No clipboard item found with id \(arguments[key] as? String ?? "(missing)"). Use search to find ids.")
+            throw ToolError("No clipboard item found with id \(safeLabel(arguments[key] as? String ?? "(missing)")). Use search to find ids.")
         }
         return entry
     }
@@ -330,7 +334,7 @@ enum ClipboardMCPHandler {
         case "list_pinboards":
             let entries = visible(in: store)
             return ["pinboards": store.boards.filter { $0.isLocked != true }.map { board in
-                ["id": board.id.uuidString, "name": board.name, "color": board.color,
+                ["id": board.id.uuidString, "name": safeLabel(board.name), "color": board.color,
                  "itemCount": entries.filter { $0.pinboardIDs.contains(board.id) }.count] as [String: Any]
             }]
         case "create_pinboard":
@@ -338,19 +342,19 @@ enum ClipboardMCPHandler {
             let color = (arguments["color"] as? String).flatMap { ClipboardStore.boardColors.contains($0) ? $0 : nil } ?? "blue"
             let board = store.createBoard(name: name, color: color)
             guard store.boards.contains(where: { $0.id == board.id }) else { throw ToolError("Couldn't create the pinboard.") }
-            return ["id": board.id.uuidString, "name": board.name, "color": board.color, "itemCount": 0]
+            return ["id": board.id.uuidString, "name": safeLabel(board.name), "color": board.color, "itemCount": 0]
         case "rename_pinboard":
             let target = try board(arguments, store: store)
             store.renameBoard(id: target.id, name: arguments["name"] as? String ?? "")
-            return ["id": target.id.uuidString, "name": store.boards.first { $0.id == target.id }?.name ?? target.name]
+            return ["id": target.id.uuidString, "name": safeLabel(store.boards.first { $0.id == target.id }?.name ?? target.name)]
         case "delete_pinboard":
             let target = try board(arguments, store: store)
             let deletingItems = confirmed(arguments["delete_items"])
             guard confirmed(arguments["confirm"]) else {
                 let items = store.itemsOnlyOnBoard(target.id)
                 return ["message": deletingItems
-                    ? "This would delete pinboard \"\(target.name)\" and the \(items) item(s) that are on no other pinboard. Call again with confirm: true."
-                    : "This would delete pinboard \"\(target.name)\". Its items stay in history. Call again with confirm: true."]
+                    ? "This would delete pinboard \"\(safeLabel(target.name))\" and the \(items) item(s) that are on no other pinboard. Call again with confirm: true."
+                    : "This would delete pinboard \"\(safeLabel(target.name))\". Its items stay in history. Call again with confirm: true."]
             }
             let deleted = store.deleteBoard(id: target.id, deletingItems: deletingItems)
             return ["deleted": target.id.uuidString, "deletedItems": deleted]
@@ -359,10 +363,10 @@ enum ClipboardMCPHandler {
             let target = try board(arguments, store: store)
             if name == "add_item_to_pinboard" { store.pin(entryID: item.id, boardID: target.id) }
             else { store.unpin(entryID: item.id, boardID: target.id) }
-            return ["id": target.id.uuidString, "name": target.name,
+            return ["id": target.id.uuidString, "name": safeLabel(target.name),
                     "itemCount": visible(in: store).filter { $0.pinboardIDs.contains(target.id) }.count]
         default:
-            throw ToolError("Unknown tool \(name).")
+            throw ToolError("Unknown tool \(safeLabel(name)).")
         }
     }
 

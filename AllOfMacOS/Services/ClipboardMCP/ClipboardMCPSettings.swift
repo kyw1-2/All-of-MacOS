@@ -106,16 +106,9 @@ final class ClipboardMCPSettings: ObservableObject {
     /// it is cleared after `seconds` only if nothing else was copied since.
     @MainActor
     static func copyPrivately(_ text: String, seconds: Double = 90, pasteboard: NSPasteboard = .general) {
-        pasteboard.clearContents()
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
-        item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
-        item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-        pasteboard.writeObjects([item])
-        let written = pasteboard.changeCount
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-            if pasteboard.changeCount == written { pasteboard.clearContents() }
-        }
+        var entry = PasteboardSnapshot.privateText(text)
+        entry[PasteboardSnapshot.expiryType] = Data(String(Date.timeIntervalSinceReferenceDate + seconds).utf8)
+        PasteboardSnapshot(items: [entry]).restore(to: pasteboard)
     }
 
     /// Setup instructions for `client` with a freshly created `token`.

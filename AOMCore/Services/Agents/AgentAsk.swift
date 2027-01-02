@@ -197,9 +197,9 @@ public enum AgentAsk {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        AgentPipeReader.disableSIGPIPE(input.fileHandleForWriting)
+        let writer = AOMProcessRunner.InputWriter(input.fileHandleForWriting)
         let state = AOMLocked(talk), lines = AgentPipeReader(), done = DispatchSemaphore(value: 0)
-        let say = { (all: [Data]) in for line in all { try? input.fileHandleForWriting.write(contentsOf: line) } }
+        let say = { (all: [Data]) in for line in all { writer.send(line) } }
         output.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
             guard !chunk.isEmpty else { handle.readabilityHandler = nil; done.signal(); return }
@@ -211,13 +211,14 @@ public enum AgentAsk {
         }
         do { try process.run() } catch {
             output.fileHandleForReading.readabilityHandler = nil
+            writer.cancel()
             return nil
         }
         say(talk.opening)
         _ = done.wait(timeout: .now() + timeout)
         output.fileHandleForReading.readabilityHandler = nil
         // Each ends by itself once nobody talks to it any more.
-        try? input.fileHandleForWriting.close()
+        writer.cancel()
         let end = Date().addingTimeInterval(3)
         while process.isRunning, Date() < end { usleep(50_000) }
         AOMProcessRunner.stop(process)

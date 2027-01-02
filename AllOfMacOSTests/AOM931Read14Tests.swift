@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -244,6 +245,18 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testHistoryPasteRechecksCancellationAndBoardLock() async throws {
+        let store = try await store(["fixture"])
+        let entry = try XCTUnwrap(store.entries.first)
+        let board = store.createBoard(name: "Fixture")
+        store.pin(entryID: entry.id, boardID: board.id)
+        XCTAssertTrue(ParityActions.canPaste(entry, from: board.id, store: store, cancelled: false))
+        XCTAssertFalse(ParityActions.canPaste(entry, from: board.id, store: store, cancelled: true))
+        store.setBoardLocked(id: board.id, locked: true)
+        XCTAssertFalse(ParityActions.canPaste(entry, from: nil, store: store, cancelled: false))
+        await store.flush()
+    }
+
     func testMCPExcludesExpiredAndLockedRowsFromReadsAndCounts() async throws {
         let past = Date().addingTimeInterval(-7200)
         let store = ClipboardStore(now: { past })
@@ -267,6 +280,66 @@ final class AOM931Read14Tests: XCTestCase {
         let list = try await call("list_pinboards", [:], store)
         let boards = try XCTUnwrap(list.value["pinboards"] as? [[String: Any]])
         XCTAssertEqual(boards.first { $0["id"] as? String == open.id.uuidString }?["itemCount"] as? Int, 0)
+        await store.flush()
+    }
+
+    func testMCPClosingMidBatchDropsRemainingRequests() async throws {
+        var pair = [Int32](repeating: -1, count: 2)
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { return XCTFail("socketpair") }
+        defer { Darwin.close(pair[1]) }
+        let connection = ClipboardMCPServer.Connection(fd: pair[0], queue: DispatchQueue(label: "test.mcp"))
+        defer { connection.close() }
+        let closed = expectation(description: "closed")
+        var seen: [String] = []
+        connection.onLine = { [weak connection] line in
+            seen.append(line)
+            connection?.close()
+        }
+        connection.onClose = { closed.fulfill() }
+        let data = Data("first\nsecond\n".utf8)
+        try FileHandle(fileDescriptor: pair[1], closeOnDealloc: false).write(contentsOf: data)
+        connection.start()
+        await fulfillment(of: [closed], timeout: 3)
+        XCTAssertEqual(seen, ["first"])
+    }
+
+    func testMCPLimitsIndividualLinesAcrossReads() {
+        var lines = ClipboardMCPLines(limit: 5)
+        XCTAssertEqual(lines.append(Array("abcd".utf8)[...]), [])
+        XCTAssertEqual(lines.append(Array("e\nxyz\n\n12".utf8)[...]), ["abcde", "xyz"])
+        XCTAssertEqual(lines.append(Array("345".utf8)[...]), [])
+        XCTAssertNil(lines.append(Array("6\n".utf8)[...]))
+        var single = ClipboardMCPLines(limit: 5)
+        XCTAssertNil(single.append(Array("123456\n".utf8)[...]))
+    }
+
+    func testMCPSocketPreservesFilesAndRejectsUnrelatedOK() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let link = file.appendingPathExtension("link")
+        defer { try? FileManager.default.removeItem(at: link); try? FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(ClipboardMCPServer.removeSocket(at: file.path))
+        try Data("fixture".utf8).write(to: file)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        XCTAssertFalse(ClipboardMCPServer.removeSocket(at: file.path))
+        XCTAssertFalse(ClipboardMCPServer.removeSocket(at: link.path))
+        XCTAssertEqual(try Data(contentsOf: link), Data("fixture".utf8))
+        XCTAssertFalse(ClipboardMCPBridge.accepted(#"{"aom_mcp_auth":"denied","other":"ok"}"#))
+        XCTAssertTrue(ClipboardMCPBridge.accepted(#"{"aom_mcp_auth":"ok"}"#))
+    }
+
+    func testMCPRedactsSecretBoardNamesAndSourceLabels() async throws {
+        let token = "ghp_" + String(repeating: "a1", count: 18)
+        let store = try await store(["fixture"])
+        let board = store.createBoard(name: token)
+        let entry = try XCTUnwrap(store.entries.first)
+        store.pin(entryID: entry.id, boardID: board.id)
+        let source = ClipboardMCPHandler.summary(clip("fixture", source: token), store: store)
+        XCTAssertEqual(source["app"] as? String, ClipboardSecretScanner.placeholder)
+        for (tool, args) in [("search", [String: Any]()), ("list_pinboards", [:]), ("delete_pinboard", ["pinboard_id": board.id.uuidString])] {
+            let reply = try await call(tool, args, store)
+            XCTAssertFalse(reply.isError)
+            XCTAssertFalse(reply.text.contains(token))
+        }
         await store.flush()
     }
 

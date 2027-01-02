@@ -391,45 +391,54 @@ enum ExtendedActions {
         // temporary text is still there restores the clipboard from before
         // the first, not that temporary text.
         func allowed() -> Bool {
-            guard !isCancelled() else { return false }
+            guard !isCancelled(), pasteboard != .general || !ScreenLock.isLocked else { return false }
             guard let target else { return true }
             return !target.isTerminated && NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier
         }
         guard allowed() else { completion(false); return }
         let change = pasteboard.changeCount
         let board = ObjectIdentifier(pasteboard)
-        let original = transientOriginal.flatMap { $0.board == board && $0.change == pasteboard.changeCount ? $0.snapshot : nil }
-            ?? PasteboardSnapshot.bounded(pasteboard)
-        // 9.2: a short text is typed over a clipboard too large to put aside
-        // quickly. A long one still pastes: typing it would take longer.
-        if original == nil, pasteboard == .general, text.utf8.count <= 2_000 {
-            ActionExecutor.typeReplacementText(text, into: target, isCancelled: isCancelled) { typed in DispatchQueue.main.async { completion(typed) } }
-            return
-        }
-        let snapshot = original ?? PasteboardSnapshot.capture(pasteboard)
-        guard allowed(), pasteboard.changeCount == change else { completion(false); return }
-        pasteboard.clearContents()
-        let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
-        item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-        guard pasteboard.writeObjects([item]) else {
-            snapshot.restore(to: pasteboard); transientOriginal = nil; completion(false); return
-        }
-        let ours = pasteboard.changeCount
-        transientOriginal = (board, ours, snapshot)
-        // 9.3.1: something else copied meanwhile: the clipboard from before, up to
-        // 16 MB and more, is of no use any more. It stayed in memory until the
-        // next paste.
-        func forget() { if transientOriginal?.change == ours { transientOriginal = nil } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            guard pasteboard.changeCount == ours else { forget(); completion(false); return }
-            let ok = allowed() && press()
-            DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
-                // Leave the clipboard alone if something else wrote to it meanwhile.
-                if pasteboard.changeCount == ours { snapshot.restore(to: pasteboard) }
-                forget()
-                completion(ok)
+        let canType = pasteboard == .general && text.utf8.count <= 2_000
+        func paste(_ original: PasteboardSnapshot?) {
+            guard allowed(), pasteboard.changeCount == change else { completion(false); return }
+            guard let snapshot = original else {
+                guard canType else { completion(false); return }
+                ActionExecutor.typeReplacementText(text, into: target, isCancelled: isCancelled) { typed in DispatchQueue.main.async { completion(typed) } }
+                return
             }
+            let cleared = pasteboard.clearContents()
+            guard pasteboard.changeCount == cleared else { completion(false); return }
+            let item = NSPasteboardItem()
+            item.setString(text, forType: .string)
+            item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+            guard pasteboard.writeObjects([item]) else {
+                if pasteboard.changeCount == cleared { snapshot.restore(to: pasteboard) }
+                transientOriginal = nil; completion(false); return
+            }
+            let ours = pasteboard.changeCount
+            transientOriginal = (board, ours, snapshot)
+            // 9.3.1: something else copied meanwhile: the clipboard from before, up to
+            // 16 MB and more, is of no use any more. It stayed in memory until the
+            // next paste.
+            func forget() { if transientOriginal?.board == board, transientOriginal?.change == ours { transientOriginal = nil } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                guard pasteboard.changeCount == ours else { forget(); completion(false); return }
+                let ok = allowed() && press()
+                DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
+                    // Leave the clipboard alone if something else wrote to it meanwhile.
+                    let restored = pasteboard.changeCount != ours || snapshot.restore(to: pasteboard)
+                    forget()
+                    completion(ok && restored)
+                }
+            }
+        }
+        if let previous = transientOriginal, previous.board == board, previous.change == change {
+            paste(previous.snapshot)
+        } else if pasteboard == .general {
+            // Promised types can take time. Recheck focus and version after reading.
+            PasteboardSnapshot.capture(pasteboard, limit: canType ? 16 << 20 : .max, then: paste)
+        } else {
+            paste(PasteboardSnapshot.whole(pasteboard, limit: .max))
         }
     }
 

@@ -83,16 +83,8 @@ public enum AOMProcessRunner {
             outReader.close(draining: false); errReader.close(draining: false)
             return Result(status: -1, stdout: Data(), stderr: Data(), launchError: error.localizedDescription)
         }
-        if let inputPipe, let input {
-            // 9.3.1: a child that ends without reading it all raised SIGPIPE,
-            // which ends AOM. Now the write fails instead.
-            AgentPipeReader.disableSIGPIPE(inputPipe.fileHandleForWriting)
-            // Written on its own thread so a child that does not read cannot block this one.
-            DispatchQueue.global(qos: .utility).async {
-                try? inputPipe.fileHandleForWriting.write(contentsOf: input)
-                try? inputPipe.fileHandleForWriting.close()
-            }
-        }
+        let writer = inputPipe.map { InputWriter($0.fileHandleForWriting) }
+        if let input { writer?.send(input, final: true) }
         var timedOut = false
         var exited = true
         if finished.wait(timeout: .now() + max(0.05, timeout)) == .timedOut {
@@ -102,6 +94,7 @@ public enum AOMProcessRunner {
             // child stuck in the kernel (uninterruptible), even after SIGKILL.
             exited = finished.wait(timeout: .now() + killGrace + 1) == .success
         }
+        writer?.cancel()
         let cancelled = handle?.isCancelled ?? false
         // The rest of the output reaches the handlers shortly after the exit;
         // whatever a grandchild still holds open is drained without waiting.
@@ -139,6 +132,57 @@ public enum AOMProcessRunner {
         process.terminate()
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + killGrace) {
             if process.isRunning, pid > 0 { kill(pid, SIGKILL) }
+        }
+    }
+
+    /// Owns the write end. A descendant may retain the read end indefinitely,
+    /// so cancellation must not queue behind a blocking write.
+    public final class InputWriter: @unchecked Sendable {
+        private let queue = DispatchQueue(label: "com.kyw.allofmacos.process-input")
+        private let handle: FileHandle
+        private let stopped = AOMLocked(false)
+        private var finished = false
+
+        public init(_ handle: FileHandle) {
+            self.handle = handle
+            let fd = handle.fileDescriptor
+            let flags = fcntl(fd, F_GETFL)
+            if flags < 0 || fcntl(fd, F_SETNOSIGPIPE, 1) != 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0 {
+                finish()
+            }
+        }
+
+        public func send(_ data: Data, final: Bool = false) {
+            queue.async { [self] in
+                guard !finished else { return }
+                let fd = handle.fileDescriptor
+                var offset = 0
+                while !stopped.value, offset < data.count {
+                    let n = data.withUnsafeBytes {
+                        Darwin.write(fd, $0.baseAddress! + offset, min(65536, $0.count - offset))
+                    }
+                    if n > 0 { offset += n; continue }
+                    if n < 0, errno == EINTR { continue }
+                    if n < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                        var event = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                        if poll(&event, 1, 100) >= 0 || errno == EINTR { continue }
+                    }
+                    finish()
+                    return
+                }
+                if final || stopped.value { finish() }
+            }
+        }
+
+        public func cancel() {
+            stopped.value = true
+            queue.async { [self] in finish() }
+        }
+
+        private func finish() {
+            guard !finished else { return }
+            finished = true
+            try? handle.close()
         }
     }
 

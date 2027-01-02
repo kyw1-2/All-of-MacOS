@@ -119,15 +119,13 @@ enum ParityActions {
             }
 
         // Clipboard
-        case .pasteClipboardItem: pasteHistoryItem(p, completion)
+        case .pasteClipboardItem: pasteHistoryItem(p, isCancelled: isCancelled, completion)
         case .transformClipboardText:
-            let pasteboard = NSPasteboard.general
-            guard let transform = TextTransform(rawValue: p.textTransform ?? ""),
-                  let text = pasteboard.string(forType: .string) else { log("The clipboard holds no text"); completion(false); return }
-            pasteboard.clearContents()
-            completion(pasteboard.setString(transform.apply(text), forType: .string))
+            guard let transform = TextTransform(rawValue: p.textTransform ?? "") else { completion(false); return }
+            completion(transformClipboard(.general, using: transform, isCancelled: isCancelled))
         case .saveClipboard:
             PasteboardSnapshot.capture(.general) { copy in
+                guard !isCancelled() else { completion(false); return }
                 guard let copy else { log("The clipboard changed while it was being saved"); completion(false); return }
                 savedClipboard = copy
                 completion(true)
@@ -395,15 +393,41 @@ enum ParityActions {
     // MARK: Clipboard
 
     @MainActor
-    private static func pasteHistoryItem(_ p: ActionParameters, _ completion: @escaping (Bool) -> Void) {
+    static func transformClipboard(_ board: NSPasteboard, using transform: TextTransform,
+                                   isCancelled: () -> Bool = { false }) -> Bool {
+        let version = board.changeCount
+        guard let text = board.string(forType: .string) else { log("The clipboard holds no text"); return false }
+        let result = transform.apply(text)
+        let expiry = PasteboardSnapshot.expiryType
+        var entry = [NSPasteboard.PasteboardType.string.rawValue: Data(result.utf8)]
+        if AOMPasteboardPrivacy.isMarkedPrivate(board) {
+            entry = PasteboardSnapshot.privateText(result)
+            entry[expiry] = board.data(forType: NSPasteboard.PasteboardType(expiry))
+        }
+        guard !isCancelled(), version == board.changeCount else { return false }
+        return PasteboardSnapshot(items: [entry]).restore(to: board)
+    }
+
+    @MainActor
+    static func canPaste(_ entry: ClipboardEntry, from board: UUID?, store: ClipboardStore, cancelled: Bool) -> Bool {
+        guard !cancelled, let live = store.visibleEntries(revealing: board).first(where: { $0.id == entry.id }),
+              !live.hasExpired(at: Date()), live.contentVersion == entry.contentVersion else { return false }
+        return board.map { live.pinboardIDs.contains($0) } ?? true
+    }
+
+    @MainActor
+    private static func pasteHistoryItem(_ p: ActionParameters, isCancelled: @escaping () -> Bool, _ completion: @escaping (Bool) -> Void) {
         let store = ClipboardStore.shared
+        var boardID: UUID?
         var pool = store.visibleEntries()
         if let name = nonEmpty(p.pinboardName) {
             guard let board = store.boards.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
                 log("No pinboard named “\(name)”"); completion(false); return
             }
+            boardID = board.id
             pool = store.filtered(board: board.id)
         }
+        guard (p.clipboardItemIndex ?? 1) > 0 else { completion(false); return }
         let index = (p.clipboardItemIndex ?? 1) - 1
         guard pool.indices.contains(index) else { log("The clipboard history has no item \(index + 1)"); completion(false); return }
         guard let target = NSWorkspace.shared.frontmostApplication, target.processIdentifier != getpid(),
@@ -415,7 +439,7 @@ enum ParityActions {
         Task { @MainActor in
             let canCommit = {
                 ClipboardStackPasteMonitor.isFrontmost(target) && !ScreenLock.isLocked && AXIsProcessTrusted()
-                    && store.entries.first(where: { $0.id == entry.id })?.contentVersion == entry.contentVersion
+                    && canPaste(entry, from: boardID, store: store, cancelled: isCancelled())
             }
             guard NSPasteboard.general.changeCount == originalVersion, canCommit() else { completion(false); return }
             do {
@@ -430,7 +454,7 @@ enum ParityActions {
                     targetIsFrontmost: { ClipboardStackPasteMonitor.isFrontmost(target) },
                     activateTarget: { false },
                     clipboardVersion: { NSPasteboard.general.changeCount },
-                    send: { ClipboardStackPasteMonitor.sendPaste(to: target) }), attempts: 1)
+                    send: { canCommit() && ClipboardStackPasteMonitor.sendPaste(to: target) }), attempts: 1)
                 if result != .pasted { log("Paste cancelled: the original destination or clipboard is no longer available.") }
                 completion(result == .pasted)
             } catch is CancellationError {

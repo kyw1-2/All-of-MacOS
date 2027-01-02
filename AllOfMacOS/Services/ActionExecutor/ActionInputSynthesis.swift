@@ -140,13 +140,12 @@ struct PasteboardSnapshot: Equatable {
     /// The same in the background: an app may make its data only when it is
     /// asked for, and AOM waited for it on the main thread. nil when something
     /// else was copied meanwhile.
-    static func capture(_ pasteboard: NSPasteboard, then: @escaping @MainActor (PasteboardSnapshot?) -> Void) {
+    static func capture(_ pasteboard: NSPasteboard, limit: Int = .max, then: @escaping @MainActor (PasteboardSnapshot?) -> Void) {
         let name = pasteboard.name, change = pasteboard.changeCount
         DispatchQueue.global(qos: .userInitiated).async {
             let board = NSPasteboard(name: name)
-            let copy = capture(board)
-            let isWhole = board.changeCount == change
-            AOMMain.async { then(isWhole ? copy : nil) }
+            let copy = read(board, limit: limit, complete: true)
+            AOMMain.async { then(pasteboard.changeCount == change ? copy : nil) }
         }
     }
 
@@ -161,7 +160,9 @@ struct PasteboardSnapshot: Equatable {
     fileprivate static func read(_ pasteboard: NSPasteboard, limit: Int, complete: Bool = false) -> PasteboardSnapshot? {
         var left = limit
         var items: [[String: Data]] = []
-        for item in pasteboard.pasteboardItems ?? [] {
+        let contents = pasteboard.pasteboardItems
+        if complete, contents == nil, pasteboard.types?.isEmpty == false { return nil }
+        for item in contents ?? [] {
             var entry: [String: Data] = [:]
             for type in item.types {
                 guard let data = item.data(forType: type) else {
@@ -183,17 +184,35 @@ struct PasteboardSnapshot: Equatable {
     ///
     /// 7.27: a clipboard over 16 MB (a large image or file) is not copied
     /// aside just to paste a snippet; the snippet is typed instead.
-    static func whole(_ pasteboard: NSPasteboard = .general) -> PasteboardSnapshot? { read(pasteboard, limit: 16 << 20, complete: true) }
+    static func whole(_ pasteboard: NSPasteboard = .general, limit: Int = 16 << 20) -> PasteboardSnapshot? { read(pasteboard, limit: limit, complete: true) }
+    static let expiryType = "com.allofmacos.private-copy-expiry"
+    static func privateText(_ text: String) -> [String: Data] {
+        [NSPasteboard.PasteboardType.string.rawValue: Data(text.utf8),
+         "org.nspasteboard.ConcealedType": Data(), "org.nspasteboard.TransientType": Data()]
+    }
+
     @discardableResult
     func restore(to pasteboard: NSPasteboard) -> Bool {
         pasteboard.clearContents()
         guard !items.isEmpty else { return true }
+        // Restoring a temporary paste changes the version watched by the
+        // original expiry timer. Keep its deadline across every restoration.
+        let deadline = items.first?[Self.expiryType].flatMap { Double(String(decoding: $0, as: UTF8.self)) }
+        if let deadline, !deadline.isFinite || deadline <= Date.timeIntervalSinceReferenceDate { return true }
         let restored: [NSPasteboardItem] = items.map { entry in
             let item = NSPasteboardItem()
             for (type, data) in entry { item.setData(data, forType: NSPasteboard.PasteboardType(type)) }
             return item
         }
-        return pasteboard.writeObjects(restored)
+        guard pasteboard.writeObjects(restored) else { return false }
+        if let deadline {
+            let written = pasteboard.changeCount
+            let delay = min(90, max(0, deadline - Date.timeIntervalSinceReferenceDate))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                if pasteboard.changeCount == written { pasteboard.clearContents() }
+            }
+        }
+        return true
     }
 }
 

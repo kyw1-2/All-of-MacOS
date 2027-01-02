@@ -715,6 +715,8 @@ enum AOMAILocalTools {
         let newest = NewestPaths(limit: 40)
         let reading = DispatchGroup()
         reading.enter()
+        process.terminationHandler = { _ in reading.leave() }
+        reading.enter()
         DispatchQueue.global(qos: .userInitiated).async {
             var pending = Data()
             let handle = pipe.fileHandleForReading
@@ -733,19 +735,16 @@ enum AOMAILocalTools {
             reading.leave()
         }
         do { try process.run() } catch {
+            reading.leave()
             try? pipe.fileHandleForWriting.close()
             return AOMAIToolResult(text: "Spotlight didn't run.", summary: "Spotlight didn't run", isError: true)
         }
         let timedOut = reading.wait(timeout: .now() + timeout) == .timedOut
         if timedOut {
-            // 7.27: SIGTERM, then SIGKILL, and reaped, so no mdfind or reader
-            // thread outlives the call.
-            process.terminate()
-            if reading.wait(timeout: .now() + 1) == .timedOut, process.isRunning {
-                kill(process.processIdentifier, SIGKILL)
-            }
-            process.waitUntilExit()
-            _ = reading.wait(timeout: .now() + 1)
+            // EOF and exit are independent. Neither can extend the deadline
+            // indefinitely if the other already happened.
+            AOMProcessRunner.stop(process)
+            _ = reading.wait(timeout: .now() + AOMProcessRunner.killGrace + 1)
         }
         let (count, dated) = newest.snapshot()
         let body = dated.map { "\(tilde($0.path, home: home))\t\($0.date.formatted(date: .abbreviated, time: .omitted))" }.joined(separator: "\n")

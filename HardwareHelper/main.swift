@@ -19,8 +19,17 @@ private enum Pmset {
         process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
+        // This is also the queue that restores the battery and fan policies.
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         do { try process.run() } catch { return false }
-        process.waitUntilExit()
+        guard exited.wait(timeout: .now() + 3) == .success else {
+            if process.isRunning { process.terminate() }
+            if exited.wait(timeout: .now() + 1) == .timedOut, process.isRunning, process.processIdentifier > 0 {
+                kill(process.processIdentifier, SIGKILL)
+            }
+            return false
+        }
         return process.terminationStatus == 0
     }
 

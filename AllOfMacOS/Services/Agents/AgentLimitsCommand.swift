@@ -40,19 +40,23 @@ enum AgentLimitsCommand {
     }
 
     /// Its output is this command's, as it comes.
-    static func pass(_ input: Data, to command: String, output: FileHandle = .standardOutput) -> Int32 {
+    static func pass(_ input: Data, to command: String, output: FileHandle = .standardOutput, timeout: TimeInterval = 60) -> Int32 {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
         process.standardInput = pipe
         process.standardOutput = output
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
         do { try process.run() } catch { return 1 }
-        // A command that doesn't read its input ends without it, and the write
-        // to its closed pipe fails instead of ending this one too.
-        AgentPipeReader.disableSIGPIPE(pipe.fileHandleForWriting)
-        try? pipe.fileHandleForWriting.write(contentsOf: input)
-        try? pipe.fileHandleForWriting.close()
-        process.waitUntilExit()
+        let writer = AOMProcessRunner.InputWriter(pipe.fileHandleForWriting)
+        writer.send(input, final: true)
+        defer { writer.cancel() }
+        guard exited.wait(timeout: .now() + timeout) == .success else {
+            AOMProcessRunner.stop(process)
+            _ = exited.wait(timeout: .now() + AOMProcessRunner.killGrace + 1)
+            return 124
+        }
         return process.terminationStatus
     }
 
