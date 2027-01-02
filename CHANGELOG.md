@@ -1,4 +1,20 @@
-## [9.25.0] - 2027-01-02 — One part knows what another did
+## [9.26.0] - 2027-01-02 — Today at a glance, and parts that know of each other
+
+The first page says what is so before it offers anything. It had 45 things to press, and it has 21 now.
+
+- **Next** is the largest thing on the page: what comes next or is going on, with the time until it starts or ends, and the day's other events under it as plain lines. A free day shows the weather of the coming hours and days.
+- **Agent Usage** stands beside it: each agent's 5-hour and weekly use, and when the limits reset. Refresh All, Add Account and Manage Accounts are in its ··· menu.
+- **This Mac** is five readings in one card. One press opens System Tools; the charts can be turned on in Customize Today.
+- **Made Today** shows your captures and clips without buttons over them.
+- **AOM opens on Today.** Before, it came back to All Tools once that list had been shown there. All Tools is in the sidebar and in the View menu.
+- **Nothing is gone.** Focus, Keep Awake, New Automation, pinned automations and the quick actions are in the **Start** menu. Customize Today brings the card of quick actions back, and has switches for Agent Usage, the previews and the charts.
+
+### Other pages
+
+- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is one press away.
+- **Focus, Folder Rules and Recap** say less around their controls.
+
+### One part knows what another did
 
 Looked at AOM's parts together: what one of them changes, the others follow.
 
@@ -14,22 +30,16 @@ Looked at AOM's parts together: what one of them changes, the others follow.
 - **Connected agents**: a cut or malformed request changes nothing, and answers stop when you take access away.
 - **Archives, file name search, recent files, processor and memory readings, holding a mouse button, scripts**: each acts only on what it has just read, and a wrong reading is no longer shown as a value.
 - **@screen** in AI questions leaves out AOM's own windows, also one that opens at that moment.
+- **Replace and Cut in text actions** work again in apps that don't tell AOM what is selected. 9.25 had stopped them there.
 
-## [9.24.0] - 2027-01-02 — Today reads at a glance
+## [9.25.0] - 2027-01-02 — Checked before acting
 
-The first page says what is so before it offers anything. It had 45 things to press, and it has 21 now.
+9.23's pages and its eight tools, with these changes behind them:
 
-- **Next** is the largest thing on the page: what comes next or is going on, with the time until it starts or ends, and the day's other events under it as plain lines. A free day shows the weather of the coming hours and days.
-- **Agent Usage** stands beside it: each agent's 5-hour and weekly use, and when the limits reset. Refresh All, Add Account and Manage Accounts are in its ··· menu.
-- **This Mac** is five readings in one card. One press opens System Tools; the charts can be turned on in Customize Today.
-- **Made Today** shows your captures and clips without buttons over them.
-- **AOM opens on Today.** Before, it came back to All Tools once that list had been shown there. All Tools is in the sidebar and in the View menu.
-- **Nothing is gone.** Focus, Keep Awake, New Automation, pinned automations and the quick actions are in the **Start** menu. Customize Today brings the card of quick actions back, and has switches for Agent Usage, the previews and the charts.
-
-Also in this version:
-
-- **Window Tiling** starts with the map of your displays again. In 9.23 it had gone to the bottom of the page. The list of windows is one press away.
-- **Focus, Folder Rules and Recap** say less around their controls.
+- **Files and search**: a ZIP extraction checks that its destination is still the same folder and carries the download's quarantine to the extracted files. A damaged file name index is refused.
+- **Clipboard and agents**: malformed requests from a connected agent don't run tools, and a connection you took away gets no late answer.
+- **Window and menu bar state**: a saved layout isn't replaced by a partial read, and a window or menu item of a process that has closed isn't taken for a new one.
+- **Sound and system readings**: processor and memory warnings use current readings only.
 
 ## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
 
