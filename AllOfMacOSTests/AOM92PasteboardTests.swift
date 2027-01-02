@@ -32,6 +32,21 @@ final class AOM92PasteboardTests: XCTestCase {
         XCTAssertNil(board.string(forType: .string))
     }
 
+    func testBackgroundSnapshotRejectsOversizeAndNewerCopies() async {
+        let board = board([[NSPasteboard.PasteboardType.string.rawValue: Data("original".utf8)]])
+        let limited = await withCheckedContinuation { done in
+            PasteboardSnapshot.capture(board, limit: 2) { done.resume(returning: $0) }
+        }
+        XCTAssertNil(limited)
+        let stale = await withCheckedContinuation { done in
+            PasteboardSnapshot.capture(board) { done.resume(returning: $0) }
+            board.clearContents()
+            board.setString("newer", forType: .string)
+        }
+        XCTAssertNil(stale)
+        XCTAssertEqual(board.string(forType: .string), "newer")
+    }
+
     func testCancelledPasteRestoresWithoutPressing() async {
         let board = board([[NSPasteboard.PasteboardType.string.rawValue: Data("previous".utf8)]])
         var cancelled = false

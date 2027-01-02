@@ -125,6 +125,7 @@ enum ParityActions {
             completion(transformClipboard(.general, using: transform, isCancelled: isCancelled))
         case .saveClipboard:
             PasteboardSnapshot.capture(.general) { copy in
+                guard !isCancelled() else { completion(false); return }
                 guard let copy else { log("The clipboard changed while it was being saved"); completion(false); return }
                 savedClipboard = copy
                 completion(true)
