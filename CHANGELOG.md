@@ -1,4 +1,4 @@
-## [9.24.0] - 2027-01-02 — One part knows what another did
+## [9.25.0] - 2027-01-02 — One part knows what another did
 
 Looked at AOM's parts together: what one of them changes, the others follow.
 
