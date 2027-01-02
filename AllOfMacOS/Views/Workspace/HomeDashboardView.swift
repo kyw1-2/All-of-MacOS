@@ -379,14 +379,16 @@ struct AOMHomeView: View {
         let pins = state.automations.pinned
         return Menu {
             Button { startFocus() } label: { Label("Focus for \(FocusSession.plan.focusMinutes) Minutes", systemImage: "timer") }
-            Button { keepAwake.isActive ? keepAwake.stop() : keepAwake.start(minutes: nil, keepDisplay: false) } label: {
+            Button {
+                if keepAwake.isActive { keepAwake.stop() } else { keepAwake.start(minutes: nil, keepDisplay: false) }
+            } label: {
                 Label(keepAwake.isActive ? "Turn Off Keep Awake" : "Keep Awake", systemImage: "cup.and.saucer")
             }
             if !pins.isEmpty {
                 Section("Pinned Automations") {
                     ForEach(pins) { trigger in
                         let canRun = WorkspacePinnedCommand(trigger).canRun
-                        Button { canRun ? run(trigger) : open(trigger) } label: {
+                        Button { if canRun { run(trigger) } else { open(trigger) } } label: {
                             Label(canRun ? trigger.displayName : "Edit \(trigger.displayName)", systemImage: trigger.actions.first?.actionType.iconName ?? "bolt.fill")
                         }
                     }
