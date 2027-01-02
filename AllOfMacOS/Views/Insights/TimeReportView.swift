@@ -110,9 +110,6 @@ struct TimeReportView: View {
                             : "Tracking saves app names on this Mac for up to 90 days.")
                     .aomText(AOMFont.body, AOMColor.textGuide)
             }
-            if enabled && tracker.isPaused {
-                AOMNotice(.info, "Tracking is paused", detail: "Previously recorded app time remains visible. Resume to record new activity.")
-            }
             if let sums, total > 0 {
                 let apps = TimeReport.byApp(sums)
                 AOMSectionTitle("Time by Category", detail: span)
