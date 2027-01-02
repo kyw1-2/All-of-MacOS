@@ -25,11 +25,16 @@ struct AOMMenuShelfItem: Identifiable, Equatable {
     /// opens its menu with AXShowMenu (else it is pressed).
     var axDescription = ""
     var canShowMenu = false
+    /// Process incarnation that was observed before the AX walk. Not persisted.
+    var process: AOMRunningProcessIdentity? = nil
+    /// An ordinal, title or unique identifier cannot prove identity after an
+    /// incomplete source walk, even if a later walk happens to be complete.
+    var scanComplete = true
 
     /// The Layout inspector promises a particular menu, not the item currently
     /// occupying an ordinal. A partial original scan never vouches for a unique ID.
     var canOpenIdentifiedMenu: Bool {
-        canShowMenu && identifierIsUnique && !axIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        scanComplete && canShowMenu && identifierIsUnique && !axIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && pid > 0 && !ownerBundleID.isEmpty && !ownerBundleID.hasPrefix("pid:")
     }
 
@@ -107,7 +112,7 @@ enum AOMMenuShelfPolicy {
     /// Never enter the shelf's legacy ordinal fallback for that request.
     static func resolve(_ item: AOMMenuShelfItem, in live: [Live], truncated: Bool = false,
                         requireMenuID: Bool = false) -> Int? {
-        guard !truncated, live.count <= 30 else { return nil }
+        guard item.scanComplete, !truncated, live.count <= 30 else { return nil }
         if requireMenuID {
             guard item.canOpenIdentifiedMenu else { return nil }
             let matches = live.indices.filter { live[$0].identifier == item.axIdentifier }
@@ -130,14 +135,16 @@ enum AOMMenuShelfPolicy {
     /// deadline on them.
     static func orderedApps(_ running: [NSRunningApplication]) -> [AOMMenuShelfApp] {
         orderApps(running, pid: { $0.processIdentifier }, bundle: { $0.bundleIdentifier },
-                  name: { $0.localizedName }, prohibited: { $0.activationPolicy == .prohibited })
+                  name: { $0.localizedName }, prohibited: { $0.activationPolicy == .prohibited },
+                  process: { AOMRunningProcessIdentity($0) })
     }
 
     /// Snapshot each LaunchServices property once before comparing. A
     /// missing localized name sorts as empty even if the label falls back
     /// to a bundle identifier. Preserve input order for ties.
     static func orderApps<App>(_ running: [App], pid: (App) -> pid_t, bundle: (App) -> String?,
-                               name: (App) -> String?, prohibited: (App) -> Bool) -> [AOMMenuShelfApp] {
+                               name: (App) -> String?, prohibited: (App) -> Bool,
+                               process identity: (App) -> AOMRunningProcessIdentity? = { _ in nil }) -> [AOMMenuShelfApp] {
         var rows: [(rank: Int, sortName: String, app: AOMMenuShelfApp)] = []
         rows.reserveCapacity(running.count)
         for app in running {
@@ -148,7 +155,8 @@ enum AOMMenuShelfPolicy {
             let system = id.hasPrefix("com.apple.MenuBarAgent") || id.hasPrefix("com.apple.controlcenter")
                 || id.hasPrefix("com.apple.systemuiserver")
             let rank = system ? 0 : (prohibited(app) ? 2 : 1)
-            let row = AOMMenuShelfApp(pid: process, bundleID: identifier ?? "pid:\(process)", name: label ?? identifier ?? "App")
+            let row = AOMMenuShelfApp(pid: process, bundleID: identifier ?? "pid:\(process)", name: label ?? identifier ?? "App",
+                                      process: identity(app))
             rows.append((rank, label ?? "", row))
         }
         rows.sort { $0.rank == $1.rank ? $0.sortName < $1.sortName : $0.rank < $1.rank }
@@ -168,6 +176,7 @@ struct AOMMenuShelfApp: Sendable {
     let pid: pid_t
     let bundleID: String
     let name: String
+    var process: AOMRunningProcessIdentity? = nil
 
     /// The raw fallback may be a bundle ID or a PID, not a display name.
     var scanName: String { name.isEmpty || name == bundleID ? "Unnamed app" : name }
@@ -340,6 +349,11 @@ enum AOMMenuShelfProbe {
                 result.gaps += list[number...].map { Gap(name: $0.scanName, reason: .deadline) }
                 break
             }
+            if let process = app.process, !process.isCurrent {
+                result.partialApps += 1
+                result.gaps.append(Gap(name: app.scanName, reason: .partial))
+                continue
+            }
             let flat = flatItems(pid: app.pid)
             let elements = Array(flat.items.prefix(30))
             var found: [AOMMenuShelfItem] = []
@@ -352,20 +366,23 @@ enum AOMMenuShelfProbe {
                                               axIdentifier: entry.node.identifier, ordinal: index,
                                               siblings: elements.count, frame: frame(element),
                                               axDescription: entry.node.description,
-                                              canShowMenu: entry.node.actions.contains("AXShowMenu")))
+                                              canShowMenu: entry.node.actions.contains("AXShowMenu"), process: app.process))
             }
             // Codex MB-01: a walk that stopped early marks the app as read in part.
-            let partial = found.count < flat.items.count || flat.truncated
+            let changedProcess = app.process?.isCurrent == false
+            let partial = changedProcess || found.count < flat.items.count || flat.truncated
             if partial {
                 result.partialApps += 1
                 result.gaps.append(Gap(name: app.scanName, reason: .partial))
             }
+            if changedProcess { continue }
             var counts: [String: Int] = [:]
             for item in found where !item.axIdentifier.isEmpty { counts[item.axIdentifier, default: 0] += 1 }
             result.items += found.map { item in
                 var copy = item
                 // An app read only in part can't vouch that an identifier is unique.
                 copy.identifierIsUnique = !partial && (counts[item.axIdentifier] ?? 0) <= 1
+                copy.scanComplete = !partial
                 return copy
             }
         }
@@ -384,9 +401,11 @@ enum AOMMenuShelfProbe {
     /// its menu with AXShowMenu where it offers that, else one AXPress
     /// (Codex MB-01). A target that isn't one item for sure is never pressed.
     static func activate(_ item: AOMMenuShelfItem, requireMenuID: Bool = false, ticket: MenuBarInputTicket? = nil) -> Bool {
+        // PID alone is not a retained process identity. A real source scan
+        // always captures the NSRunningApplication before walking AX.
         guard !requireMenuID || item.canOpenIdentifiedMenu,
-              item.pid > 0, AXIsProcessTrusted(),
-              NSRunningApplication(processIdentifier: item.pid)?.bundleIdentifier.map({ $0 == item.ownerBundleID }) ?? item.ownerBundleID.hasPrefix("pid:") else { return false }
+              item.scanComplete, item.process?.pid == item.pid, item.process?.isCurrent == true,
+              item.pid > 0, AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         let scan = flatItems(pid: item.pid)
         let live = scan.items.map { AOMMenuShelfPolicy.Live(identifier: $0.node.identifier, title: $0.node.title) }
         guard let index = AOMMenuShelfPolicy.resolve(item, in: live, truncated: scan.truncated,
@@ -394,7 +413,8 @@ enum AOMMenuShelfProbe {
         let target = scan.items[index]
         AXUIElementSetMessagingTimeout(target.element, 0.2)
         guard let action = activationAction(expectedMenu: item.canShowMenu, liveActions: target.node.actions),
-              ticket?.current != false, !ScreenLock.isLocked else { return false }
+              ticket?.current != false, item.process?.isCurrent == true,
+              AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         // 9.3.1: an app that answers when its menu is closed again opened it; the
         // notice "Not Opened" came up over the open menu.
         return PaletteMenuBarItems.opened(AXUIElementPerformAction(target.element, action as CFString))

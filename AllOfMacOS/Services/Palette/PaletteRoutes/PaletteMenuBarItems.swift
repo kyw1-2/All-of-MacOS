@@ -35,7 +35,10 @@ enum PaletteMenuBarItems {
             var items: [Item] = []
             for app in NSWorkspace.shared.runningApplications where !app.isTerminated && app.processIdentifier != own {
                 guard !Task.isCancelled else { return [] }
+                let process = AOMRunningProcessIdentity(app)
+                guard process.isCurrent else { continue }
                 let read = AOMMenuShelfProbe.flatItems(pid: app.processIdentifier), flat = read.items
+                guard process.isCurrent else { continue }
                 var counts: [String: Int] = [:]
                 for entry in flat where !entry.node.identifier.isEmpty { counts[entry.node.identifier, default: 0] += 1 }
                 for (index, entry) in flat.enumerated() {
@@ -48,7 +51,7 @@ enum PaletteMenuBarItems {
                                                  ordinal: index, siblings: flat.count,
                                                  identifierIsUnique: !read.truncated && (counts[entry.node.identifier] ?? 0) <= 1,
                                                  axDescription: entry.node.description,
-                                                 canShowMenu: entry.node.actions.contains("AXShowMenu"))
+                                                 canShowMenu: entry.node.actions.contains("AXShowMenu"), process: process, scanComplete: !read.truncated)
                     let alias = shelf.stableKey.flatMap { aliases[$0]?.name }.flatMap { $0.isEmpty ? nil : $0 }
                     items.append(Item(pid: app.processIdentifier, appName: name, bundleID: app.bundleIdentifier,
                                       title: alias ?? shelf.baseName, index: index, x: point.x,

@@ -8,7 +8,18 @@ final class WindowManager: ObservableObject {
     final class Target: @unchecked Sendable {
         let window: AXUIElement
         let pid: pid_t
-        init(window: AXUIElement, pid: pid_t) { self.window = window; self.pid = pid }
+        let process: AOMRunningProcessIdentity?
+        init(window: AXUIElement, pid: pid_t, process: AOMRunningProcessIdentity? = nil) {
+            self.window = window
+            self.pid = pid
+            self.process = process ?? AOMRunningProcessIdentity.capture(pid)
+        }
+
+        var isCurrent: Bool {
+            guard process?.pid == pid, process?.isCurrent == true else { return false }
+            var owner: pid_t = 0
+            return AXUIElementGetPid(window, &owner) == .success && owner == pid
+        }
     }
     struct Saved { let target: Target; let frame: CGRect }
     /// For Restore Window Size: where a window was before AOM placed it, and
@@ -157,59 +168,154 @@ final class WindowManager: ObservableObject {
         }
     }
 
-    /// The standard windows of visible apps, neither minimized nor in full
-    /// screen, 100 at most, for layouts and the bulk window actions (gather,
-    /// side by side); nil while windows are being placed.
-    ///
-    /// 9.2 (re-review 09-12): the apps answer at the same time and off the main
-    /// thread, one request a window, and one that hangs is left out. They were
-    /// asked one after another on the main thread, four requests a window.
-    ///
-    /// `holdsPlacing` false only looks: a window may be placed meanwhile.
+    /// A display-only read may show observations gathered before the budget.
+    /// Persistence and layout matching must not turn that subset into a complete
+    /// window inventory, particularly when a missing twin changes a match.
+    private struct WindowObservation {
+        let windows: [OpenWindow]
+        let complete: Bool
+    }
+
+    struct WindowReadCoverage: Equatable {
+        let expectedApps: Int
+        let finishedApps: Int
+        let partialApps: Int
+        let eligibleWindows: Int
+        static let windowLimit = 100
+
+        var complete: Bool {
+            expectedApps == finishedApps && partialApps == 0 && eligibleWindows <= Self.windowLimit
+        }
+    }
+
     func readWindows(holdsPlacing: Bool = true, _ told: @escaping ([OpenWindow]?) -> Void) {
-        guard !layoutBusy else { told(nil); return }
+        readWindowObservation(holdsPlacing: holdsPlacing) { told($0?.windows) }
+    }
+
+    /// Saving a scene also needs an honest inventory, not a silently truncated
+    /// layout. Other look-only consumers keep their existing partial read API.
+    func readCompleteWindows(_ told: @escaping ([OpenWindow]?) -> Void) {
+        guard moving.isEmpty else { told(nil); return }
+        readWindowObservation(holdsPlacing: true) { observation in
+            guard let observation, observation.complete, self.moving.isEmpty else { told(nil); return }
+            told(observation.windows)
+        }
+    }
+
+    /// Ask regular visible apps concurrently, within one deadline.
+    private func readWindowObservation(holdsPlacing: Bool, _ told: @escaping (WindowObservation?) -> Void) {
+        guard !layoutBusy, AXIsProcessTrusted(), !ScreenLock.isLocked else { told(nil); return }
         if holdsPlacing { layoutBusy = true }
-        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (pid: pid_t, bundleID: String)? in
-            guard app.activationPolicy == .regular, !app.isHidden, let bundleID = app.bundleIdentifier, !AOMApp.isOwn(bundleID) else { return nil }
-            return (app.processIdentifier, bundleID)
+        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (process: AOMRunningProcessIdentity, bundleID: String)? in
+            guard app.activationPolicy == .regular, !app.isHidden, !app.isTerminated, app.processIdentifier > 0,
+                  let bundleID = app.bundleIdentifier, !AOMApp.isOwn(bundleID) else { return nil }
+            return (AOMRunningProcessIdentity(app), bundleID)
         }
         DispatchQueue.global(qos: .userInitiated).async {
-            // 7.20: one window-server call names the processes that own any
-            // ordinary window (any Space); apps without one are not asked over AX.
             let owners = Self.windowOwnerPIDs()
             let limit = AXDeadline(perRequest: Self.patience, budget: 1.5)
-            let found = AOMLocked([Int: [OpenWindow]]())
-            DispatchQueue.concurrentPerform(iterations: apps.count) { index in
-                let app = apps[index]
-                guard owners?.contains(app.pid) ?? true else { return }
-                let element = AOMAX.app(app.pid)
-                guard limit.allow(element), let list = AOMAX.attribute(element, kAXWindowsAttribute) as? [AXUIElement] else { return }
-                let windows = list.compactMap { window -> OpenWindow? in
-                    // The limit holds for what is read here, not for a later write.
-                    defer { AXUIElementSetMessagingTimeout(window, 0) }
-                    guard limit.allow(window), let facts = AOMAX.windowFacts(window), facts.isStandard,
-                          !facts.isMinimized, !facts.isFullScreen,
-                          let frame = facts.frame, frame.width > 0, frame.height > 0 else { return nil }
-                    return OpenWindow(target: Target(window: window, pid: app.pid), bundleID: app.bundleID,
-                                      title: facts.title, identifier: facts.identifier, frame: frame)
+            let expected = apps.indices.filter { owners?.contains(apps[$0].process.pid) ?? true }
+            let observed = AOMLocked([Int: WindowObservation]())
+            DispatchQueue.concurrentPerform(iterations: expected.count) { offset in
+                let index = expected[offset], app = apps[index], process = app.process
+                guard process.isCurrent, !limit.isSpent else { return }
+                let element = AOMAX.app(process.pid)
+                guard limit.allow(element) else { return }
+                defer { AXUIElementSetMessagingTimeout(element, 0) }
+                var value: CFTypeRef?
+                let listResult = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
+                guard listResult == .success, let list = value as? [AXUIElement] else {
+                    // If the WindowServer identified an ordinary window,
+                    // absence of an AX list can't prove there's nothing there.
+                    return
                 }
-                found.withValue { $0[index] = windows }
+                var windows: [OpenWindow] = []
+                var complete = true
+                for window in list {
+                    guard limit.allow(window) else { complete = false; break }
+                    defer { AXUIElementSetMessagingTimeout(window, 0) }
+                    guard let facts = AOMAX.windowFacts(window), facts.subrole != nil else { complete = false; continue }
+                    guard facts.isStandard, !facts.isMinimized, !facts.isFullScreen else { continue }
+                    guard let frame = facts.frame,
+                          [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
+                          frame.width > 0, frame.height > 0 else { complete = false; continue }
+                    windows.append(OpenWindow(target: Target(window: window, pid: process.pid, process: process),
+                                              bundleID: app.bundleID, title: facts.title, identifier: facts.identifier, frame: frame))
+                }
+                let stillHere = process.isCurrent
+                observed.withValue {
+                    $0[index] = WindowObservation(windows: stillHere ? windows : [], complete: complete && stillHere)
+                }
             }
-            let windows = found.value
+            let results = observed.value
             DispatchQueue.main.async {
                 if holdsPlacing { self.layoutBusy = false }
-                // 9.5: those of another workspace wait behind a corner, and that is no place to keep.
-                let here = apps.indices.flatMap { windows[$0] ?? [] }.filter { window in MainActor.assumeIsolated { !Workspaces.shared.holds(window.target) } }
-                told(Array(here.prefix(100)))
+                guard AXIsProcessTrusted(), !ScreenLock.isLocked else { told(nil); return }
+                let here = expected.flatMap { index in
+                    results[index]?.windows ?? []
+                }.filter { window in
+                    window.target.isCurrent && MainActor.assumeIsolated { !Workspaces.shared.holds(window.target) }
+                }
+                // A process that disappeared after answering, or a cap that
+                // hid an eligible window, invalidates strict save/match.
+                let now = NSWorkspace.shared.runningApplications.filter {
+                    $0.activationPolicy == .regular && !$0.isHidden && !$0.isTerminated
+                        && $0.processIdentifier > 0 && $0.bundleIdentifier.map { !AOMApp.isOwn($0) } == true
+                }.map(AOMRunningProcessIdentity.init)
+                let started = Dictionary(apps.map { ($0.process.pid, $0.process) }, uniquingKeysWith: { first, _ in first })
+                let processesUnchanged = now.count == apps.count && now.allSatisfy { live in
+                    started[live.pid] == live
+                }
+                let coverage = WindowReadCoverage(expectedApps: expected.count, finishedApps: results.count,
+                    partialApps: expected.filter { index in
+                        guard let read = results[index] else { return false }
+                        return !read.complete || !apps[index].process.isCurrent
+                            || read.windows.contains { !$0.target.isCurrent }
+                    }.count,
+                    eligibleWindows: here.count)
+                told(WindowObservation(windows: Array(here.prefix(WindowReadCoverage.windowLimit)), complete: coverage.complete && processesUnchanged))
             }
         }
     }
 
-    /// What a layout would keep now, each with its window.
+    struct LayoutDisplay: Equatable {
+        let id: String
+        let frame: CGRect
+        let visible: CGRect
+    }
+
+    func layoutDisplays() -> [LayoutDisplay] {
+        let connected = NSScreen.screens
+        return zip(connected, screens(from: connected)).map { screen, geometry in
+            LayoutDisplay(id: DisplayTopology.identifier(screen) ?? "", frame: geometry.frame, visible: geometry.visible)
+        }
+    }
+
+    static func validLayoutDisplays(before: [LayoutDisplay], after: [LayoutDisplay]) -> Bool {
+        !before.isEmpty && before == after
+            && before.allSatisfy { !$0.id.isEmpty && $0.visible.width.isFinite && $0.visible.height.isFinite
+                && $0.visible.width > 0 && $0.visible.height > 0 }
+            && Set(before.map(\.id)).count == before.count
+    }
+
+    /// What a layout would keep now, each with its window. No mapping guessed
+    /// from a display list that changed during the AX walk.
     private func readPlacements(_ told: @escaping ([(target: Target, placement: SavedWindowPlacement)]?) -> Void) {
-        readWindows { windows in
-            let screens = self.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
-            told(windows?.compactMap { window in
+        guard !layoutBusy, moving.isEmpty else { lastLayoutResult = Self.stillMoving; told(nil); return }
+        let before = layoutDisplays()
+        readCompleteWindows { windows in
+            guard let windows else {
+                self.lastLayoutResult = "Couldn't read every accessible window. Previous layouts are unchanged. Try again."
+                told(nil); return
+            }
+            let after = self.layoutDisplays()
+            guard Self.validLayoutDisplays(before: before, after: after) else {
+                self.lastLayoutResult = "Displays changed or couldn't be identified. Check the layout again."
+                told(nil); return
+            }
+            let screens = after.map { (frame: $0.frame, visible: $0.visible) }
+            let ids = after.map(\.id)
+            told(windows.compactMap { window in
                 window.placement(screens: screens, displayIDs: ids).map { (window.target, $0) }
             })
         }
@@ -236,7 +342,7 @@ final class WindowManager: ObservableObject {
             return
         }
         readPlacements { found in
-            guard let found else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
+            guard let found else { completion(false); return }
             completion(self.keep(found.map(\.placement), as: asNew ? Self.freeName(name, among: self.layouts.map(\.name)) : name))
         }
     }
@@ -300,7 +406,8 @@ final class WindowManager: ObservableObject {
         }
         guard moving.isEmpty else { lastLayoutResult = Self.stillMoving; completion(false); return }
         readPlacements { live in
-            guard let live, self.moving.isEmpty else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
+            guard let live else { completion(false); return }
+            guard self.moving.isEmpty else { self.lastLayoutResult = Self.stillMoving; completion(false); return }
             // Workbench 2 (D22): the same matching, as a plan the editor can show first.
             let plan = self.plan(for: layout, among: live.map(\.placement))
             if let reviewed, reviewed != plan {
@@ -352,7 +459,7 @@ final class WindowManager: ObservableObject {
     /// Its app has quit or it was closed. A window whose app only doesn't
     /// answer in time is still there.
     private static func isGone(_ target: Target) -> Bool {
-        guard let app = NSRunningApplication(processIdentifier: target.pid), !app.isTerminated else { return true }
+        guard target.isCurrent else { return true }
         AXUIElementSetMessagingTimeout(target.window, patience)
         defer { AXUIElementSetMessagingTimeout(target.window, 0) }
         var role: CFTypeRef?
@@ -425,7 +532,7 @@ final class WindowManager: ObservableObject {
                 if ok { successes += 1 } else { failures += 1 }
                 DispatchQueue.main.async { step(items.dropFirst()) }
             }
-            guard NSRunningApplication(processIdentifier: item.target.pid) != nil,
+            guard item.target.isCurrent,
                   let original = self.frame(of: item.target, within: Self.patience) else {
                 next(ok: false); return
             }
@@ -466,8 +573,9 @@ final class WindowManager: ObservableObject {
 
     func captureTarget(pid: pid_t? = nil) -> Target? {
         guard let pid = pid ?? NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              let window = AOMAX.focusedWindow(pid: pid, timeout: Self.patience) else { return nil }
-        return Target(window: window, pid: pid)
+              let process = AOMRunningProcessIdentity.capture(pid),
+              let window = AOMAX.focusedWindow(pid: pid, timeout: Self.patience), process.isCurrent else { return nil }
+        return Target(window: window, pid: pid, process: process)
     }
     /// Capture the window actually under the mouse, including a background
     /// app's window clicked before it becomes frontmost. macOS AX coordinates
@@ -531,7 +639,7 @@ final class WindowManager: ObservableObject {
     /// is not in front.
     func titleBarHit(atMousePoint point: CGPoint, pid owner: pid_t, timeout: Float = 0.25,
                      budget: TimeInterval = 0.3, anywhere: Bool = false, depth: Int = 24) -> TitleBarHit? {
-        guard owner > 0 else { return nil }
+        guard owner > 0, let process = AOMRunningProcessIdentity.capture(owner) else { return nil }
         let limit = AXDeadline(perRequest: min(timeout, 0.25), budget: budget)
         let top = AOMScreenCoords.primaryHeight
         let app = AOMAX.app(owner)
@@ -562,13 +670,14 @@ final class WindowManager: ObservableObject {
                                            kAXZoomButtonSubrole as String, kAXFullScreenButtonSubrole as String]
         var chain: [(role: String?, subrole: String?)] = []
         var elements: [AXUIElement] = []
-        func found(_ window: AXUIElement, _ pid: pid_t, _ onTitleBar: Bool) -> TitleBarHit {
+        func found(_ window: AXUIElement, _ pid: pid_t, _ onTitleBar: Bool) -> TitleBarHit? {
             AXUIElementSetMessagingTimeout(window, 0)
             let tabIndex = SwishTabs.tabIndex(chain)
             let tab = tabIndex.map { elements[$0] }
             if let tab { AXUIElementSetMessagingTimeout(tab, 0) }
             let onTabBar = chain.contains { $0.role == "AXTabGroup" } || tab != nil
-            return TitleBarHit(target: Target(window: window, pid: pid), onTitleBar: onTitleBar, onTabBar: onTabBar, tab: tab)
+            guard process.isCurrent, pid == process.pid else { return nil }
+            return TitleBarHit(target: Target(window: window, pid: pid, process: process), onTitleBar: onTitleBar, onTabBar: onTabBar, tab: tab)
         }
         if anywhere, let window = element(hit, kAXWindowAttribute) {
             var pid: pid_t = 0
@@ -613,6 +722,7 @@ final class WindowManager: ObservableObject {
     func window(matching bounds: CGRect, pid owner: pid_t, tolerance: CGFloat = 1,
                 budget: TimeInterval = 0.2) -> (target: Target, frame: CGRect)? {
         guard owner > 0, owner != ProcessInfo.processInfo.processIdentifier,
+              let process = AOMRunningProcessIdentity.capture(owner),
               bounds.width > 0, bounds.height > 0 else { return nil }
         let limit = AXDeadline(perRequest: 0.25, budget: budget)
         let app = AOMAX.app(owner)
@@ -633,7 +743,8 @@ final class WindowManager: ObservableObject {
                                        tolerance: tolerance) else { continue }
             // The snap's own size and position writes must not be cut short.
             AXUIElementSetMessagingTimeout(window, 0)
-            return (Target(window: window, pid: owner), candidate)
+            guard process.isCurrent else { return nil }
+            return (Target(window: window, pid: owner, process: process), candidate)
         }
         return nil
     }
@@ -641,17 +752,20 @@ final class WindowManager: ObservableObject {
     /// Continuous gesture path (window drag layer): writes position and
     /// optionally size in one AX round-trip. AX frames are top-left based.
     func setFrame(_ frame: CGRect, of target: Target) -> Bool {
+        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         var position = frame.origin
         var size = frame.size
         guard let posValue = AXValueCreate(.cgPoint, &position),
               let sizeValue = AXValueCreate(.cgSize, &size) else { return false }
         let setResult = AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, posValue)
+        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
         let sizeResult = AXUIElementSetAttributeValue(target.window, kAXSizeAttribute as CFString, sizeValue)
         return setResult == .success && sizeResult == .success
     }
     /// Asked with whatever answer limit the window element has.
     func frame(of target: Target) -> CGRect? {
-        AOMAX.frame(of: target.window)
+        guard target.isCurrent else { return nil }
+        return AOMAX.frame(of: target.window)
     }
     /// Asked with a limit of its own. The element goes back to the default
     /// one, so the writes that follow are not cut short.
@@ -708,7 +822,7 @@ final class WindowManager: ObservableObject {
             }
             chosen = under
         }
-        guard let target = chosen ?? captureTarget(), let current = frame(of: target, within: Self.patience) else {
+        guard let target = chosen ?? captureTarget(), target.isCurrent, let current = frame(of: target, within: Self.patience) else {
             fail("No accessible focused window", completion); return
         }
         guard !moving.contains("\(target.pid):\(CFHash(target.window))") else { completion(false); return }
@@ -892,26 +1006,73 @@ final class WindowManager: ObservableObject {
         saved[index].placed = frame
     }
 
+    struct PlacementLease<Owner: Equatable> {
+        let owner: Owner
+        private(set) var users = 1
+        init(owner: Owner) { self.owner = owner }
+
+        mutating func join(_ other: Owner) -> Bool {
+            guard owner == other, users > 0 else { return false }
+            users += 1
+            return true
+        }
+
+        /// nil: stale callback; false: another move still owns the mode;
+        /// true: the final owner releases it.
+        mutating func leave(_ other: Owner) -> Bool? {
+            guard owner == other, users > 0 else { return nil }
+            users -= 1
+            return users == 0
+        }
+    }
+
+    private struct EnhancedLease {
+        var lease: PlacementLease<AOMRunningProcessIdentity>
+        let element: AXUIElement
+        let suspended: Bool
+    }
+
+    private var enhancedLeases: [pid_t: EnhancedLease] = [:]
+
+    private func suspendEnhanced(for owner: AOMRunningProcessIdentity) {
+        if var existing = enhancedLeases[owner.pid], existing.lease.join(owner) {
+            enhancedLeases[owner.pid] = existing
+            return
+        }
+        guard owner.isCurrent else { return }
+        let element = AOMAX.app(owner.pid)
+        AXUIElementSetMessagingTimeout(element, 1)
+        defer { AXUIElementSetMessagingTimeout(element, 0) }
+        let key = "AXEnhancedUserInterface" as CFString
+        var original: CFTypeRef?
+        let enhanced = AXUIElementCopyAttributeValue(element, key, &original) == .success && (original as? Bool) == true
+        let suspended = enhanced && owner.isCurrent
+            && AXUIElementSetAttributeValue(element, key, kCFBooleanFalse) == .success
+        enhancedLeases[owner.pid] = EnhancedLease(lease: .init(owner: owner), element: element, suspended: suspended)
+    }
+
+    private func releaseEnhanced(for owner: AOMRunningProcessIdentity) {
+        guard var held = enhancedLeases[owner.pid], let last = held.lease.leave(owner) else { return }
+        guard last else { enhancedLeases[owner.pid] = held; return }
+        enhancedLeases.removeValue(forKey: owner.pid)
+        guard held.suspended, owner.isCurrent, AXIsProcessTrusted() else { return }
+        AXUIElementSetMessagingTimeout(held.element, 1)
+        defer { AXUIElementSetMessagingTimeout(held.element, 0) }
+        _ = AXUIElementSetAttributeValue(held.element, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+    }
+
     private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil,
                             completion: @escaping (Bool) -> Void) {
         let key = "\(target.pid):\(CFHash(target.window))"
+        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { completion(false); return }
         guard moving.insert(key).inserted else { completion(false); return }
+        guard let owner = target.process else { moving.remove(key); completion(false); return }
+        suspendEnhanced(for: owner)
         let finished = completion
-        let operationCompletion: (Bool) -> Void = { success in self.moving.remove(key); finished(success) }
-        // AppKit's enhanced accessibility mode can animate each AX frame write.
-        // Suspend it only for this operation and restore the exact prior value
-        // before notifying callers, so assistive tools retain their setting.
-        let application = AOMAX.app(target.pid)
-        AXUIElementSetMessagingTimeout(application, 1)
-        let enhancedKey = "AXEnhancedUserInterface" as CFString
-        var enhanced: CFTypeRef?
-        let hadEnhanced = AXUIElementCopyAttributeValue(application, enhancedKey, &enhanced) == .success
-            && (enhanced as? Bool) == true
-        let suspended = hadEnhanced && AXUIElementSetAttributeValue(application, enhancedKey, kCFBooleanFalse) == .success
-        let originalCompletion = operationCompletion
         let completion: (Bool) -> Void = { success in
-            if suspended, let enhanced { _ = AXUIElementSetAttributeValue(application, enhancedKey, enhanced) }
-            originalCompletion(success)
+            self.releaseEnhanced(for: owner)
+            self.moving.remove(key)
+            finished(success)
         }
         var position = desired.origin; var size = desired.size
         guard let p = AXValueCreate(.cgPoint, &position), let s = AXValueCreate(.cgSize, &size) else { completion(false); return }
@@ -919,14 +1080,17 @@ final class WindowManager: ObservableObject {
         // at an intermediate frame, so wait for each stage to finish first.
         // Destination constraints can reject the first size on the source screen;
         // resizing again after moving handles displays with different dimensions.
+        func mayContinue() -> Bool { target.isCurrent && AXIsProcessTrusted() && !ScreenLock.isLocked }
         func write(_ attribute: String, _ value: AXValue) -> Bool {
-            AXUIElementSetAttributeValue(target.window, attribute as CFString, value) == .success
+            guard mayContinue() else { return false }
+            return AXUIElementSetAttributeValue(target.window, attribute as CFString, value) == .success
         }
         func settle(_ attribute: String, toward goal: CGRect, then next: @escaping () -> Void) {
             var last: CGRect?
             var stable = 0
             var misses = 0
             func poll(_ count: Int) {
+                guard mayContinue() else { completion(false); return }
                 guard let actual = self.frame(of: target, within: Self.patience) else {
                     // An app laying out its new size may be late to answer; a
                     // window that is gone stays gone.
@@ -971,6 +1135,7 @@ final class WindowManager: ObservableObject {
         let stages: [(String, AXValue)] = [(kAXSizeAttribute, s), (kAXPositionAttribute, p),
                                           (kAXSizeAttribute, s), (kAXPositionAttribute, p)]
         func apply(_ index: Int) {
+            guard mayContinue() else { completion(false); return }
             if index == stages.count {
                 guard let actual = self.frame(of: target, within: Self.patience) else {
                     self.fail("Window closed during move", completion); return
