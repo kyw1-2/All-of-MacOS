@@ -241,6 +241,32 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testMCPExcludesExpiredAndLockedRowsFromReadsAndCounts() async throws {
+        let past = Date().addingTimeInterval(-7200)
+        let store = ClipboardStore(now: { past })
+        await store.ready()
+        let open = store.createBoard(name: "Work")
+        let locked = store.createBoard(name: "Private")
+        let expired = try XCTUnwrap(store.createTextItem("old note"))
+        let hidden = try XCTUnwrap(store.createTextItem("private note"))
+        store.pin(entryID: hidden.id, boardID: open.id)
+        store.pin(entryID: hidden.id, boardID: locked.id)
+        store.pin(entryID: expired.id, boardID: open.id)
+        store.setBoardLocked(id: locked.id, locked: true)
+        store.setLifetime(.hour, entryIDs: [expired.id])
+        XCTAssertTrue(store.entries.contains { $0.id == expired.id })
+        for id in [expired.id, hidden.id] {
+            let read = try await call("read_item", ["id": id.uuidString], store)
+            XCTAssertTrue(read.isError)
+        }
+        let search = try await call("search", [:], store)
+        XCTAssertEqual(search.value["total"] as? Int, 0)
+        let list = try await call("list_pinboards", [:], store)
+        let boards = try XCTUnwrap(list.value["pinboards"] as? [[String: Any]])
+        XCTAssertEqual(boards.first { $0["id"] as? String == open.id.uuidString }?["itemCount"] as? Int, 0)
+        await store.flush()
+    }
+
     func testDatesFromAnAIToolAreReadInEachCommonForm() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Seoul"))

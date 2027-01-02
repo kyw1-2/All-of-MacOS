@@ -251,10 +251,16 @@ enum ClipboardMCPHandler {
         return (value["files"] as? [String])?.contains(where: ClipboardSecretScanner.containsSecret(inText:)) == true
     }
 
+    // Expiry and the store's periodic trim need not happen at the same time.
+    private static func visible(in store: ClipboardStore) -> [ClipboardEntry] {
+        let now = Date()
+        return store.visibleEntries().filter { !$0.hasExpired(at: now) }
+    }
+
     private static func entry(_ arguments: [String: Any], store: ClipboardStore, key: String = "id") throws -> ClipboardEntry {
         guard let raw = arguments[key] as? String, let id = UUID(uuidString: raw),
               // 8.9 (R-242): an item in a locked pinboard is never given to MCP.
-              let entry = store.visibleEntries().first(where: { $0.id == id }) else {
+              let entry = visible(in: store).first(where: { $0.id == id }) else {
             throw ToolError("No clipboard item found with id \(arguments[key] as? String ?? "(missing)"). Use search to find ids.")
         }
         return entry
@@ -273,7 +279,7 @@ enum ClipboardMCPHandler {
         case "search":
             let search = try Search(arguments, store: store)
             // 8.9 (R-242): never what is in a locked pinboard.
-            return found(search.matches(in: store.visibleEntries(), boards: store.boards, isSecret: { isSecret($0) }), search, store: store)
+            return found(search.matches(in: visible(in: store), boards: store.boards, isSecret: { isSecret($0) }), search, store: store)
         case "read_item":
             let item = try entry(arguments, store: store)
             return try read(item, size: item.kind == .image ? imageSize(item) : nil, store: store)
@@ -315,9 +321,10 @@ enum ClipboardMCPHandler {
             }
             return ["copied": item.id.uuidString]
         case "list_pinboards":
+            let entries = visible(in: store)
             return ["pinboards": store.boards.filter { $0.isLocked != true }.map { board in
                 ["id": board.id.uuidString, "name": board.name, "color": board.color,
-                 "itemCount": store.entries.filter { $0.pinboardIDs.contains(board.id) }.count] as [String: Any]
+                 "itemCount": entries.filter { $0.pinboardIDs.contains(board.id) }.count] as [String: Any]
             }]
         case "create_pinboard":
             guard let name = arguments["name"] as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty else { throw ToolError("name is required.") }
@@ -346,7 +353,7 @@ enum ClipboardMCPHandler {
             if name == "add_item_to_pinboard" { store.pin(entryID: item.id, boardID: target.id) }
             else { store.unpin(entryID: item.id, boardID: target.id) }
             return ["id": target.id.uuidString, "name": target.name,
-                    "itemCount": store.entries.filter { $0.pinboardIDs.contains(target.id) }.count]
+                    "itemCount": visible(in: store).filter { $0.pinboardIDs.contains(target.id) }.count]
         default:
             throw ToolError("Unknown tool \(name).")
         }
@@ -356,7 +363,7 @@ enum ClipboardMCPHandler {
         switch name {
         case "search":
             let search = try Search(arguments, store: store)
-            let entries = store.visibleEntries(), boards = store.boards, classOf = ClipboardIntelligence.shared.verdictLookup()
+            let entries = visible(in: store), boards = store.boards, classOf = ClipboardIntelligence.shared.verdictLookup()
             let matches = await Task.detached(priority: .userInitiated) {
                 search.matches(in: entries, boards: boards) { classOf($0) == .secret }
             }.value
@@ -370,18 +377,19 @@ enum ClipboardMCPHandler {
             var size: CGSize?
             if item.kind == .image { size = await Task.detached(priority: .userInitiated) { imageSize(item) }.value }
             // Deleted, edited or locked away while it was read.
-            guard try entry(arguments, store: store).contentVersion == item.contentVersion else {
+            let current = try entry(arguments, store: store)
+            guard current.contentVersion == item.contentVersion else {
                 throw ToolError("The item changed. Read it again.")
             }
-            return try read(item, size: size, store: store)
+            return try read(current, size: size, store: store)
         case "get_suggestions":
             let front = NSWorkspace.shared.frontmostApplication
             let (ids, context) = await ClipboardIntelligence.shared.suggestions(for: ClipboardSuggestionTarget(front), store: store)
             // An excluded app or a password field is not named to the client.
             guard !context.blocksSuggestions else { return ["app": "", "kind": ClipboardDestinationKind.unknown.rawValue, "items": [Any]()] }
-            let visible = store.visibleEntries()
+            let available = visible(in: store)
             return ["app": front?.localizedName ?? "", "kind": context.kind.rawValue,
-                    "items": ids.compactMap { id in visible.first { $0.id == id } }.map { summary($0, store: store) }]
+                    "items": ids.compactMap { id in available.first { $0.id == id } }.map { summary($0, store: store) }]
         default:
             return try call(name, arguments, store: store)
         }
@@ -390,7 +398,7 @@ enum ClipboardMCPHandler {
     /// The matches that are still to be seen, unchanged, in the order they were
     /// found. One that turned out to be a secret answers to metadata only.
     static func stillShown(_ matches: [ClipboardEntry], asksForContent: Bool, store: ClipboardStore) -> [ClipboardEntry] {
-        let now = Dictionary(store.visibleEntries().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let now = Dictionary(visible(in: store).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return matches.compactMap { match in
             now[match.id].flatMap { $0.contentVersion == match.contentVersion && !(asksForContent && isSecret($0)) ? $0 : nil }
         }
