@@ -324,13 +324,37 @@ class ActionExecutor {
             }
             let wasCancelled = context.cancelled || runner?.wasCancelled == true
             if let run = record?.finished(ok: ok, cancelled: wasCancelled, power: SystemConditions.current().powerSource) {
-                AOMMain.now { AutomationRuns.shared.add(run, steps: actions) }
+                AOMMain.now {
+                    Self.recordRun(run, actions: actions, topLevel: path.count == 1, history: .shared, jobs: .shared)
+                }
             }
             // The run itself; a Named Trigger it called is one of its steps.
             if !ok, path.count == 1 { letGo(context.held) }
             completion?(ok)
         }
         return true
+    }
+
+    @MainActor
+    static func recordRun(_ run: AutomationRun, actions: [TriggerAction], topLevel: Bool,
+                          history: AutomationRuns, jobs: AOMJobs) {
+        history.add(run, steps: actions)
+        // Named triggers and repeated key presses already have a parent or
+        // a coalesced row. Don't repeat them in the session's task list.
+        guard topLevel, run.steps.count > 1, history.runs(of: run.trigger).first?.id == run.id else { return }
+        let rows = ActionTree.rows(actions)
+        let types = Dictionary(rows.map { ($0.id, $0.action.actionType) }, uniquingKeysWith: { first, _ in first })
+        let performed = run.steps.filter { $0.outcome != .noMatch && $0.outcome != .kept }
+        guard performed.contains(where: { types[$0.id]?.category == .screenCapture }) else { return }
+        let failed = performed.last { ($0.outcome == .failed || $0.outcome == .noPermission)
+            && types[$0.id]?.canContainChildren == false }
+        // A job can be copied as text. Keep app names and action arguments out.
+        var summary = run
+        summary.app = nil
+        summary.note = failed.flatMap { types[$0.id]?.rawValue }
+        let kind: AOMJobEnd.Kind = run.outcome == .stopped ? .stopped
+            : (failed != nil || run.outcome == .failed || run.outcome == .noPermission ? .failed : .done)
+        jobs.recordActivity(run.id, kind: .capture, title: "Capture Automation", end: AOMJobEnd(kind, summary.line))
     }
 
     /// The front window's title for a step's condition, for a moment: several

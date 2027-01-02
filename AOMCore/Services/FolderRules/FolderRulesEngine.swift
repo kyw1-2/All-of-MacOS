@@ -113,7 +113,12 @@ public struct FolderRulesRunReport: Equatable, Identifiable {
 /// file work happens on the runner's queue; this class stays on main.
 @MainActor
 public final class FolderRulesEngine: ObservableObject {
-    public static let shared = FolderRulesEngine(store: FolderRulesStore(), environment: .live, publishesStatus: true)
+    public static let shared: FolderRulesEngine = {
+        let engine = FolderRulesEngine(store: FolderRulesStore(), environment: .live, publishesStatus: true)
+        engine.activityJobs = .shared
+        return engine
+    }()
+    var activityJobs: AOMJobs?
 
     @Published public private(set) var config: FolderRulesConfig {
         didSet { if config.rules != oldValue.rules || config.folders != oldValue.folders { sortRules() } }
@@ -560,8 +565,18 @@ public final class FolderRulesEngine: ObservableObject {
     private func absorb(_ output: FolderRulePassOutput) {
         let now = runner.environment.now()
         if !output.runs.isEmpty {
-            activity.insert(contentsOf: output.runs.reversed().map { FolderRuleActivity($0, date: now) }, at: 0)
-            activity = FolderRulesStore.trimmed(activity, now: now)
+            let added = output.runs.reversed().map { FolderRuleActivity($0, date: now) }
+            activity.insert(contentsOf: added, at: 0)
+            let trimmed = FolderRulesStore.trimmed(activity, now: now)
+            if let activityJobs, trimmed.count < activity.count {
+                activityJobs.removeActivities(Set(activity.map(\.id)).subtracting(trimmed.map(\.id)))
+            }
+            activity = trimmed
+            if activityJobs != nil {
+                let kept = Set(activity.map(\.id))
+                let recent = added.lazy.filter { kept.contains($0.id) && ($0.canUndo || $0.result == .failed) }
+                for entry in recent.prefix(FilesActivityLog.limit).reversed() { recordJob(entry) }
+            }
             saveActivity()
         }
         addApprovals(output.approvals, now: now)
@@ -1061,11 +1076,23 @@ public final class FolderRulesEngine: ObservableObject {
         }
     }
 
+    private func recordJob(_ entry: FolderRuleActivity, undoFailure: String? = nil) {
+        guard let activityJobs else { return }
+        let id = entry.id
+        let end = AOMJobEnd(undoFailure != nil || entry.result == .failed ? .failed : .done,
+                            undoFailure.map { "Couldn't undo: \($0)" } ?? entry.detail)
+        var undo: (() -> Void)?
+        if entry.canUndo { undo = { [weak self] in self?.undo(id) } }
+        activityJobs.recordActivity(id, kind: .transfer, title: "\(entry.ruleName) — \(entry.fileName)", end: end, undo: undo)
+    }
+
     private func finishUndo(_ id: UUID, steps: [FolderRuleStepRecord], failure: String?) {
         undoing.remove(id)
+        activityJobs?.removeActivities([id])
         guard let index = activity.firstIndex(where: { $0.id == id }) else { return }
         activity[index].steps = steps
         if failure == nil { activity[index].undone = true }
+        else { recordJob(activity[index], undoFailure: failure) }
         let name = activity[index].fileName
         message = failure.map { FolderRulesMessage(text: "Couldn't undo “\(name)”: \($0)", tone: .danger) }
             ?? FolderRulesMessage(text: "Put “\(name)” back", tone: .success)
@@ -1078,6 +1105,7 @@ public final class FolderRulesEngine: ObservableObject {
     @discardableResult
     public func clearActivity() -> [FolderRuleActivity] {
         let removed = activity
+        activityJobs?.removeActivities(Set(removed.map(\.id)))
         activity.removeAll()
         saveActivity()
         refreshStatus()

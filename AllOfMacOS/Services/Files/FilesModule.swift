@@ -23,6 +23,7 @@ enum FilesModule {
             ClipboardStore.shared.follow(moves)
             ItemLinks.shared.follow(moves)
             AOMJobs.shared.follow(moves)
+            FilesActivityLog.shared.follow(moves)
             let recent = FilesRecentModel.shared
             if recent.loaded, moves.contains(where: { move in
                 [move.from, move.to].contains {
