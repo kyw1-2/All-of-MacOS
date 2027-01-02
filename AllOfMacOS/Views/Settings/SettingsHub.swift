@@ -49,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         switch self {
         case .windows: "Windows"
         case .input: "Typing"
+        case .data: "Backup"
         default: title
         }
     }
