@@ -60,9 +60,11 @@ enum TextCaptureInstant {
         let priority = TextCaptureLanguages.priorityList(selected: options.languages,
                                                          automatic: options.languages.isEmpty)
         let languages = TextRecognitionEngine.fastLanguages(priority)
+        let preferred = options.instantPreferredLanguages ?? (options.languages.isEmpty ? Locale.preferredLanguages : options.languages)
+        let nativeLanguages = TextRecognitionEngine.fastLanguages(preferred.isEmpty ? Array(priority.prefix(1)) : preferred)
         let supported = options.engine != .vision && ImageAnalyzer.isSupported
             ? ImageAnalyzer.supportedTextRecognitionLanguages : []
-        return try await read(locales: nativeLocales(options: options, languages: languages, supported: supported)) {
+        return try await read(locales: nativeLocales(options: options, languages: nativeLanguages, supported: supported)) {
             await liveResult(image, locales: $0, options: options)
         } vision: {
             try await visionResult(image, languages: languages, options: options, size: size)
@@ -99,11 +101,16 @@ enum TextCaptureInstant {
         guard let transcript = await TextRecognitionEngine.liveTextTranscript(
             image, locales: locales, timeout: 2),
               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return transcriptResult(transcript, size: CGSize(width: image.width, height: image.height), options: options)
+    }
+
+    static func transcriptResult(_ transcript: String, size: CGSize,
+                                 options: TextRecognitionOptions) -> TextRecognitionResult? {
         let lines = transcript.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let text = TextRecognitionEngine.postProcessTranscript(lines, options: options)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return .init(text: text, lines: [], imageSize: CGSize(width: image.width, height: image.height),
+        return .init(text: text, lines: [], imageSize: size,
                      detectedLanguage: TextRecognitionEngine.dominantLanguage(text),
                      passCount: 0, usedLiveText: true, upscale: 1, inverted: false,
                      liveTextTranscript: transcript)
