@@ -81,6 +81,7 @@ struct TextActionsBarDetail: View {
     /// 7.36: the page's preview stage, drawn under the title (not above the
     /// page's band) so the page still opens on its name and state.
     var stage: AnyView? = nil
+    var showsPreview: Binding<Bool>? = nil
     @ObservedObject private var shortcuts = CaptureShortcuts.shared
     @AppStorage("AOMTextActionsMoreOptions") private var showsMore = false
 
@@ -92,27 +93,28 @@ struct TextActionsBarDetail: View {
                     .frame(width: AOMSize.moduleHeader)
                     .help(settings.isOn ? "Stop showing the bar over selected text" : "Show the bar over selected text")
             }
-            // 9.12: what the bar looks like leads; what changes it follows.
+            // Actual availability must precede the harmless sample.
+            TextActionsStatusNotices(isOn: settings.isOn)
+            if let showsPreview { AOMFoldButton("Sample Preview", isExpanded: showsPreview) }
             if let stage { stage }
             presentationControls
-            TextActionsStatusNotices(isOn: settings.isOn)
             // 7.67 (redesign P1): under the preview only what changes the bar
             // — its place, its names and, while it is on, when it shows; the
             // timing, the Copy fallback and the shortcut fold into More
             // Options (with the bar off, the triggers too).
             if settings.isOn { triggers }
+            shortcut
             DisclosureGroup(isExpanded: $showsMore) {
                 VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
                     if !settings.isOn { triggers }
                     timing
                     copyFallback
-                    shortcut
                 }
             } label: {
-                Text("More Options")
+                Text("Advanced Behavior")
             }
-            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: settings.isOn ? "Timing, apps that hide their selection, shortcut"
-                                                                               : "When the bar shows, timing, shortcut"))
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: settings.isOn ? "Timing and apps that hide their selection"
+                                                                               : "Triggers, timing and copying fallback"))
         }
     }
 
@@ -215,6 +217,7 @@ struct TextActionDetail: View {
     @Binding var settings: TextActionsSettings
     /// 7.36: the preview stage, under the action's title.
     var stage: AnyView? = nil
+    var showsPreview: Binding<Bool>? = nil
 
     private var isOn: Binding<Bool> {
         Binding(get: { settings.isOn(id) }, set: { settings.setAction(id, isOn: $0) })
@@ -234,6 +237,7 @@ struct TextActionDetail: View {
                     Button("Turn On") { settings.isOn = true }
                 }
             }
+            if let showsPreview { AOMFoldButton("Sample Preview", isExpanded: showsPreview) }
             if let stage { stage }
             options.aomDependentRows(enabled: settings.isOn)
         }

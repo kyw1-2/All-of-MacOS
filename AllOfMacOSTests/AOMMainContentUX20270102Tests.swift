@@ -1,3 +1,4 @@
+import AOMCore
 @testable import AllOfMacOS
 import XCTest
 
@@ -39,5 +40,11 @@ final class AOMMainContentUX20270102Tests: XCTestCase {
         XCTAssertEqual(StatisticsView.Period.all.title(for: .time), "Last 90 Days")
         XCTAssertEqual(AOMRecapPoster.periodTitle(.week), "Today and the previous 6 days")
         XCTAssertEqual(AOMRecapPoster.chartTitle(.all), "Recent weeks of activity")
+    }
+    func testTextActionsSearchIncludesWhatAnActionActuallyDoes() {
+        XCTAssertTrue(TextActionsPage.matches(.copyWithSource, query: "page address"))
+        XCTAssertTrue(TextActionsPage.matches(.formatJSON, query: "JSON"))
+        XCTAssertFalse(TextActionsPage.matches(.formatJSON, query: "speak"))
+        XCTAssertTrue(TextActionID.allCases.allSatisfy { TextActionsPage.matches($0, query: " ") })
     }
 }
