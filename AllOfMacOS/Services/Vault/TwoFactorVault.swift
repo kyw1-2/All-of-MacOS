@@ -263,6 +263,7 @@ final class TwoFactorVault: ObservableObject {
             if unlockedUntil != nil { Task { @MainActor [weak self] in self?.expireIfNeeded() } }
             return nil
         }
+        guard accounts.contains(where: { $0.id == account.id }) else { return nil }
         let counter = TOTP.counter(at: date, period: account.period)
         if let known = codes[account.id], known.counter == counter { return known.code }
         guard let secret = secret(for: account) else { return nil }
@@ -330,7 +331,7 @@ final class TwoFactorVault: ObservableObject {
         guard status == errSecSuccess else { throw AddError.keychain(status) }
         accounts.append(account)
         accounts.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-        secrets[account.id] = parsed.secret
+        if isUnlocked { secrets[account.id] = parsed.secret }
         do {
             try save()
         } catch {
@@ -355,6 +356,8 @@ final class TwoFactorVault: ObservableObject {
             return false
         }
         secrets[account.id] = nil
+        codes[account.id] = nil
+        unreadable.remove(account.id)
         let status = keychain.set(nil, account: account.id.uuidString, label: "")
         if status != errSecSuccess {
             message = "\(account.title) was removed; its secret couldn't be deleted from the keychain (\(status))."

@@ -38,6 +38,20 @@ final class AOM729Tests: XCTestCase {
         func set(_ data: Data?, account: String, label: String) -> OSStatus { errSecSuccess }
     }
 
+    func testVaultNeverKeepsLockedImportsOrServesRemovedCodes() async throws {
+        let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"), keychain: OneSecret())
+        let account = try vault.add(link: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", fallbackName: "Fixture")
+        XCTAssertEqual(vault.cachedSecretCount, 0)
+        let unlocked = await vault.unlock()
+        XCTAssertTrue(unlocked)
+        let date = Date()
+        XCTAssertNotNil(vault.code(for: account, at: date))
+        XCTAssertTrue(vault.remove(account))
+        XCTAssertNil(vault.code(for: account, at: date))
+        XCTAssertNil(vault.code(for: account, at: date.addingTimeInterval(60)))
+        XCTAssertEqual(vault.cachedSecretCount, 0)
+    }
+
     /// 9.3.1: with an account. An empty vault holds no secret at any time.
     func testVaultSecretsLeaveMemoryWhenTheUnlockEnds() async throws {
         let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"), keychain: OneSecret())
