@@ -191,7 +191,7 @@ enum TextActionPerformer {
     /// pointer may have changed fields while a transform was running.
     private static func withMutationTarget(_ selection: TextSelection, app: NSRunningApplication?,
                                            cancelled: AOMCancelFlag,
-                                           completion: @escaping (TextSelectionReader.MutationTarget?) -> Void) {
+                                           completion: @escaping @MainActor (TextSelectionReader.MutationTarget?) -> Void) {
         guard !cancelled.isSet, let app, TextActionPasteboard.canRead(from: app), !ScreenLock.isLocked else {
             completion(nil); return
         }
@@ -215,7 +215,7 @@ enum TextActionPerformer {
         guard let app, !cancelled.isSet, TextActionPasteboard.canRead(from: app) else {
             completion(selectionChanged); return
         }
-        let paste = {
+        let paste: @MainActor () -> Void = {
             withMutationTarget(selection, app: app, cancelled: cancelled) { target in
                 guard let target else { completion(selectionChanged); return }
                 TextActionPasteboard.paste(text, into: app,

@@ -209,9 +209,11 @@ enum TextActionPasteboard {
     /// Puts `text` on the clipboard (marked transient), presses ⌘V in `app`
     /// and puts the clipboard back. 9.2: typed instead over a clipboard that
     /// is too large to put aside.
+    typealias PasteAuthorization = @MainActor (@escaping @MainActor (Bool) -> Void) -> Void
+
     static func paste(_ text: String, into app: NSRunningApplication,
-                      shouldContinue: @escaping () -> Bool = { true },
-                      authorizePress: ((@escaping (Bool) -> Void) -> Void)? = nil,
+                      shouldContinue: @escaping @MainActor () -> Bool = { true },
+                      authorizePress: PasteAuthorization? = nil,
                       completion: @escaping (Bool) -> Void) {
         guard !text.isEmpty, shouldContinue(), !IsSecureEventInputEnabled() else { completion(false); return }
         let pasteboard = NSPasteboard.general
@@ -220,13 +222,13 @@ enum TextActionPasteboard {
             // A contextual selection requires fresh authorization before
             // its write; do not bypass that in the type-text fallback.
             guard authorizePress == nil, shouldContinue() else { completion(false); return }
-            ActionExecutor.typeReplacementText(text, into: app, isCancelled: { !shouldContinue() }) { typed in
-                DispatchQueue.main.async { completion(typed) }
+            ActionExecutor.typeReplacementText(text, into: app) { typed in
+                AOMMain.async { completion(typed) }
             }
             return
         }
         var consumedAuthorization = false
-        func authorized(_ allowed: Bool) {
+        @MainActor func authorized(_ allowed: Bool) {
             guard !consumedAuthorization else { return }
             consumedAuthorization = true
             // Finish the potentially slow AX authorization before putting
@@ -248,7 +250,7 @@ enum TextActionPasteboard {
                 return
             }
             let ours = pasteboard.changeCount
-            func send() {
+            @MainActor func send() {
                 guard shouldContinue(), pasteboard.changeCount == ours, press(keyV, in: app) else {
                     if pasteboard.changeCount == ours { saved.restore(to: pasteboard) }
                     release()
