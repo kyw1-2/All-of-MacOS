@@ -1,10 +1,37 @@
 import AOMCore
 import SwiftUI
 
-/// The Focus page (design-3.4.0 b.2, settings-style): break reminders, idle
-/// apps and memory, and the activity log. 7.58: the session timer is gone;
-/// 8.18 brings back a session with a plan, a ring and a note per round.
-/// Removing a list item never asks; the toast and ⌘Z undo it.
+/// Each kind of Focus work has a visible destination, rather than placing
+/// a session, independent timers, automatic app actions and history in one
+/// long settings wall. The session and running timers remain reachable when
+/// another area is selected. Underlying Focus settings and actions are unchanged.
+enum FocusWorkspaceArea: String, CaseIterable, Hashable {
+    case session = "Session", timers = "Timers", reminders = "Break Reminders", apps = "Apps & Memory", activity = "Activity"
+    var title: String {
+        switch self {
+        case .session: "Focus session"
+        case .timers: "Quick timers"
+        case .reminders: "Break reminders"
+        case .apps: "Apps, memory & privacy"
+        case .activity: "Focus activity"
+        }
+    }
+    var description: String {
+        switch self {
+        case .session: "Plan focused rounds and breaks. During focus, distracting apps are hidden, not quit."
+        case .timers: "Start an independent timer that rings without hiding apps or interrupting a focus session."
+        case .reminders: "Schedule eye breaks and stand-up reminders. They do not start a focus session."
+        case .apps: "Choose when apps may hide or quit, manage memory, and configure camera and microphone alerts."
+        case .activity: "Review completed rounds and recorded Focus actions."
+        }
+    }
+    /// Existing isolated preview routes still open the section they name.
+    static func initial(previewSection: String?, scrollsToBottom: Bool) -> Self {
+        if previewSection == "focus.idle" || previewSection == "focus.memory" { return .apps }
+        if scrollsToBottom { return .activity }
+        return .session
+    }
+}
 struct FocusPage: View {
     private let settings = FocusModule.environment.settings
     @ObservedObject private var lists = FocusModule.environment.lists
@@ -12,47 +39,115 @@ struct FocusPage: View {
     @ObservedObject private var activity = FocusModule.environment.activity
     @ObservedObject private var notes = FocusNotes.shared
     @StateObject private var toast = AOMToastModel()
+    @ObservedObject private var timers = AOMTimers.shared
+    @State private var sessionRevision = 0
+    @State private var area: FocusWorkspaceArea = {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        FocusWorkspaceArea.initial(previewSection: AOMPreviewHooks.section, scrollsToBottom: AOMPreviewHooks.scrollAnchor == .bottom)
+#else
+        .session
+#endif
+    }()
     @Environment(\.undoManager) private var undoManager
 
     init() {}
 
     var body: some View {
-        AOMPage {
-            // 7.2.3 (audit B08): a Focus file that couldn't be read is kept, never replaced.
-            ForEach([lists.problem, activity.problem, notes.problem].compactMap { $0 }, id: \.file) { problem in
-                AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
+        let _ = sessionRevision
+        VStack(spacing: 0) {
+            navigation
+            AOMPage {
+                // A damaged Focus file stays visible regardless of the area.
+                ForEach([lists.problem, activity.problem, notes.problem].compactMap { $0 }, id: \.file) { problem in
+                    AOMNotice(problem.blocksSaving ? .error : .warning, problem.title, detail: problem.detail) {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([problem.file]) }
+                    }
+                }
+                Text(area.title)
+                    .aomText(AOMFont.toolTitle, AOMColor.text)
+                    .accessibilityAddTraits(.isHeader)
+                switch area {
+                case .session:
+                    FocusSessionSection()
+                case .timers:
+                    AOMTimersSection()
+                case .reminders:
+                    FocusNextBreak(settings: settings, reminders: FocusModule.environment.reminders)
+                    FocusRemindersSection(settings: settings)
+                case .apps:
+                    FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)
+                        .id("focus.idle")
+                    FocusMemorySection(idle: idle, settings: settings, activity: activity)
+                        .id("focus.memory")
+                    FocusInUseSection()
+                case .activity:
+                    FocusActivitySummary(notes: notes)
+                    AOMLogSection("App & Memory Activity", entries: activity.items.map(\.logEntry), limit: 6,
+                                  emptySymbol: "list.bullet.rectangle", emptyMessage: "No Focus activity yet.",
+                                  clear: { activity.clear() })
                 }
             }
-            // 8.18 (spec UI 3): the session and its plan first, as the
-            // page's object; the reminders and idle rules follow.
-            FocusSessionSection()
-            AOMTimersSection()
-            FocusNextBreak(settings: settings, reminders: FocusModule.environment.reminders)
-            FocusRemindersSection(settings: settings)
-            FocusIdleAppsSection(idle: idle, lists: lists, settings: settings, remove: removeIdleRule)
-                .id("focus.idle")
-            FocusMemorySection(idle: idle, settings: settings, activity: activity)
-                .id("focus.memory")
-            FocusInUseSection()
-            // A section with nothing in it stays away until it has something
-            // (DESIGN.md, Content).
-            if !activity.items.isEmpty {
-                AOMLogSection("Activity", entries: activity.items.map(\.logEntry), limit: 6, emptySymbol: "list.bullet.rectangle",
-                              emptyMessage: "No Focus activity yet.",
-                              clear: { activity.clear() })
-            }
+            .id(area)
         }
-        // The idle apps and the memory section show what is read here; a rule
-        // added is looked at right away.
-        .aomVisibleTask(id: lists.lists.idleRules.map(\.bundleID)) {
+        // The page's own observation is needed only while its app/memory
+        // rows are visible. This does not turn off any configured rules.
+        .aomVisibleTask(id: AreaDemand(area: area, rules: lists.lists.idleRules.map(\.bundleID))) {
+            guard area == .apps else { return }
             while !Task.isCancelled {
                 idle.lookForPage()
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
             }
         }
+        .onAppear { notes.load() }
+        .onReceive(NotificationCenter.default.publisher(for: FocusSession.didChange)) { _ in sessionRevision += 1 }
         .aomPage("Focus")
         .aomToast(toast)
+    }
+
+    private struct AreaDemand: Hashable {
+        let area: FocusWorkspaceArea
+        let rules: [String]
+    }
+
+    private var navigation: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            ViewThatFits(in: .horizontal) {
+                Picker("Focus area", selection: $area) {
+                    ForEach(FocusWorkspaceArea.allCases, id: \.self) { section in Text(section.rawValue).tag(section) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize(horizontal: true, vertical: false)
+                .accessibilityLabel("Focus area")
+                // macOS's capsule segmented control, with the same name
+                // and selection in a narrow window.
+                Picker("Focus area", selection: $area) {
+                    ForEach(FocusWorkspaceArea.allCases, id: \.self) { section in Text(section.rawValue).tag(section) }
+                }.pickerStyle(.menu)
+            }
+            Text(area.description)
+                .aomText(AOMFont.body, AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
+            if area != .session, let run = FocusSession.shared.run {
+                Button { area = .session } label: {
+                    Label(FocusSession.shared.awaitsNextRound ? "Focus: next round is waiting" : "Focus: \(run.phase.title) in progress",
+                          systemImage: "timer")
+                }.buttonStyle(AOMSoftButtonStyle())
+                .accessibilityHint("Go to the running focus session")
+            }
+            if area != .timers, !timers.timers.isEmpty {
+                Button("\(timers.timers.count) running or paused timer\(timers.timers.count == 1 ? "" : "s")", systemImage: "clock") { area = .timers }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .accessibilityHint("Go to quick timers")
+            }
+        }
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.vertical, AOMSpace.x3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { AOMDivider() }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        .aomPreviewSection("focus.workspace", ["area": area.rawValue])
+#endif
     }
 
     private func removeIdleRule(_ rule: FocusIdleRule) {
@@ -70,6 +165,28 @@ struct FocusPage: View {
             // Restore this rule, not whichever text field or other editor
             // happens to own the latest item on the window's undo stack.
             AOMUndo.perform("Restore Rule", undoManager: manager, perform: edit.restore, revert: edit.remove)
+        }
+    }
+}
+
+private struct FocusActivitySummary: View {
+    @ObservedObject var notes: FocusNotes
+
+    var body: some View {
+        let week = FocusWeek.summary(notes.rounds, now: Date())
+        AOMSection("Last 7 Days", detail: FocusDurationFormat.short(TimeInterval(week.minutes * 60))) {
+            FocusWeekChart(days: FocusWeek.days(notes.rounds, now: Date()))
+                .padding(AOMSpace.x4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        AOMSection("Notes This Week", detail: week.notes.isEmpty ? nil : "\(week.notes.count)") {
+            if week.notes.isEmpty {
+                AOMInlineEmpty(symbol: "note.text", message: "Notes you choose to save after focus rounds appear here.")
+            } else {
+                ForEach(week.notes.prefix(5)) { note in
+                    AOMSettingRow(note.text, detail: "\(note.ended.aomStamp) · \(note.minutes) min") { EmptyView() }
+                }
+            }
         }
     }
 }

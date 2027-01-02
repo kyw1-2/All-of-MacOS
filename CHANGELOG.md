@@ -1,6 +1,21 @@
-## [9.23.0] - 2027-01-02 — Eight small tools where you already are
+## [9.23.0] - 2027-01-02 — Each page shows its parts, and eight small tools
 
-Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
+The main window, page by page: what a page holds is named near its top instead of waiting further down or in a menu.
+
+- **All Tools** has its own row in the sidebar, under Today, and an item in the View menu. Pages and the smaller utilities are listed together by what you want to do, and search covers both.
+- **Today** says every permission that is missing, not only the first, and never folds something urgent away. Quick actions have room for their whole names and keys.
+- **Files** is in four parts: Workspace, File Tools, Finder & Setup and Activity. All thirty tools are on the page and can be searched.
+- **Automation**: the name, Run and the parts (Steps, Runs, Options) stay in place while the steps scroll. Runs lists what happened before, a run that is going can be opened from any part, and a missing permission or a pause shows over the whole page.
+- **Folder Rules**: a rule has two parts, its settings and what it would match, with a file test beside them. A narrow window shows the list and the rule one after the other. Three or more things that need you fold into one line.
+- **Focus** is in five parts: session, timers, break reminders, apps and memory, activity. The plan says when it will end.
+- **Window Tiling and Menu Bar**: windows and icons can also be handled as a list beside the map and the lanes. Every Menu Bar setting is named on the page.
+- **Clipboard, Capture and Text Actions**: a text action shows its keys and a preview in the list, ⌘F searches them, and the actions for a clip are named.
+- **Audio**: devices by task (everyday sound, microphone, system, advanced). The headphone curve says whether it is really applied to what plays.
+- **System Tools** opens on the current readings. A battery value macOS didn't confirm says so.
+- **Recap**: the kind of recap and the period are on the page, and the event log is one press away.
+- **Settings**: AI & Agents has the questions you ask and the agents' usage side by side, with the accounts under Manage Accounts. Advanced is called Data & Backup.
+
+**Eight small tools, where you already are.** Nothing here runs by itself: each of these starts when you choose it, and the launcher finds them all.
 
 - **Clipboard › Save as File, Drag as File**: a picture or text from the history becomes a file, without opening another app first. Locked and private items aren't offered.
 - **Compare in the question about a taken name**: when a file is already there, Compare shows whether the two are the same, and the two texts or pictures side by side, before you choose Keep Both, Skip or Replace.

@@ -889,6 +889,12 @@ the detail moves under the title and wraps (`AOMSectionTitleText.detailLines`).
   read ("3 folders macOS keeps private weren't read") is said apart from "nothing found", beside the button that ran
   it.
 
+- **A page's parts are named on the page, and only one is open** (9.23): Files, Focus, an automation, a folder rule,
+  Menu Bar and the devices in Audio each name their parts in one row near the top. Nothing a part holds is listed
+  in a menu only. What a page leads with (the desktop map, the lanes, the desk) stays open when a part changes.
+- **All Tools is a place** (9.23): a row under Today in the sidebar and an item in the View menu. It lists pages and
+  utilities by what one wants to do. The sidebar still starts with seven pages.
+
 ## How a change is checked
 
 A UI or UX change is backed by at least 100 outside references found with a search tool (Exa) and listed in

@@ -263,12 +263,13 @@ class SnapshotPlanTests(unittest.TestCase):
                     PLAN.check_fixture(out, audio, "light")
 
             key = "workspace-tools"
-            def tools(height=302, filtered=False, count=12):
-                grid = dict(count=count, filtered=filtered, appearance="light", size=[700, 302], visible=[700, height])
-                sample(key, "Today", [980, 652], sections={"workspace.tools": grid})
+            def tools(height=44, filtered=False, count=12, utilities=18, scope="All Tools"):
+                grid = dict(count=count, utilities=utilities, scope=scope, filtered=filtered,
+                            appearance="light", size=[700, 44], visible=[700, height])
+                sample(key, "All Tools", [980, 652], sections={"workspace.tools": grid})
             tools()
             PLAN.check_fixture(out, key, "light")
-            for changed in (dict(height=230), dict(filtered=True), dict(count=13)):
+            for changed in (dict(height=30), dict(filtered=True), dict(count=13), dict(utilities=17), dict(scope="Utilities")):
                 tools(**changed)
                 with self.assertRaises(ValueError):
                     PLAN.check_fixture(out, key, "light")

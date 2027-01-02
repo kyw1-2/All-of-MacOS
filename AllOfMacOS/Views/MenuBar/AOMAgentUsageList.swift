@@ -43,7 +43,7 @@ struct AOMAgentUsageList: View {
                     Image(systemName: "gearshape").frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea).contentShape(Rectangle())
                 }
                 .buttonStyle(AOMRowButtonStyle(radius: AOMRadius.control, dips: true))
-                .help("Names, removing and switching off: Settings › AI")
+                .help("Names, removing and switching off: Settings › AI & Agents")
                 .accessibilityLabel("Agent Limits Settings")
             }
         }

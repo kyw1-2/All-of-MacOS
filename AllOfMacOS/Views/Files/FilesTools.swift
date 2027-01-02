@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// original, and the ones that remove something ask first.
 @MainActor
 final class FileToolsModel: ObservableObject {
-    enum Tool: String, Identifiable {
+    enum Tool: String, CaseIterable, Identifiable {
         case pdfMerge, pdfCompress, pdfSplit, pdfExtract, pdfRemove, pdfRotate, pdfReorder, imagesToPDF,
              pdfToImages, pdfProtect, pdfUnlock, pdfPageNumbers, pdfCompare
         case zipExtract, archives, folderCompare, fileCompare, dualPane, remoteFiles
@@ -613,67 +613,30 @@ final class FileToolsModel: ObservableObject {
     }
 }
 
-/// The Files page's Tools menu and its groups (PDF, Archives & Folders,
-/// Image & Video, File Info). Each item runs one tool; everything the tools open is a panel
-/// or a sheet over the page.
-struct FilesToolsMenu: View {
+/// Attach tool sheets and feedback to the whole Files page, not to a
+/// particular menu that disappears when its section is no longer visible.
+private struct FileToolsPresentation: ViewModifier {
     @ObservedObject var model: FileToolsModel
-    /// 7.67 (redesign P1): the newest screenshots, a list on the page before.
-    var screenshots: [FilesRecentFile] = []
-    var screenshotFolder: URL? = nil
 
-    private static let groups: [(title: String, tools: [(FileToolsModel.Tool, String)])] = [
-        ("PDF", [(.pdfMerge, "Merge PDFs…"), (.pdfCompress, "Compress PDF…"), (.pdfSplit, "Split PDF…"),
-                 (.pdfExtract, "Extract Pages…"), (.pdfRemove, "Remove Pages…"), (.pdfRotate, "Rotate Pages…"),
-                 (.pdfReorder, "Reorder Pages…"), (.imagesToPDF, "Images to PDF…"), (.pdfToImages, "PDF to Images…"),
-                 (.pdfProtect, "Add PDF Password…"), (.pdfUnlock, "Remove PDF Password…"), (.pdfPageNumbers, "Add Page Numbers…"),
-                 (.pdfCompare, "Compare Two PDFs…")]),
-        ("Archives & Folders", [(.zipExtract, "Extract from ZIP…"), (.archives, "Archives (7z, RAR, tar, Protected ZIP)…"), (.fileCompare, "Compare…"), (.dualPane, "Two-Pane Browser…"), (.remoteFiles, "Remote & Sync…")]),
-        ("Image & Video", [(.convertImage, "Convert Image…"), (.convertVideo, "Convert Video…"), (.convertMedia, "Convert Media (Formats & Presets)…"), (.fitSize, "Fit to a Size…"), (.pictureSteps, "Pictures as Steps…"), (.qrCode, "QR Code…")]),
-        ("Documents", [(.hangulText, "HWP to Text…"), (.excelCSV, "CSV for Excel…")]),
-        ("File Info", [(.batchRename, "Batch Rename…"), (.whatsUsing, "What's Using a File…"), (.fileHash, "File SHA-256…")])
-    ]
+    func body(content: Content) -> some View {
+        content
+            .aomSheet(item: $model.processReview) { review in
+                ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
+                                   onSort: { _ in }, onClose: { model.processReview = nil })
+            }
+            .aomSheet(item: $model.pdfComparison) { comparison in
+                PDFComparisonSheet(comparison: comparison, onSave: { model.savePDFComparison($0) })
+            }
+            .aomSheet(item: $model.renameFiles) { files in
+                BatchRenameSheet(urls: files.urls, onRename: { model.applyRename($0) }, onCancel: { model.renameFiles = nil })
+            }
+            .aomToast(model.toasts)
+    }
+}
 
-    var body: some View {
-        Menu {
-            Menu("Recent Screenshots") {
-                if screenshots.isEmpty { Text("No screenshots here yet") }
-                ForEach(screenshots.prefix(8)) { file in
-                    Button(file.url.lastPathComponent) {
-                        if !FilesPageSamples.enabled { FilesFileActions.open([file.url]) }
-                    }
-                }
-                if let screenshotFolder {
-                    Divider()
-                    Button("Show Screenshots Folder") {
-                        if !FilesPageSamples.enabled { NSWorkspace.shared.open(screenshotFolder) }
-                    }
-                }
-            }
-            Divider()
-            ForEach(Array(Self.groups.enumerated()), id: \.offset) { index, group in
-                if index > 0 { Divider() }
-                Section(group.title) {
-                    ForEach(group.tools, id: \.0) { tool, title in
-                        Button(title) { model.run(tool) }
-                    }
-                }
-            }
-        } label: {
-            Label("Tools", systemImage: "wand.and.stars")
-        }
-        .help("Recent screenshots, Two-Pane, and PDF, ZIP, folder comparison, image, video and file information tools")
-        .aomSheet(item: $model.processReview) { review in
-            ProcessReviewSheet(review: review, onQuit: { model.quitProcess($0) },
-                               onSort: { _ in }, onClose: { model.processReview = nil })
-        }
-        .aomSheet(item: $model.pdfComparison) { comparison in
-            PDFComparisonSheet(comparison: comparison, onSave: { model.savePDFComparison($0) })
-        }
-        .aomSheet(item: $model.renameFiles) { files in
-            BatchRenameSheet(urls: files.urls, onRename: { model.applyRename($0) }, onCancel: { model.renameFiles = nil })
-        }
-        .aomToast(model.toasts)
+extension View {
+    func filesToolPresentation(_ model: FileToolsModel) -> some View {
+        modifier(FileToolsPresentation(model: model))
     }
 }
 

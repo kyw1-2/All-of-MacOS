@@ -200,6 +200,7 @@ struct InputDeviceRow: View {
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var toast: AOMToastModel
     @State private var input = AudioInputPickerSnapshot()
+    @State private var didReadInput = false
     @State private var gesture = AudioDeviceGesture()
     @State private var volume: Double?
     @State private var isMuted = false
@@ -208,10 +209,8 @@ struct InputDeviceRow: View {
 
     var body: some View {
         let device = input.current
-        HStack(spacing: AOMSpace.x3) {
-            HStack(spacing: AOMSpace.x2) {
-                DeviceGlyph(symbol: "mic")
-                DeviceTitle("Input")
+        VStack(spacing: 0) {
+            AOMSettingRow("Input device", symbol: "mic") {
                 AOMPopUp("Input device", selection: Binding(
                     get: { input.selectedUID },
                     set: { uid in
@@ -223,47 +222,57 @@ struct InputDeviceRow: View {
                         }
                         refresh()
                     })) {
-                    if let message = input.unavailableLabel {
+                    if !didReadInput {
+                        Text(PresetManager.isUIPreview ? "Input not sampled" : "Reading input devices…").tag("").disabled(true)
+                    } else if let message = input.unavailableLabel {
                         Text(message).tag("").disabled(true)
                     }
                     ForEach(input.devices) { Text($0.name).tag($0.uid) }
                 }
                 .disabled(input.devices.isEmpty || gesture.active)
-                .labelsHidden().fixedSize()
+                .labelsHidden()
+                .frame(maxWidth: AOMSize.tileMin)
             }
-            Spacer(minLength: AOMSpace.x2)
-            MuteButton(symbol: isMuted ? "mic.slash.fill" : "mic.fill", muted: isMuted) {
-                toggleMute(expected: device)
+            AOMSettingRow("Input volume", detail: didReadInput ? nil : "Waiting for the microphone reading",
+                          symbol: "slider.horizontal.3") {
+                HStack(spacing: AOMSpace.x2) {
+                    MuteButton(symbol: isMuted ? "mic.slash.fill" : "mic.fill", muted: isMuted) {
+                        toggleMute(expected: device)
+                    }
+                    .disabled(!canMute || gesture.active)
+                    .accessibilityLabel(!canMute ? "Microphone mute unavailable" : isMuted ? "Unmute microphone" : "Mute microphone")
+                    .help(canMute ? (isMuted ? "Unmute microphone" : "Mute microphone") : "This input has no confirmed mute control")
+                    if let level = volume {
+                        Slider(value: Binding(get: { volume ?? level }, set: { newValue in
+                            guard !PresetManager.isUIPreview, canAdjustVolume, let device, gesture.allows(device) else { return }
+                            guard input.current == device, AudioOutputService.setInputVolume(percent: newValue, expected: device) else {
+                                gesture.deviceChanged()
+                                refresh()
+                                return
+                            }
+                            volume = newValue
+                            if let muted = AudioOutputService.inputMuteState(device.id) {
+                                isMuted = muted
+                            } else { canMute = false }
+                        }), in: 0...100, onEditingChanged: { editing in
+                            if editing, let device { gesture.begin(device) }
+                            else { gesture.end(); refresh() }
+                        })
+                        .audioRowSlider()
+                        .disabled(!canAdjustVolume)
+                        .accessibilityLabel("Microphone input volume")
+                        .accessibilityValue("\(Int(level.rounded())) percent")
+                        RowValue(text: "\(Int(level.rounded()))%")
+                    } else {
+                        Text(didReadInput ? "Level not available" : "Reading…")
+                            .aomText(AOMFont.callout, AOMColor.textGuide)
+                        if didReadInput {
+                            Button("Read Again") { refresh() }.disabled(PresetManager.isUIPreview)
+                        }
+                    }
+                }
             }
-            .disabled(!canMute || gesture.active)
-            .accessibilityLabel(!canMute ? "Microphone mute unavailable" : isMuted ? "Unmute microphone" : "Mute microphone")
-            .help(canMute ? (isMuted ? "Unmute microphone" : "Mute microphone") : "This input has no mute control")
-            Slider(value: Binding(get: { volume ?? 0 }, set: { newValue in
-                guard !PresetManager.isUIPreview, canAdjustVolume, let device, gesture.allows(device) else { return }
-                guard input.current == device, AudioOutputService.setInputVolume(percent: newValue, expected: device) else {
-                    gesture.deviceChanged()
-                    refresh()
-                    return
-                }
-                volume = newValue
-                if let muted = AudioOutputService.inputMuteState(device.id) {
-                    isMuted = muted
-                } else {
-                    canMute = false
-                }
-            }), in: 0...100, onEditingChanged: { editing in
-                if editing, let device { gesture.begin(device) }
-                else { gesture.end(); refresh() }
-            })
-            .audioRowSlider()
-            .disabled(!canAdjustVolume || volume == nil)
-            .opacity(volume == nil ? 0 : 1)
-            .accessibilityLabel("Microphone input volume")
-            .accessibilityValue(volume.map { "\(Int($0.rounded())) percent" } ?? "Unavailable")
-            RowValue(text: volume.map { "\(Int($0.rounded()))%" } ?? "—")
-            BoostColumnsPlaceholder()
         }
-        .audioRowPadding()
         .contentShape(Rectangle())
         .contextMenu {
             if canMute && !gesture.active {
@@ -293,6 +302,7 @@ struct InputDeviceRow: View {
         guard !PresetManager.isUIPreview else { return }
         let devices = AudioOutputService.inputDevices()
         let snapshot = AudioInputPickerSnapshot(devices: devices, currentID: AudioOutputService.currentInputDeviceID())
+        didReadInput = true
         if snapshot.current != input.current { gesture.deviceChanged() }
         guard let device = snapshot.current, AudioOutputService.deviceUID(device.id) == device.uid else {
             markUnavailable(devices)

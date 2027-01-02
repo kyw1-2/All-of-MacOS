@@ -67,6 +67,18 @@ struct SystemToolsProjection {
     }
 }
 
+/// The landing page is a navigation surface, not every tool expanded.
+enum SystemToolsLandingMode: Equatable {
+    case overview, catalog, category, part, search
+
+    static func resolve(searching: Bool, category: SystemToolGroup?, part: AOMMacPart?, fullCatalog: Bool) -> Self {
+        if searching { return .search }
+        if category != nil { return .category }
+        if part != nil { return .part }
+        return fullCatalog ? .catalog : .overview
+    }
+}
+
 /// The System Tools page: the Mac drawn with a figure on each part (9.4; a
 /// click shows that part's tools), Favorites, then focused
 /// sections (Quick Toggles, Display, Power & Session, Apps, Storage, Network,
@@ -78,6 +90,7 @@ struct SystemToolsView: View {
     @StateObject private var readings = SystemToolsReadings()
     @State private var query = ""
     @State private var selectedGroup: SystemToolGroup?
+    @State private var showsFullCatalog = false
     /// 9.4: the part of the Mac whose tools are shown.
     @State private var part: AOMMacPart?
     /// 7.68 (redesign P2): the processor, memory and disk chart opens under
@@ -101,6 +114,9 @@ struct SystemToolsView: View {
     /// 7.53.8 (A49): the battery and sensor cards belong to Battery & Power,
     /// not to whichever of its tools are left after favorites are pinned.
     private var showsDeviceCare: Bool { !searching && (selectedGroup == nil || selectedGroup == .power) }
+    private var landingMode: SystemToolsLandingMode {
+        .resolve(searching: searching, category: selectedGroup, part: part, fullCatalog: showsFullCatalog)
+    }
     private var showsMac: Bool { !searching && selectedGroup == nil }
 
     // These tile readings come from CGMainDisplayID(), independently of
@@ -119,7 +135,7 @@ struct SystemToolsView: View {
                                                    selected: selectedGroup, term: term)
             if !showsMac {
                 // A result reports the previous action, never replaces navigation.
-                AOMPageHeader(searching ? "Search Results" : "This Mac",
+                AOMPageHeader(searching ? "Search Results" : selectedGroup?.name ?? "This Mac",
                               subtitle: searching ? nil : "macOS \(SystemInfo.versionText(ProcessInfo.processInfo.operatingSystemVersion)), \(SystemToolCatalog.available.count) tools",
                               status: searching ? AOMStatus(projection.count == 1 ? "1 tool" : "\(projection.count) tools", tone: .neutral) : nil,
                               help: "A switch turns something on or off. ▶ runs at once. › opens a window first, where nothing has happened yet. Search looks through all categories; a star keeps a tool at the top.") {
@@ -139,7 +155,7 @@ struct SystemToolsView: View {
             }
             // 9.12: the categories are filters over the tools. As a list beside
             // them they were a second sidebar, and took a fifth of the width.
-            categoryBar(projection.categories)
+            if landingMode != .overview { categoryBar(projection.categories) }
             VStack(alignment: .leading, spacing: AOMSpace.sectionGap) { tools(projection) }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -150,6 +166,7 @@ struct SystemToolsView: View {
             guard let request = AOMToolsDestination.shared.take() else { return }
             query = ""
             part = request.part
+            showsFullCatalog = false
             selectedGroup = request.route == .displays ? .display : nil
             setupVisit += 1
         }
@@ -243,7 +260,13 @@ struct SystemToolsView: View {
     }
 
     @ViewBuilder private func tools(_ projection: SystemToolsProjection) -> some View {
-        if showsMac, let part { tools(of: part) } else { allTools(projection) }
+        if landingMode == .part, let part {
+            tools(of: part)
+        } else if landingMode == .overview {
+            overview(projection)
+        } else {
+            allTools(projection)
+        }
     }
 
     /// One part of the Mac: what it has besides tiles, then its tools.
@@ -252,7 +275,7 @@ struct SystemToolsView: View {
         AOMSectionTitle(part.title) {
             HStack(spacing: AOMSpace.x2) {
                 if part == .disk { Button("Startup Disk…") { model.showStartupDisk = true } }
-                Button("All Tools") { self.part = nil }
+                Button("Back to Overview") { self.part = nil; showsFullCatalog = false }
             }
             .buttonStyle(AOMSoftButtonStyle())
         }
@@ -267,7 +290,7 @@ struct SystemToolsView: View {
             HardwareCareCard()
             CableCard()
             LidAwakeSection()
-        case .disk: DiskHealthCard()
+        case .disk: DiskHealthCard(compactDetails: true)
         case .cpu, .memory, .network: EmptyView()
         }
         if !switches.isEmpty { toggleGrid(switches) }
@@ -289,10 +312,73 @@ struct SystemToolsView: View {
         }
         if shown.isEmpty && pinned.isEmpty {
             AOMInlineEmpty(symbol: "magnifyingglass", message: searching ? "No matching tools." : "No tools in this category.",
-                           actionTitle: "Show All Tools") { query = ""; selectedGroup = nil }
+                           actionTitle: "Show All Tools") { query = ""; selectedGroup = nil; part = nil; showsFullCatalog = true }
         } else {
             ForEach(shown, id: \.group) { section($0) }
         }
+    }
+
+    /// A purposeful starting point: one's own tools, direct system switches,
+    /// then a named list of destinations. Every tool remains in the catalog
+    /// and every search crosses categories, including grouped commands.
+    private func overview(_ projection: SystemToolsProjection) -> some View {
+        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            // Named destinations above the frequently-used controls, so
+            // neither the full catalog nor a category falls below a screen of
+            // switches. They wrap instead of turning into unlabeled icons.
+            AOMSectionTitle("Browse tools", detail: "\(projection.count) available") {
+                Button("All Tools") { openCatalog() }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .accessibilityLabel("Browse all System Tools")
+            }
+            AOMFlowLayout(spacing: AOMSpace.x2, lineSpacing: AOMSpace.x2) {
+                ForEach(projection.categories) { group in
+                    let count = projection.groups.first(where: { $0.group == group })?.tools.count ?? 0
+                    let pinned = projection.pinned.filter { $0.group == group }.count
+                    Button { openCategory(group) } label: {
+                        HStack(spacing: AOMSpace.x1) {
+                            Label(group.name, systemImage: group.symbol)
+                            if count + pinned > 0 {
+                                Text("\(count + pinned)")
+                                    .aomText(AOMFont.caption.monospacedDigit(), AOMColor.textGuide)
+                            }
+                            Image(systemName: "chevron.right")
+                                .aomText(AOMFont.caption.weight(.semibold), AOMColor.textGuide)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .help(group.overviewDetail)
+                    .accessibilityLabel(group.name)
+                    .accessibilityValue(count + pinned == 0 ? "Details" : "\(count + pinned) tools")
+                    .accessibilityHint("Open the category. " + group.overviewDetail)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("System Tools categories")
+            if !projection.pinned.isEmpty {
+                AOMSectionTitle("Favorites", detail: "\(projection.pinned.count)")
+                grid(projection.pinned)
+            }
+            if let toggles = projection.groups.first(where: { $0.group == .toggles }), !toggles.tools.isEmpty {
+                AOMSectionTitle("Quick Toggles", detail: "Change common Mac settings")
+                toggleGrid(toggles.tools)
+            }
+        }
+    }
+
+    private func openCatalog() {
+        query = ""
+        selectedGroup = nil
+        part = nil
+        showsFullCatalog = true
+    }
+
+    private func openCategory(_ group: SystemToolGroup) {
+        query = ""
+        selectedGroup = group
+        part = nil
+        showsFullCatalog = false
     }
 
     private func section(_ entry: (group: SystemToolGroup, tools: [SystemToolInfo])) -> some View {
@@ -330,13 +416,19 @@ struct SystemToolsView: View {
     /// The categories by name, on one line in the usual window. A search looks
     /// through all of them and none is marked while it does.
     private func categoryBar(_ categories: [SystemToolGroup]) -> some View {
-        let items = [AOMScopeItem(id: "all", title: "All")] + categories.map { AOMScopeItem(id: $0.rawValue, title: $0.name) }
-        // Nothing is marked while a search or a part of the Mac has its place.
-        let chosen = searching || (part != nil && selectedGroup == nil) ? "" : selectedGroup?.rawValue ?? "all"
-        return AOMScopeBar(items: items, selection: Binding(get: { chosen }, set: {
-            selectedGroup = SystemToolGroup(rawValue: $0)
-            part = nil
-            query = ""
+        let items = [AOMScopeItem(id: "overview", title: "Overview"),
+                     AOMScopeItem(id: "all", title: "All Tools")] +
+            categories.map { AOMScopeItem(id: $0.rawValue, title: $0.name) }
+        let chosen = searching || landingMode == .part ? "" :
+            selectedGroup?.rawValue ?? (showsFullCatalog ? "all" : "overview")
+        return AOMScopeBar(items: items, selection: Binding(get: { chosen }, set: { id in
+            if id == "all" {
+                openCatalog()
+            } else if id == "overview" {
+                query = ""; selectedGroup = nil; part = nil; showsFullCatalog = false
+            } else if let group = SystemToolGroup(rawValue: id) {
+                openCategory(group)
+            }
         }), accessibilityLabel: "Category", wrapsLabels: true)
     }
 
@@ -379,10 +471,16 @@ struct SystemToolsView: View {
     private func grid(_ tools: [SystemToolInfo]) -> some View {
         AOMModuleGrid(minimum: Self.moduleMinimum) {
             ForEach(tools) { info in
-                SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
-                               isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
-                               toggleFavorite: { model.toggleFavorite(info.id) },
-                               dropApp: info.id == .uninstall ? { model.reviewUninstall($0) } : nil)
+                if info.group == .toggles {
+                    SystemToggleTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
+                                     isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
+                                     toggleFavorite: { model.toggleFavorite(info.id) })
+                } else {
+                    SystemToolTile(info: info, state: model.states[info.id], isRunning: model.running.contains(info.id),
+                                   isFavorite: model.isFavorite(info.id), run: { model.run(info.id) },
+                                   toggleFavorite: { model.toggleFavorite(info.id) },
+                                   dropApp: info.id == .uninstall ? { model.reviewUninstall($0) } : nil)
+                }
             }
         }
     }
@@ -417,12 +515,23 @@ struct SystemToolsView: View {
                         if let state = model.states[info.id], info.kind == .toggle || info.kind == .sheet {
                             SystemToolValue(state: state)
                         }
-                        if info.kind == .sheet {
+                        switch info.kind {
+                        case .sheet:
                             Button("Change…") { model.run(info.id) }
-                        } else {
-                            Toggle(info.title, isOn: Binding(get: { model.states[info.id]?.tone == .success },
-                                                            set: { _ in model.run(info.id) }))
-                                .labelsHidden()
+                        case .command:
+                            Button("Run Now") { model.run(info.id) }
+                        case .toggle:
+                            if SystemToggleTile.exposesToggle(info.id, state: model.states[info.id]) {
+                                Toggle(info.title, isOn: Binding(get: { model.states[info.id]?.tone == .success },
+                                                                set: { _ in model.run(info.id) }))
+                                    .labelsHidden()
+                            } else {
+                                if model.states[info.id] == nil {
+                                    Text("Status unavailable").aomText(AOMFont.callout, AOMColor.textGuide)
+                                }
+                                Button("Read Again") { model.reread(info.id) }
+                                Button("Toggle") { model.run(info.id) }
+                            }
                         }
                     }
                 }
@@ -528,5 +637,22 @@ private struct AwakeServicesWatch: ViewModifier {
             .onChange(of: keepAwake.current) { _, _ in changed() }
             .onChange(of: sleepTimer.firesAt) { _, _ in changed() }
             .onChange(of: appAwake.appName) { _, _ in changed() }
+    }
+}
+
+
+private extension SystemToolGroup {
+    var overviewDetail: String {
+        switch self {
+        case .toggles: "Common system switches"
+        case .display: "Displays, brightness and arrangement"
+        case .power: "Charging, sleep, fans and battery controls"
+        case .apps: "Activity, app management and login items"
+        case .storage: "Find files, disks, cleanup and backups"
+        case .network: "Connections, network checks and VPN"
+        case .homebrew: "Installed packages and services"
+        case .fixIt: "Restart or repair system components"
+        case .tweaks: "Finder, Dock and screenshot preferences"
+        }
     }
 }

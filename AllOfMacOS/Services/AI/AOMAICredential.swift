@@ -12,7 +12,7 @@ struct AOMAICredential: Codable {
 
     private static let marker = Data([0xff, 65, 79, 77, 1])
     static let addressProblem = "Use an HTTPS address, or numeric loopback HTTP, for an API key."
-    static let approvalProblem = "This key belongs to another address. In Settings › AI, check the address and save the API key again."
+    static let approvalProblem = "This key belongs to another address. In Settings › AI & Agents, check the address and save the API key again."
 
     init?(key: String, base: String) {
         guard !key.isEmpty, let url = URL(string: base), url.query == nil,

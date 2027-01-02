@@ -2,6 +2,13 @@ import AOMCore
 import AppKit
 import SwiftUI
 
+/// Only the line with the time is drawn again when the list stayed the same.
+private struct ConnectionReadTime<Line: View>: View {
+    @ObservedObject var clock: ConnectionMap.ReadClock
+    @ViewBuilder let line: (Date?) -> Line
+    var body: some View { line(clock.at) }
+}
+
 /// 7.28 (Little Snitch, list-and-alert form): every process with an open
 /// connection, where it goes, and Quit. Blocking isn't possible for a
 /// self-signed app; the footer says so.
@@ -88,7 +95,7 @@ struct ConnectionsView: View {
             }
             switch mode {
             case .connected:
-                snapshotStatus(at: map.lastRead, problem: map.problem)
+                ConnectionReadTime(clock: map.clock) { snapshotStatus(at: $0, problem: map.problem) }
                 connectionsList
                 AOMFootnote("Connections are observed by nettop; direction and public exposure are unverified.",
                             detail: "Peer and local endpoint are shown, including loopback. AOM cannot infer who initiated a connection or whether a port is reachable from the internet. The existing opt-in alert excludes loopback.")

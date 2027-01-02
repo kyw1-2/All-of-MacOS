@@ -43,6 +43,7 @@ struct ModernGesturesWorkspace: View {
     @FocusState private var listFocused: Bool
     @FocusState private var tableFocused: Bool
     @State private var runStates: [AutomationEditorID: AOMRunState] = [:]
+    @State private var runningInvocations: [ActionExecutor.VisibleRun] = []
     /// 7.0: the steps drawn as a recipe (kept per Mac).
     @AppStorage("AOMAutomationShowsRecipe") private var showsRecipe = false
     @Environment(\.aomPageActivity) private var pageActivity
@@ -237,7 +238,7 @@ struct ModernGesturesWorkspace: View {
             .pickerStyle(.inline)
             .labelsHidden()
         } label: {
-            Text(selectedDeviceCategory == .all ? "All inputs" : "Input")
+            Text(selectedDeviceCategory == .all ? "All inputs" : Self.shortTitle(selectedDeviceCategory))
         }
         .accessibilityLabel("Filter by input")
         .aomCoachAnchor("automation.inputs")
@@ -381,7 +382,10 @@ struct ModernGesturesWorkspace: View {
         let explicit = explicit(in: ordered)
         let selected = choosesSeveral ? nil : preview(in: ordered, chosen: explicit)
         let steps = selected.map { ActionTree.rows($0.actions) } ?? []
-        let step = selected.flatMap { editorMemory[identity($0)]?.inspectedStep }
+        let step = selected.flatMap { trigger -> UUID? in
+            guard let memory = editorMemory[identity(trigger)] else { return nil }
+            return memory.area.visibleStep(memory.inspectedStep)
+        }
         return Presentation(scoped: scoped, filteredIDs: matches.map(\.id), ordered: ordered,
                             chosen: Set(chosen(in: ordered).map(\.id)), explicit: explicit, selected: selected, steps: steps,
                             inspectedStep: step.flatMap { id in steps.contains { $0.id == id } ? id : nil },
@@ -406,12 +410,18 @@ struct ModernGesturesWorkspace: View {
     var body: some View {
         let page = presentation()
         return GeometryReader { geometry in
-            Group {
-                if appState.currentPreset.triggers.isEmpty {
-                    onboardingView
-                } else {
-                    panes(totalWidth: geometry.size.width, page: page)
-                }
+            VStack(spacing: 0) {
+                // The permission/master-pause state belongs to the whole
+                // workspace, including the compact editor (formerly hidden
+                // with the list). Only one watcher/view is mounted.
+                AutomationStatusNotice(shell: appState.shell) { appState.toggleGlobalEnabled() }
+                Group {
+                    if appState.currentPreset.triggers.isEmpty {
+                        onboardingView
+                    } else {
+                        panes(totalWidth: geometry.size.width, page: page)
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .onAppear { updateArrangement(geometry.size.width, page) }
@@ -487,6 +497,13 @@ struct ModernGesturesWorkspace: View {
             if id != nil { compactShowsEditor = true }
             applyPreviewEditorHook()
         }
+        .onChange(of: page.selected.map(identity), initial: true) { _, id in
+            runningInvocations = id.map { ActionExecutor.runningRuns(for: $0.trigger) } ?? []
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ActionExecutor.runsChanged)) { note in
+            guard let trigger = selectedTrigger, note.object as? UUID == trigger.id else { return }
+            runningInvocations = ActionExecutor.runningRuns(for: trigger.id)
+        }
         .onChange(of: page.stepIDs) { _, ids in
             guard let trigger = selectedTrigger else { return }
             let key = identity(trigger)
@@ -539,44 +556,28 @@ struct ModernGesturesWorkspace: View {
         let caption = [activeScope ? scopeTitle : nil, activeInput ? Self.shortTitle(selectedDeviceCategory) : nil]
             .compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: AOMSpace.x2) {
-            HStack(spacing: AOMSpace.x2) {
-                Menu {
-                    Picker("Filter by app or group", selection: Binding(get: { scopeTab }, set: selectScope)) {
-                        Text("All apps and groups").tag(ScopeTab.all)
-                        Text("Only those for every app").tag(ScopeTab.everywhere)
-                        ForEach(appState.currentPreset.appTargets.filter { !$0.isGlobal }) { target in
-                            Text(target.name).tag(ScopeTab.app(target.id))
-                        }
-                        ForEach(appState.currentPreset.activationGroups) { group in
-                            Text("Group: " + group.name).tag(ScopeTab.group(group.id))
-                        }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x2) {
+                    scopeFilter
+                    inputFilter(page.scoped)
+                    layoutPicker
+                }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                    HStack(spacing: AOMSpace.x2) {
+                        scopeFilter
+                        inputFilter(page.scoped)
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                } label: {
-                    Text(Self.scopeFilterTitle(showsAll: showsAllScopes,
-                                               group: scopeGroupName,
-                                               app: appState.selectedAppTarget.isGlobal ? nil : appState.selectedAppTarget.name))
+                    HStack {
+                        Text("Layout").aomText(AOMFont.callout, AOMColor.textGuide)
+                        Spacer(minLength: 0)
+                        layoutPicker
+                    }
                 }
-                .accessibilityLabel("Filter by app or group")
-                .accessibilityValue(scopeTitle)
-                .help("Filter the list without changing where an automation applies. Now: " + scopeTitle)
-                inputFilter(page.scoped)
-                Spacer(minLength: 0)
-                AOMSegmented("Layout", selection: $viewMode) {
-                    Label("List", systemImage: "list.bullet").tag(ViewMode.list)
-                    Label("Table", systemImage: "tablecells").tag(ViewMode.table)
-                }
-                .labelStyle(.iconOnly)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel("Automation layout")
             }
             if activeScope || activeInput {
-                HStack(spacing: AOMSpace.x2) {
+                HStack(alignment: .top, spacing: AOMSpace.x2) {
                     Label(caption, systemImage: "line.3.horizontal.decrease.circle.fill")
-                        .lineLimit(1)
-                        .help(caption)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     Button("Clear Filters") {
                         if activeScope { selectScope(.all) }
@@ -587,7 +588,7 @@ struct ModernGesturesWorkspace: View {
                     .accessibilityLabel("Clear scope and input filters")
                     .help("Clear scope and input filters. Keep the current search.")
                 }
-                .font(AOMFont.callout)
+                .font(AOMFont.body)
             }
         }
         .padding(.horizontal, AOMSpace.x3)
@@ -599,6 +600,38 @@ struct ModernGesturesWorkspace: View {
             "selected": page.explicit != nil, "preview": page.selected != nil
         ])
         #endif
+    }
+
+    private var layoutPicker: some View {
+        AOMSegmented("Layout", selection: $viewMode) {
+            Label("List", systemImage: "list.bullet").tag(ViewMode.list)
+            Label("Table", systemImage: "tablecells").tag(ViewMode.table)
+        }
+        .labelStyle(.iconOnly)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel("Automation layout")
+    }
+
+    private var scopeFilter: some View {
+        Menu {
+            Picker("Filter by app or group", selection: Binding(get: { scopeTab }, set: selectScope)) {
+                Text("All apps and groups").tag(ScopeTab.all)
+                Text("Only those for every app").tag(ScopeTab.everywhere)
+                ForEach(appState.currentPreset.appTargets.filter { !$0.isGlobal }) { target in
+                    Text(target.name).tag(ScopeTab.app(target.id))
+                }
+                ForEach(appState.currentPreset.activationGroups) { group in
+                    Text("Group: " + group.name).tag(ScopeTab.group(group.id))
+                }
+            }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            Text(Self.scopeFilterTitle(showsAll: showsAllScopes, group: scopeGroupName,
+                                      app: appState.selectedAppTarget.isGlobal ? nil : appState.selectedAppTarget.name))
+        }
+        .accessibilityLabel("Filter by app or group")
+        .accessibilityValue(scopeTitle)
+        .help("Filter the list without changing where an automation applies. Now: " + scopeTitle)
     }
 
     /// A step inspector can borrow unused list width when opened. Keep
@@ -863,7 +896,6 @@ struct ModernGesturesWorkspace: View {
     private func listPane(_ page: Presentation) -> some View {
         let current = page.ordered
         return VStack(spacing: 0) {
-            AutomationStatusNotice(shell: appState.shell) { appState.toggleGlobalEnabled() }
             listControls(page)
             if current.isEmpty {
                 if arrangement == .drillIn {
@@ -1298,25 +1330,49 @@ struct ModernGesturesWorkspace: View {
                     .padding(.horizontal, AOMSpace.pageMargin)
                     .padding(.top, AOMSpace.x2)
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: AOMSpace.x4) {
-                        editorHeader(current, visible: visible, inputs: page.inputs).id("header")
-                        editorStatus(current).id("status")
-                        whenSection(current, inputs: page.inputs).id("when")
-                        doSection(current, rows: page.steps).id("then")
-                        AutomationRunsSection(trigger: current).id("runs")
-                        optionsSection(current).id("options")
+                // 9.23: the name, Run and the parts stay in place while the steps scroll.
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    editorHeader(current, visible: visible, inputs: page.inputs)
+                    editorStatus(current)
+                    if let state = runStates[identity(current)], state != .idle {
+                        AOMRunStatusView(state: state)
                     }
-                    .scrollTargetLayout()
-                    .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
-                    .padding(.horizontal, AOMSpace.pageMargin)
-                    .padding(.top, AOMSpace.pageTop)
-                    .padding(.bottom, AOMSpace.x8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !runningInvocations.isEmpty, memory.area.wrappedValue != .runs {
+                        Button(runningInvocations.count == 1 ? "1 run going" : "\(runningInvocations.count) runs going", systemImage: "clock") {
+                            memory.area.wrappedValue = .runs
+                        }.buttonStyle(AOMSoftButtonStyle()).accessibilityHint("Shows it, with Stop beside it")
+                    }
+                    AOMScopeBar(items: AutomationEditorArea.allCases.map { AOMScopeItem(id: $0, title: $0.rawValue) },
+                                selection: memory.area, accessibilityLabel: "Part of this automation")
                 }
-                .scrollPosition(id: memory.scrollAnchor)
-                .scrollIndicators(.aomQuiet)
-                .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.vertical, AOMSpace.x2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { AOMDivider() }
+                if memory.area.wrappedValue == .workflow {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: AOMSpace.x4) {
+                            whenSection(current, inputs: page.inputs).id("when")
+                            doSection(current, rows: page.steps).id("then")
+                        }
+                        .scrollTargetLayout()
+                        .frame(maxWidth: AOMSize.readableWidth, alignment: .leading)
+                        .padding(.horizontal, AOMSpace.pageMargin)
+                        .padding(.vertical, AOMSpace.pageTop)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollPosition(id: memory.scrollAnchor)
+                    .scrollIndicators(.aomQuiet)
+                    .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+                } else {
+                    AOMPage(maxWidth: AOMSize.readableWidth) {
+                        if memory.area.wrappedValue == .runs {
+                            AutomationRunsSection(trigger: current).id("runs")
+                        } else {
+                            optionsSection(current).id("options")
+                        }
+                    }.id(memory.area.wrappedValue)
+                }
             }
             .id(identity(current))
         } else if choosesSeveral {
@@ -1507,45 +1563,45 @@ struct ModernGesturesWorkspace: View {
     private func whenSection(_ trigger: Trigger, inputs: AutomationInputIndex) -> some View {
         let input = draft(trigger).showsInput
         let peers = inputs.others(trigger)
-        return VStack(alignment: .leading, spacing: AOMSpace.x3) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: AOMSpace.x2) {
-                    inputLabel(trigger)
-                    Spacer(minLength: AOMSpace.x1)
-                    sentenceButton
-                    whenControls(trigger, input: input)
-                }
-                VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                    inputLabel(trigger)
-                    HStack(spacing: AOMSpace.x2) {
-                        whenControls(trigger, input: input)
-                        Spacer(minLength: AOMSpace.x1)
-                        sentenceButton
+        return VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            AOMSectionTitle("When", help: "What starts it, and the apps it works in.") {
+                sentenceButton
+            }
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                inputLabel(trigger)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text("Works in").aomText(AOMFont.body, AOMColor.textGuide)
+                        appScopePicker(trigger).labelsHidden()
+                        Spacer(minLength: 0)
+                    }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Text("Works in").aomText(AOMFont.body, AOMColor.textGuide)
+                        appScopePicker(trigger).labelsHidden()
                     }
                 }
+                whenControls(trigger, input: input)
+                if !peers.isEmpty { sharedInputs(peers) }
+                if showsSentence {
+                    Divider()
+                    AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
+                                           editInput: { toggleInput(trigger, input, to: true) },
+                                           open: { openStep($0, of: trigger) },
+                                           scopes: { appScopePicker(trigger).pickerStyle(.inline) })
+                        .id(trigger.id)
+                }
+                if input.wrappedValue, trigger.input.category != .normalMouse {
+                    TriggerConfigView(trigger: trigger, part: .input).id(trigger.id)
+                }
             }
-            if showsSentence {
-                Divider()
-                AutomationSentenceView(parts: AutomationSentence.parts(trigger, scope: recipeScope(trigger).aomInSentence),
-                                       editInput: { toggleInput(trigger, input, to: true) },
-                                       open: { openStep($0, of: trigger) },
-                                       scopes: { appScopePicker(trigger).pickerStyle(.inline) })
-                    .id(trigger.id)
-            }
-            if !peers.isEmpty { sharedInputs(peers) }
-            if input.wrappedValue, trigger.input.category != .normalMouse {
-                TriggerConfigView(trigger: trigger, part: .input)
-                    .id(trigger.id)
-            }
+            .padding(AOMSpace.x3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .aomCardBackground()
         }
-        .padding(.horizontal, AOMSpace.x3)
-        .padding(.vertical, AOMSpace.x2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .aomCardBackground()
     }
 
     private var sentenceButton: some View {
-        AOMFoldButton("Sentence", isExpanded: $showsSentence)
+        AOMFoldButton("Read as Sentence", isExpanded: $showsSentence)
             .fixedSize()
             .help("Read the whole automation as one sentence")
     }
@@ -1569,6 +1625,7 @@ struct ModernGesturesWorkspace: View {
         let memory = draft(trigger)
         guard beginEditing(identity(trigger)) != nil else { return }
         showsRecipe = false
+        memory.area.wrappedValue = .workflow
         withAnimation(AOMMotion.panel) {
             if showsStepInspector { memory.inspectedStep.wrappedValue = step } else { memory.expandedSteps.wrappedValue.insert(step) }
         }
@@ -1576,30 +1633,33 @@ struct ModernGesturesWorkspace: View {
 
     /// Where it applies and what starts it.
     private func whenControls(_ trigger: Trigger, input: Binding<Bool>) -> some View {
-        HStack(spacing: AOMSpace.x2) {
-            appScopePicker(trigger).labelsHidden().fixedSize()
-            if case .keyboardShortcut(let shortcut) = trigger.input {
-                Button("Check Keys…") { checkingShortcut = true }
-                    .help("Compare the keys without running any steps")
-                    .aomSheet(isPresented: $checkingShortcut) {
-                        AutomationShortcutCheck(monitor: appState.keyboardMonitor, expected: shortcut)
-                    }
-            }
-            if let mouse = MouseInputDraft(trigger: trigger) {
-                Button("Edit Input…") {
-                    guard beginEditing(identity(trigger)) != nil else { return }
-                    input.wrappedValue = true
-                }
-                .aomSheet(isPresented: input) {
-                    EditMouseInputSheet(id: identity(trigger), trigger: trigger, draft: mouse)
-                }
-            } else {
-                Button(input.wrappedValue ? "Close" : "Edit Input") { toggleInput(trigger, input) }
-                .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: AOMSpace.x2) { inputButtons(trigger, input: input) }
         }
         .buttonStyle(AOMSoftButtonStyle())
-        .fixedSize()
+    }
+
+    @ViewBuilder private func inputButtons(_ trigger: Trigger, input: Binding<Bool>) -> some View {
+        if let mouse = MouseInputDraft(trigger: trigger) {
+            Button("Edit Input…") {
+                guard beginEditing(identity(trigger)) != nil else { return }
+                input.wrappedValue = true
+            }
+            .aomSheet(isPresented: input) {
+                EditMouseInputSheet(id: identity(trigger), trigger: trigger, draft: mouse)
+            }
+        } else {
+            Button(input.wrappedValue ? "Hide Input Settings" : "Edit Input") { toggleInput(trigger, input) }
+                .help(input.wrappedValue ? "Hide input settings" : "Change the input and its settings")
+        }
+        if case .keyboardShortcut(let shortcut) = trigger.input {
+            Button("Check Keys…") { checkingShortcut = true }
+                .help("Compare the keys without running any steps")
+                .aomSheet(isPresented: $checkingShortcut) {
+                    AutomationShortcutCheck(monitor: appState.keyboardMonitor, expected: shortcut)
+                }
+        }
     }
 
     private func sharedInputs(_ peers: [Trigger]) -> some View {
@@ -1639,7 +1699,6 @@ struct ModernGesturesWorkspace: View {
                     .help("Recipe: when, if and then on one spine, with branches and the last run")
                 }
             }
-            if runState != .idle { AOMRunStatusView(state: runState) }
             if trigger.valueBinding != nil, ContinuousValueBinding.supports(trigger.input) {
                 valueBindingNotice(trigger)
             }
@@ -1888,12 +1947,9 @@ struct ModernGesturesWorkspace: View {
     /// Options: one disclosure row in its own section (e.1 "Advanced"), naming
     /// what is inside for this input; the groups open in the same card.
     private func optionsSection(_ trigger: Trigger) -> some View {
-        AOMSection("Options",
+        AOMSection("Options", detail: Self.optionsSummary(trigger),
                    help: "How this automation runs. Only the settings that apply to its input are shown.") {
-            AOMDisclosureRows("Advanced", detail: Self.optionsSummary(trigger), isExpanded: draft(trigger).showsOptions) {
-                TriggerConfigView(trigger: trigger, part: .options)
-                    .id(trigger.id)
-            }
+            TriggerConfigView(trigger: trigger, part: .options).id(trigger.id)
         }
     }
 
@@ -2023,7 +2079,8 @@ struct ModernGesturesWorkspace: View {
     }
 
     private func recordSteps(for id: AutomationEditorID) {
-        guard beginEditing(id) != nil else { return }
+        guard let live = beginEditing(id) else { return }
+        draft(live).area.wrappedValue = .workflow
         do {
             try MacroRecorder.shared.start { [appState] steps in
                 if steps.isEmpty {
@@ -2048,6 +2105,7 @@ struct ModernGesturesWorkspace: View {
 
     private func addAction(for id: AutomationEditorID) {
         guard let live = beginEditing(id) else { return }
+        draft(live).area.wrappedValue = .workflow
         appState.selectedTrigger = live
         parentID = nil
         toElse = false

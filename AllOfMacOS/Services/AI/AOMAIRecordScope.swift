@@ -364,7 +364,7 @@ struct AOMAIRecordScope: Equatable, Codable {
     }
 }
 
-/// How the records setting reads (Settings › AI).
+/// How the records setting reads (Settings › AI & Agents).
 enum AOMAIRecordsMode: String, CaseIterable, Identifiable {
     /// Only what a question names with @ (the default since 7.3).
     case mentions

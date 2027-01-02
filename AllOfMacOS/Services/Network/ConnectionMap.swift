@@ -53,7 +53,11 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var problem: String?
     /// The last reading for the window held no connection at all.
     @Published private(set) var foundNone = false
-    @Published private(set) var lastRead: Date?
+    /// When the shown list was read, told apart from the list: each reading has
+    /// a new time, and the open window's rows are drawn only for a new list.
+    final class ReadClock: ObservableObject { @Published fileprivate(set) var at: Date? }
+    let clock = ReadClock()
+    var lastRead: Date? { clock.at }
     private var viewGeneration: UInt64 = 0
     private var watchGeneration: UInt64 = 0
 
@@ -94,7 +98,7 @@ final class ConnectionMap: ObservableObject {
         if !processes.isEmpty { processes = [] }
         if foundNone { foundNone = false }
         problem = nil
-        lastRead = nil
+        if clock.at != nil { clock.at = nil }
     }
 
     func stopViewing() {
@@ -185,7 +189,7 @@ final class ConnectionMap: ObservableObject {
             if let read {
                 if read != processes { processes = read }
                 if read.isEmpty != foundNone { foundNone = read.isEmpty }
-                lastRead = at
+                clock.at = at
             }
         }
         guard forWatch, let read else { return }

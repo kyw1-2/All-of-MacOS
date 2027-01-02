@@ -21,6 +21,12 @@ extension AOMMenuShelfItem {
     }
 }
 
+/// The list and drag lanes are two views of the very same saved placement.
+enum MenuBarPlacementPresentation: String, CaseIterable {
+    case list, drag
+    var title: String { self == .list ? "List" : "Drag Layout" }
+}
+
 struct MenuBarLayoutEditor: View {
     private static let wideBoardWidth: CGFloat = 820
 
@@ -58,6 +64,8 @@ struct MenuBarLayoutEditor: View {
     @State private var matchSection: MenuBarSection?
     @FocusState private var findFocused: Bool
     @AppStorage("AOMMenuBarShowNames") private var showNames = true
+    @AppStorage("AOMMenuBarPlacementView") private var presentationRaw = MenuBarPlacementPresentation.drag.rawValue
+    private var presentation: MenuBarPlacementPresentation { MenuBarPlacementPresentation(rawValue: presentationRaw) ?? .drag }
 
     init(toast: AOMToastModel, trusted: Bool) {
         self.toast = toast
@@ -100,9 +108,13 @@ struct MenuBarLayoutEditor: View {
                 VStack(alignment: .leading, spacing: 0) {
                     placementBar.padding(.horizontal, AOMSpace.x3).padding(.vertical, AOMSpace.x2)
                     AOMRowDivider()
-                    ForEach(MenuBarSection.allCases) { section in
-                        if section != .shown { AOMRowDivider() }
-                        strip(section, items: lanes[section] ?? [], labels: labels, artwork: artwork)
+                    if presentation == .list {
+                        placementList(lanes, labels: labels)
+                    } else {
+                        ForEach(MenuBarSection.allCases) { section in
+                            if section != .shown { AOMRowDivider() }
+                            strip(section, items: lanes[section] ?? [], labels: labels, artwork: artwork)
+                        }
                     }
                 }
                 .aomCardBackground()
@@ -227,33 +239,108 @@ struct MenuBarLayoutEditor: View {
 
     @ViewBuilder private func matchRows(_ matches: [MenuBarLayoutItem], labels: [String: String]) -> some View {
         ForEach(matches) { entry in
-            Button { jump(to: entry) } label: {
-                HStack(spacing: AOMSpace.x2) {
-                    MenuBarItemGlyph(item: entry.item, size: 16)
-                    VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                        Text(entry.item.displayName).font(AOMFont.body).lineLimit(2)
-                        if let position = model.positionReview?.positions[entry.id] {
-                            Text(position.label).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                        }
-                    }
+            placementListRow(entry, label: labels[entry.id], fromSearch: true, firstMatch: entry.id == matches.first?.id)
+        }
+    }
+
+    private func placementListRow(_ entry: MenuBarLayoutItem, label: String?, fromSearch: Bool = false, firstMatch: Bool = false) -> some View {
+        let selected = selectedID == entry.id
+        return Button {
+            if fromSearch {
+                jump(to: entry)
+            } else {
+                guard model.items.contains(entry) else { return }
+                selectedID = entry.id
+                cursorID = entry.id
+                mapFocused = false
+            }
+        } label: {
+            HStack(spacing: AOMSpace.x2) {
+                MenuBarItemGlyph(item: entry.item, size: 18).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                    Text(entry.item.displayName).font(AOMFont.body.weight(selected ? .semibold : .regular)).lineLimit(2)
                     if entry.item.displayName != entry.item.layoutOwnerName {
-                        Text(entry.item.layoutOwnerName).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                            .lineLimit(1)
+                        Text(entry.item.layoutOwnerName).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(2)
                     }
-                    Spacer(minLength: AOMSpace.x2)
-                    Text(entry.section.title).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
-                    if entry.id == matches.first?.id {
-                        Image(systemName: "return").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                    if let position = model.positionReview?.positions[entry.id] {
+                        Text(position.label).aomText(AOMFont.caption, position.isObstructed ? AOMColor.warningText : AOMColor.textGuide)
+                            .lineLimit(2)
                     }
                 }
-                .padding(.horizontal, AOMSpace.x2)
-                .frame(minHeight: AOMSize.rowStandard)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if entry.lockedReason != nil { Image(systemName: "lock").accessibilityHidden(true) }
+                Text(entry.section.title).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
+                if selected {
+                    Image(systemName: "checkmark").foregroundStyle(AOMColor.accent).accessibilityHidden(true)
+                } else if firstMatch {
+                    Image(systemName: "return").foregroundStyle(AOMColor.textGuide).accessibilityHidden(true)
+                }
             }
-            .buttonStyle(AOMRowButtonStyle())
-            .help("Select it on the map")
-            .accessibilityLabel(labels[entry.id] ?? entry.item.displayName)
+            .padding(.horizontal, AOMSpace.x2)
+            .padding(.vertical, AOMSpace.x1)
+            .frame(minHeight: AOMSize.rowDetail)
+            .background { if selected { AOMRowPlate(selected: true) } }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(AOMRowButtonStyle())
+        .help("Select to inspect or move this icon")
+        .accessibilityLabel(label ?? entry.item.displayName)
+        .accessibilityAddTraits(.aomSelected(selected, base: .isButton))
+        .accessibilityHint("Shows the icon’s configured placement and actions above the list")
+    }
+
+    private static let visiblePlacementRows = 6
+    static func placementListScrolls(_ count: Int) -> Bool { count > visiblePlacementRows }
+
+    private func placementList(_ lanes: [MenuBarSection: [MenuBarLayoutItem]], labels: [String: String]) -> some View {
+        let count = lanes.values.reduce(0) { $0 + $1.count }
+        return VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            if count == 0 {
+                Text(model.busy ? "Reading icons…" : "No icons are available to list yet.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .padding(AOMSpace.x3)
+            } else if Self.placementListScrolls(count) {
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        placementRows(lanes, labels: labels)
+                    }
+                    .frame(height: AOMSize.rowDetail * CGFloat(Self.visiblePlacementRows))
+                    .scrollIndicators(.visible)
+                    .onChange(of: selectedID) { _, id in if let id { scroll.scrollTo(id) } }
+                }
+                Text("Scroll to see all \(count) icons.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide).padding(.horizontal, AOMSpace.x3)
+                    .padding(.bottom, AOMSpace.x2)
+            } else {
+                placementRows(lanes, labels: labels)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Configured icon placement list")
+    }
+
+    private func placementRows(_ lanes: [MenuBarSection: [MenuBarLayoutItem]], labels: [String: String]) -> some View {
+        LazyVStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+            ForEach(MenuBarSection.allCases) { section in
+                let entries = lanes[section] ?? []
+                HStack(spacing: AOMSpace.x2) {
+                    Label(section.title, systemImage: section.symbol)
+                        .font(AOMFont.callout.weight(.semibold))
+                    Text("\(entries.count)").font(AOMFont.caption.monospacedDigit()).foregroundStyle(AOMColor.textGuide)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, AOMSpace.x3).padding(.top, AOMSpace.x1)
+                ForEach(entries) { entry in
+                    placementListRow(entry, label: labels[entry.id]).id(entry.id)
+                }
+                if entries.isEmpty {
+                    Text("No assigned icons").aomText(AOMFont.caption, AOMColor.textGuide)
+                        .padding(.horizontal, AOMSpace.x3).padding(.bottom, AOMSpace.x1)
+                }
+            }
+        }
+        .padding(.bottom, AOMSpace.x2)
     }
 
     /// ⌥← and ⌥→ on the map: the same move as dragging, one section along the bar.
@@ -344,15 +431,18 @@ struct MenuBarLayoutEditor: View {
 
     @ViewBuilder private var mapActions: some View {
         // 9.16.0: what was read, what wasn't, when, and reading again, together.
-        HStack(spacing: AOMSpace.x2) {
-            MenuBarReadLine(summary: MenuBarReadSummary(icons: model.items.count, unread: model.positionReview?.gaps.count ?? 0,
-                                                        isComplete: model.lastScanComplete, isReading: model.busy,
-                                                        wasRead: model.lastRefresh != nil, isSample: model.isSample),
-                            read: model.lastRefresh, again: { model.refresh() })
-            Spacer(minLength: AOMSpace.x2)
-            revealControls
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: AOMSpace.x2) { readLine; Spacer(minLength: AOMSpace.x2); revealControls }
+            VStack(alignment: .leading, spacing: AOMSpace.x2) { readLine; revealControls }
         }
         .controlSize(.regular)
+    }
+
+    private var readLine: some View {
+        MenuBarReadLine(summary: MenuBarReadSummary(icons: model.items.count, unread: model.positionReview?.gaps.count ?? 0,
+                                                    isComplete: model.lastScanComplete, isReading: model.busy,
+                                                    wasRead: model.lastRefresh != nil, isSample: model.isSample),
+                        read: model.lastRefresh, again: { model.refresh() })
     }
 
     /// The keyboard destination and drag handle share one setting, separate
@@ -367,14 +457,26 @@ struct MenuBarLayoutEditor: View {
             layout {
                 AOMSectionTitle("Icon Placement") {
                     AOMInfoButton(Self.help, topic: "Arranging menu bar items")
-                    Toggle("Names", isOn: $showNames)
-                        .toggleStyle(.checkbox)
-                        .help("Show app names and locked items beside the icons")
+                    AOMSegmented("Placement view", selection: $presentationRaw) {
+                        ForEach(MenuBarPlacementPresentation.allCases, id: \.rawValue) { style in
+                            Text(style.title).tag(style.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Icon placement view")
+                    .help("List for names and selection, Drag Layout for visual arrangement")
+                    if presentation == .drag {
+                        Toggle("Names", isOn: $showNames)
+                            .toggleStyle(.checkbox)
+                            .help("Show app names and locked items beside the icons")
+                    }
                 }
                 newItemDestination
             }
             // 9.16.0: the way without a mouse was only in a tip.
-            Text("Drag an icon to a section. Or select it and choose Move to, or press ⌥← and ⌥→.")
+            Text(presentation == .list
+                 ? "Select an icon, then choose Move to above. The icon’s menu bar position remains separate from its saved placement."
+                 : "Drag an icon to a section. Or select it and choose Move to, or press ⌥← and ⌥→ on the map.")
                 .aomText(AOMFont.callout, AOMColor.textGuide)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -669,6 +771,10 @@ struct MenuBarLayoutEditor: View {
                 if model.isSample { AOMPreviewLayoutReport.note("Menu Bar", ["selected": id]) }
             }
             #endif
+        } else {
+            Text("Select an icon by name or on the map to inspect its placement and move it without dragging.")
+                .aomText(AOMFont.callout, AOMColor.textGuide)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -683,7 +789,7 @@ struct MenuBarLayoutEditor: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
                 HStack(spacing: AOMSpace.x2) {
-                    Text(name).font(AOMFont.section).lineLimit(1).truncationMode(.middle)
+                    Text(name).font(AOMFont.section).lineLimit(2).truncationMode(.middle)
                         .layoutPriority(1).help(name)
                     if name != owner {
                         Text(owner).aomText(AOMFont.callout, AOMColor.textGuide).lineLimit(1).help(owner)

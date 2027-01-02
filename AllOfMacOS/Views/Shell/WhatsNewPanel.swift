@@ -30,6 +30,15 @@ enum WhatsNew {
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
         // 9.23
+        Item(version: "9.23.0", symbol: "square.grid.2x2", title: "All Tools in the Sidebar",
+             detail: "Every page and utility, listed by what you want to do, in a row of its own under Today.",
+             note: "New"),
+        Item(version: "9.23.0", symbol: "rectangle.split.1x2", title: "Each Page Shows Its Parts",
+             detail: "Files, Focus, automations, folder rules and Menu Bar name what they hold near the top, so less waits further down or in a menu.",
+             note: "Improved"),
+        Item(version: "9.23.0", symbol: "gearshape", title: "AI & Agents, Data & Backup",
+             detail: "Two Settings pages have names that say what is in them. Agent accounts and their usage are in the first.",
+             note: "Renamed"),
         Item(version: "9.23.0", symbol: "doc.badge.plus", title: "Clips as Files, Pictures Ready to Share",
              detail: "Save a picture or text from the clipboard as a file, or drag it into an app. Prepare Sharing Copies makes new pictures without the place and camera details."),
         Item(version: "9.23.0", symbol: "doc.on.doc", title: "Compare Before You Replace",

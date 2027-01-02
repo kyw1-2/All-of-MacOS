@@ -288,6 +288,7 @@ struct FolderRulesFolderView: View {
     @ObservedObject var engine: FolderRulesEngine
     let folder: FolderRuleFolder
     @Environment(\.undoManager) private var undoManager
+    @State private var showsTemplates = false
 
     var body: some View {
         let rules = model.rules(in: folder.id)
@@ -298,6 +299,14 @@ struct FolderRulesFolderView: View {
             AOMPageHeader(folder.name, subtitle: FolderRulesSafety.display(folder.url),
                           status: state, identity: false) {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+            }
+            HStack {
+                Button("New Rule", systemImage: "plus") { model.newRule(in: folder.id) }
+                    .aomPrimaryButton()
+                    .accessibilityHint("Create an automatic rule in this folder; review matching files before turning it on")
+                Button(showsTemplates ? "Hide Templates" : "Browse Templates") { showsTemplates.toggle() }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .accessibilityValue(showsTemplates ? "Expanded" : "Collapsed")
             }
             AOMSection("Rules", detail: rules.isEmpty ? nil : "\(rules.filter(\.isEnabled).count) of \(rules.count) on",
                        footer: "Each item goes to the first rule that matches it, top to bottom.") {
@@ -329,11 +338,13 @@ struct FolderRulesFolderView: View {
                     }
                 }
             }
-            AOMSection("Templates", footer: "A template is added off. Check its preview, then turn it on.") {
-                ForEach(Array(FolderRuleTemplates.all.enumerated()), id: \.element.id) { index, template in
-                    AOMSettingRow(template.title, detail: template.detail, symbol: template.symbol, showsDivider: index > 0) {
-                        Button("Add") { model.add(template) }
-                            .help("Adds “\(template.title)” for \(FolderRulesSafety.display(template.folderURL)), switched off")
+            if showsTemplates {
+                AOMSection("Templates", footer: "A template is added off. Check its preview, then turn it on.") {
+                    ForEach(Array(FolderRuleTemplates.all.enumerated()), id: \.element.id) { index, template in
+                        AOMSettingRow(template.title, detail: template.detail, symbol: template.symbol, showsDivider: index > 0) {
+                            Button("Add") { model.add(template) }
+                                .help("Adds “\(template.title)” for \(FolderRulesSafety.display(template.folderURL)), switched off")
+                        }
                     }
                 }
             }

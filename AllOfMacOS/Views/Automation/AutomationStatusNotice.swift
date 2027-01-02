@@ -18,23 +18,23 @@ struct AutomationStatusNotice: View {
         VStack(spacing: 0) {
             // Always present, so the accesses are followed while no notice shows.
             Color.clear.frame(height: 0)
-            if let permission = access.blocking {
-                // 6.2: one slim line; the full sentence is its tooltip.
-                let sentence = permission.attentionSentence
-                let cut = sentence.range(of: ". ")
+            if access.entries.isEmpty, !PresetManager.isUIPreview {
+                AOMStatusStrip(tone: .neutral, text: "Checking Automation access…", actionTitle: nil, action: {})
+            } else if let permission = access.blocking {
                 AOMStatusStrip(tone: .warning,
-                               text: cut.map { String(sentence[..<$0.lowerBound]) } ?? sentence,
+                               text: permission.attentionSentence,
                                detail: permission.attentionDetail, actionTitle: "Allow…") { _ = permission.openSettings() }
             } else if !shell.engineOn {
-                AOMStatusStrip(tone: .neutral, text: "AOM is paused",
-                               detail: automationPause != nil ? "Automations have a separate pause." : nil,
+                AOMStatusStrip(tone: .neutral, text: automationPause != nil
+                               ? "AOM is paused. Automations also have a separate pause." : "AOM is paused.", detail: nil,
                                actionTitle: "Resume AOM") {
                     if !shell.engineOn { toggleEngine() }
                 }
             } else if let pause = automationPause {
+                let title = pause.recordingMacro ? "Automations paused for macro recording" : "Automations are paused"
                 AOMStatusStrip(tone: .neutral,
-                               text: pause.recordingMacro ? "Automations paused for macro recording" : "Automations are paused",
-                               detail: pause.detail, actionTitle: pause.recordingMacro ? nil : "Resume Automations") {
+                               text: [title, pause.detail].filter { !$0.isEmpty }.joined(separator: " · "),
+                               detail: nil, actionTitle: pause.recordingMacro ? nil : "Resume Automations") {
                     guard shell.engineOn, !pause.recordingMacro else { return }
                     TriggerSuppression.shared.resumeGlobalPause(matching: pause)
                 }
