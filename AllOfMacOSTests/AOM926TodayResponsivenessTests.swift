@@ -88,7 +88,9 @@ final class AOM926TodayResponsivenessTests: XCTestCase {
         XCTAssertFalse(text.contains("@StateObject private var work = AOMWorkToday()"))
         XCTAssertFalse(text.contains("@StateObject private var made = WorkspaceValueProjection"))
         XCTAssertTrue(text.contains("private let work = AOMWorkToday.shared"))
-        XCTAssertTrue(text.contains("AOMTodayStatusText"))
+        // The four-part header tally has since been removed; it must not come
+        // back as a page-level observer.
+        XCTAssertFalse(text.contains("AOMTodayStatusText"))
         XCTAssertTrue(text.contains("AOMTodayMadeRowLive"))
     }
 }
