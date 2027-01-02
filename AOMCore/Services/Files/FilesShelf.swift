@@ -393,6 +393,7 @@ public enum FilesFileActions {
                                 isCancelled: @escaping @Sendable () -> Bool = { false }) async -> FilesTransfer {
         await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
+            let reviewedFolder = FilesDualPanePlan.directoryIdentity(folder)
             for url in urls {
                 if isCancelled() { result.isStopped = true }
                 if result.isStopped { break }
@@ -409,7 +410,13 @@ public enum FilesFileActions {
                     result.failures.append(.init(url: url, reason: "“\(folder.lastPathComponent)” is inside it"))
                     continue
                 }
-                let came = FilesTransferQueue.transfer(FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: []),
+                // Pin the original destination for this whole batch. The
+                // current source may be the parent of a child intentionally
+                // moved by the preceding iteration, so review it here.
+                let came = FilesTransferQueue.transfer(FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: [],
+                                                                         sourceIdentity: FileTools.anyIdentity(source),
+                                                                         sourceVersion: AOMFileSlot.stamp(source.path),
+                                                                         folderIdentity: reviewedFolder, isPinnedReview: true),
                                                        isCancelled: isCancelled)
                 switch came.outcome {
                 case .done:

@@ -139,7 +139,11 @@ final class AOM7536Tests: XCTestCase {
         // Readable again: the new item is prepared, the old one trashed, then it takes the name.
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: source.path)
         var trashedContents: [String] = []
-        let done = FilesTransferQueue.perform(job) { url in
+        // The restored permissions change ctime. An actual Retry makes a
+        // new reviewed snapshot rather than silently reusing the old one.
+        let retry = try XCTUnwrap(FilesTransferQueue.batch([source], to: destinationFolder, move: false,
+                                                           choice: .replace, reviewed: reviewed).first)
+        let done = FilesTransferQueue.perform(retry) { url in
             trashedContents.append(try String(contentsOf: url, encoding: .utf8))
             try FileManager.default.removeItem(at: url)
         }

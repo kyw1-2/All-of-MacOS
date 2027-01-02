@@ -99,15 +99,49 @@ public enum FilesDualPanePlan {
     /// of Swift's few threads.
     static let disk = DispatchQueue(label: "AOM.FilesPane.plan", qos: .userInitiated)
 
+    struct Review: Sendable {
+        var taken: [String]
+        var reviewed: [String: String]
+        var sources: [Data: AOMFileSlot.Stamp]
+        var destinations: [String: AOMFileSlot.Stamp]
+        var folderIdentity: String?
+    }
+
+    /// Directory identity (not mtime, which changes as the batch progresses).
+    static func directoryIdentity(_ folder: URL) -> String? {
+        var info = stat()
+        guard stat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return "\(info.st_dev):\(info.st_ino)"
+    }
+
+    /// Pin what is on the disk when the first conflict question is prepared,
+    /// not when its answer eventually arrives.
+    static func review(_ sources: [URL], in folder: URL) -> Review {
+        let directory = directoryIdentity(folder)
+        let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
+        var reviewed: [String: String] = [:], destinations: [String: AOMFileSlot.Stamp] = [:]
+        for name in Set(taken) {
+            let url = folder.appendingPathComponent(name)
+            reviewed[name] = FileTools.anyIdentity(url)
+            destinations[name] = AOMFileSlot.stamp(url.path)
+        }
+        var sourceVersions: [Data: AOMFileSlot.Stamp] = [:]
+        for source in sources { sourceVersions[Data(source.path.utf8)] = AOMFileSlot.stamp(source.path) }
+        return Review(taken: taken, reviewed: reviewed, sources: sourceVersions, destinations: destinations,
+                      folderIdentity: directory == directoryIdentity(folder) ? directory : nil)
+    }
+
+    static func lookUpReviewed(_ sources: [URL], in folder: URL, _ answer: @escaping @MainActor (Review) -> Void) {
+        disk.async {
+            let reviewed = review(sources, in: folder)
+            AOMMain.async { answer(reviewed) }
+        }
+    }
+
     /// The names in `sources` taken in `folder`, and what has each of them now.
     public static func lookUp(_ sources: [URL], in folder: URL,
                               _ answer: @escaping @MainActor (_ taken: [String], _ reviewed: [String: String]) -> Void) {
-        disk.async {
-            let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
-            var reviewed: [String: String] = [:]
-            for name in Set(taken) { reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name)) }
-            AOMMain.async { [reviewed] in answer(taken, reviewed) }
-        }
+        lookUpReviewed(sources, in: folder) { answer($0.taken, $0.reviewed) }
     }
 }
 
@@ -127,6 +161,10 @@ public struct FilesTransferJob: Equatable {
     /// modification). A different file under the same name is not moved or
     /// copied over anything; nil (older callers) is not checked.
     var sourceIdentity: String? = nil
+    var sourceVersion: AOMFileSlot.Stamp? = nil
+    var destinationVersion: AOMFileSlot.Stamp? = nil
+    var folderIdentity: String? = nil
+    var isPinnedReview = false
 
     /// A move on one disk gives it another name, and copies nothing.
     var isRenamed: Bool {
@@ -221,11 +259,11 @@ public final class FilesTransferQueue: ObservableObject {
             self.runNext()
         }
         tasks.add(task, inPlaceOf: old)
-        FilesDualPanePlan.lookUp(drop.sources, in: drop.folder) { taken, reviewed in
+        FilesDualPanePlan.lookUpReviewed(drop.sources, in: drop.folder) { review in
             guard !task.state.isEnded else { return }
-            guard !taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
-            task.ask(FilesDualPanePlan.question(taken, in: drop.folder)) { answer in
-                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: reviewed)
+            guard !review.taken.isEmpty else { return self.enqueue(task, drop, choice: nil, review: review) }
+            task.ask(FilesDualPanePlan.question(review.taken, in: drop.folder)) { answer in
+                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), review: review)
             }
         }
     }
@@ -239,12 +277,12 @@ public final class FilesTransferQueue: ObservableObject {
     /// The window came back.
     public func tidy() { tasks.tidy() }
 
-    /// Each source is noted as it is now, off the main thread.
-    private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, reviewed: [String: String] = [:]) {
+    /// Keep the first disk review while the conflict question is on screen.
+    private func enqueue(_ task: AOMJob, _ drop: Drop, choice: FilesConflictChoice?, review: FilesDualPanePlan.Review) {
         FilesDualPanePlan.disk.async {
             var drop = drop
-            drop.items = Self.batch(drop.sources, to: drop.folder, move: drop.move, choice: choice, reviewed: reviewed,
-                                    sourceFolders: drop.sourceFolders)
+            drop.items = Self.reviewedBatch(drop.sources, to: drop.folder, move: drop.move, choice: choice, review: review,
+                                            reviewed: review.reviewed, sourceFolders: drop.sourceFolders)
             AOMMain.async { [drop] in
                 guard !task.state.isEnded else { return }
                 if self.working != nil { task.wait() }
@@ -257,13 +295,25 @@ public final class FilesTransferQueue: ObservableObject {
     /// `sourceFolders`: of what was dropped with them.
     public nonisolated static func batch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
                                          reviewed: [String: String] = [:], sourceFolders: Set<URL> = []) -> [FilesTransferJob] {
-        let sourceFolders = sourceFolders.union(sources.map { $0.deletingLastPathComponent() })
+        let review = FilesDualPanePlan.review(sources, in: folder)
         var route = FilesDualPanePlan.Route(into: folder)
-        return sources.compactMap { source in
-            guard route.obstacle(source) == nil else { return nil }
+        let permitted = sources.filter { route.obstacle($0) == nil }
+        return reviewedBatch(permitted, to: folder, move: move, choice: choice, review: review, reviewed: reviewed,
+                             sourceFolders: sourceFolders.union(sources.map { $0.deletingLastPathComponent() }))
+    }
+
+    nonisolated static func reviewedBatch(_ sources: [URL], to folder: URL, move: Bool, choice: FilesConflictChoice?,
+                                          review: FilesDualPanePlan.Review, reviewed: [String: String],
+                                          sourceFolders: Set<URL> = []) -> [FilesTransferJob] {
+        let sourceFolders = sourceFolders.union(sources.map { $0.deletingLastPathComponent() })
+        return sources.map { source in
+            let version = review.sources[Data(source.path.utf8)]
+            let identity = version.map { "\($0.device):\($0.file):\($0.kind):\($0.seconds).\($0.nanoseconds)" }
             return FilesTransferJob(source: source, folder: folder, move: move, sourceFolders: sourceFolders, choice: choice,
                                     reviewedDestination: choice == .replace ? reviewed[source.lastPathComponent] : nil,
-                                    sourceIdentity: FileTools.anyIdentity(source))
+                                    sourceIdentity: identity, sourceVersion: version,
+                                    destinationVersion: choice == .replace ? review.destinations[source.lastPathComponent] : nil,
+                                    folderIdentity: review.folderIdentity, isPinnedReview: true)
         }
     }
 
@@ -398,8 +448,34 @@ public final class FilesTransferQueue: ObservableObject {
         // 7.53.7 (A20): the file waiting under this name must still be the
         // one that was chosen.
         let identity = FileTools.anyIdentity(job.source)
+        let sourceParent = job.source.deletingLastPathComponent()
+        let sourceParentIdentity = FilesDualPanePlan.directoryIdentity(sourceParent)
+        let expectedFolder = job.isPinnedReview ? job.folderIdentity : FilesDualPanePlan.directoryIdentity(job.folder)
+        guard let expectedFolder, FilesDualPanePlan.directoryIdentity(job.folder) == expectedFolder else {
+            return (.failed("The destination folder changed or could not be verified. Choose it again."), nil, nil)
+        }
+        let heldFolder = open(job.folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard heldFolder >= 0 else { return (.failed("The destination folder could not be opened."), nil, nil) }
+        defer { Darwin.close(heldFolder) }
+        var heldInfo = stat()
+        guard fstat(heldFolder, &heldInfo) == 0, "\(heldInfo.st_dev):\(heldInfo.st_ino)" == expectedFolder else {
+            return (.failed("The destination folder changed. Choose it again."), nil, nil)
+        }
+        func stillFolder() -> Bool { FilesDualPanePlan.directoryIdentity(job.folder) == expectedFolder }
+        if job.isPinnedReview, job.sourceVersion == nil || AOMFileSlot.stamp(job.source.path) != job.sourceVersion {
+            return (.failed("The source changed after you chose it. Retry takes it as it is now."), nil, nil)
+        }
         if let chosen = job.sourceIdentity, identity != chosen {
             return (.failed("The source changed after you chose it. Retry takes it as it is now."), nil, nil)
+        }
+        // Resolve the actual directory route before touching either side. An
+        // alias into a selected folder must not be recursively copied into itself.
+        if AOMFileSlot.stamp(job.source.path)?.kind == S_IFDIR {
+            let from = job.source.resolvingSymlinksInPath().standardizedFileURL.path
+            let target = job.folder.resolvingSymlinksInPath().standardizedFileURL.path
+            guard target != from, !target.hasPrefix(from.hasSuffix("/") ? from : from + "/") else {
+                return (.failed("The destination is inside the source."), nil, nil)
+            }
         }
         guard let destination = FilesDualPanePlan.destination(for: job.source, in: job.folder, choice: job.choice, exists: exists) else {
             return (.skipped, nil, nil)
@@ -410,7 +486,8 @@ public final class FilesTransferQueue: ObservableObject {
                 return (.failed("A source folder may be affected. Retry with Keep Both."), nil, nil)
             }
             // Recheck the exact reviewed identity after the ancestry walk.
-            guard job.mayReplace(current: FileTools.anyIdentity(destination), sourceIdentity: identity) else {
+            guard job.mayReplace(current: FileTools.anyIdentity(destination), sourceIdentity: identity),
+                  !job.isPinnedReview || (job.destinationVersion != nil && AOMFileSlot.stamp(destination.path) == job.destinationVersion) else {
                 return (.failed("Destination changed or could not be verified. Try again to review it."), nil, nil)
             }
         }
@@ -419,14 +496,36 @@ public final class FilesTransferQueue: ObservableObject {
         // leaves the original where it was — before, the original was already in
         // the Trash by then.
         let staging = stagingURL(for: destination)
+        guard !exists(staging) else { return (.failed("The prepared item's name was already taken."), nil, nil) }
         var isMoved = false
+        /// If the chosen directory was renamed while we worked, its held
+        /// descriptor tells where the prepared item really is. Never clean up
+        /// a similarly named item in the replacement directory.
+        func recoveryStage() -> URL? {
+            if stillFolder() { return staging }
+            var bytes = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            let found = bytes.withUnsafeMutableBytes { Darwin.fcntl(heldFolder, F_GETPATH, $0.baseAddress!) }
+            guard found == 0 else { return nil }
+            let parent = bytes.withUnsafeBufferPointer {
+                URL(fileURLWithFileSystemRepresentation: $0.baseAddress!, isDirectory: true, relativeTo: nil)
+            }
+            guard FilesDualPanePlan.directoryIdentity(parent) == expectedFolder else { return nil }
+            return parent.appendingPathComponent(staging.lastPathComponent)
+        }
+        func unstagePrepared() -> URL? {
+            guard let actual = recoveryStage() else { return nil }
+            if isMoved, sourceParentIdentity == nil || FilesDualPanePlan.directoryIdentity(sourceParent) != sourceParentIdentity { return actual }
+            return unstage(actual, move: isMoved, source: job.source)
+        }
         /// What a move to another disk copies: a folder with all that is in it.
         var original: FolderCompare.TreeSignature?
         func failed(_ reason: String) -> (FilesTransferJob.Outcome, URL?, URL?) {
-            let left = unstage(staging, move: isMoved, source: job.source)
-            return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)), nil, left)
+            let left = unstagePrepared()
+            return (.failed(sentence(reason) + (replaces ? " Nothing was replaced." : "") + leftoverNote(left)
+                + (isMoved && left == nil && !exists(job.source) ? " Check the original destination folder for “\(staging.lastPathComponent)”." : "")), nil, left)
         }
         do {
+            guard stillFolder() else { return failed("The destination folder changed.") }
             if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
             if job.move, replaces { isMoved = try rename(job.source, staging) }
             if !isMoved {
@@ -438,31 +537,36 @@ public final class FilesTransferQueue: ObservableObject {
                 try AOMFileCopy.item(at: job.source, to: staging, isCancelled: isCancelled, copied: copied)
             }
         } catch is CancellationError {
-            return (.stopped, nil, unstage(staging, move: false, source: job.source))
+            return (.stopped, nil, unstagePrepared())
         } catch {
             return failed(FilesFileActions.reason(error))
         }
-        if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
+        if isCancelled() { return (.stopped, nil, unstagePrepared()) }
+        guard stillFolder() else { return failed("The destination folder changed while the copy was prepared.") }
         let prepared = job.move && !isMoved ? AOMFileSlot(staging).stamp : nil
         let preparedTree = prepared == nil ? nil : FolderCompare.treeSignature(staging, check: .copy, isCancelled: isCancelled)
-        if isCancelled() { return (.stopped, nil, unstage(staging, move: isMoved, source: job.source)) }
+        if isCancelled() { return (.stopped, nil, unstagePrepared()) }
         if job.move && !isMoved && preparedTree == nil { return failed("The copy could not be fully checked.") }
         if replaces {
             // 7.53.7 (A19): preparing a large item takes time. The item
             // that goes to the Trash must still be the one reviewed.
-            guard FileTools.anyIdentity(destination) == job.reviewedDestination else {
+            guard stillFolder(), FileTools.anyIdentity(destination) == job.reviewedDestination,
+                  !job.isPinnedReview || AOMFileSlot.stamp(destination.path) == job.destinationVersion else {
                 return failed("The file in the destination changed while the copy was prepared.")
             }
             // Replace: the reviewed item goes to the Trash, so Put Back works.
             do { try trash(destination) } catch { return failed(FilesFileActions.reason(error)) }
         }
         do {
+            guard stillFolder() else { throw CocoaError(.fileWriteNoPermission) }
             guard try rename(staging, destination) else { throw CocoaError(.fileWriteUnknown) }
         } catch {
             guard replaces else { return failed(FilesFileActions.reason(error)) }
+            let actual = recoveryStage()
             return (.failed(sentence(FilesFileActions.reason(error))
-                + " The original is in the Trash (Put Back restores it); the new copy is “\(staging.lastPathComponent)” in the same folder."),
-                    nil, staging)
+                + " The original is in the Trash (Put Back restores it)." + leftoverNote(actual)
+                + (actual == nil ? " Check the original destination folder for “\(staging.lastPathComponent)”." : "")),
+                    nil, actual)
         }
         // Moved to another disk: it was copied, and the original goes now, if it
         // is still what was copied.
@@ -470,7 +574,7 @@ public final class FilesTransferQueue: ObservableObject {
             let current = FolderCompare.treeSignature(job.source, check: .original, isCancelled: isCancelled)
             let published = FolderCompare.treeSignature(destination, check: .copy, isCancelled: isCancelled)
             if isCancelled() { return (.stopped, destination, nil) }
-            guard let prepared, AOMFileSlot(destination).stamp?.isCopy(prepared) == true, let preparedTree, published == preparedTree else {
+            guard stillFolder(), let prepared, AOMFileSlot(destination).stamp?.isCopy(prepared) == true, let preparedTree, published == preparedTree else {
                 return (.failed("The copy changed or disappeared. The original was kept."), nil, nil)
             }
             if isCancelled() { return (.stopped, destination, nil) }
@@ -497,7 +601,7 @@ extension FilesTransferQueue {
         // A name has 255 bytes, and a Korean one of 80 letters has 240 of them.
         let name = destination.lastPathComponent
         return destination.deletingLastPathComponent()
-            .appendingPathComponent(".aom-replacing-\(UUID().uuidString.prefix(8))" + (name.utf8.count > 200 ? "" : "-\(name)"))
+            .appendingPathComponent(".aom-replacing-\(UUID().uuidString)" + (name.utf8.count > 200 ? "" : "-\(name)"))
     }
 
     /// Takes a prepared item back: a copy is removed, a move goes back to
