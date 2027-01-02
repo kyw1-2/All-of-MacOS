@@ -190,19 +190,18 @@ enum CaptureActions {
         Task { @MainActor in
             do {
                 let read = try await output.recognize(entry.readImage(), keepsLineBreaks)
-                guard let text = TextCaptureController.worthCopying(read) else {
-                    output.notify("No Text Found", TextCaptureController.nothingFound)
-                    completion?(false)
-                    return
+                let text = try ActionExecutor.copyRecognizedText(read) { text in
+                    try revision.check()
+                    return output.copyText(text)
                 }
-                try revision.check()
-                guard output.copyText(text) else {
-                    completion?(false)
-                    output.notify("Couldn't Copy", "The clipboard could not be updated.")
-                    return
-                }
-                completion?(true)
                 output.notify("Text Copied", "\(text.count) characters")
+                completion?(true)
+            } catch ClipboardStore.StoreError.noText {
+                output.notify("No Text Found", TextCaptureController.nothingFound)
+                completion?(false)
+            } catch let error as ClipboardStore.StoreError {
+                output.notify("Couldn't Copy", error.localizedDescription)
+                completion?(false)
             } catch {
                 output.notify("Text Recognition Failed", error.localizedDescription)
                 completion?(false)

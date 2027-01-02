@@ -1583,11 +1583,11 @@ final class ClipboardStore: ObservableObject {
     }
 
     func copyRecognizedText(entryID: UUID) throws {
-        guard let text = entries.first(where: { $0.id == entryID })?.recognizedText, !text.isEmpty else { throw StoreError.emptySelection }
-        pasteboard.clearContents()
-        let written = pasteboard.setString(text, forType: .string)
-        lastChangeCount = pasteboard.changeCount
-        guard written else { throw StoreError.cannotWrite }
+        guard let entry = entries.first(where: { $0.id == entryID }) else { throw StoreError.emptySelection }
+        try ActionExecutor.copyRecognizedText(entry.recognizedText ?? "") { text in
+            defer { lastChangeCount = pasteboard.changeCount }
+            return AOMPlainText.write(text, to: pasteboard)
+        }
         ClipboardAudioFeedback.copy()
     }
 

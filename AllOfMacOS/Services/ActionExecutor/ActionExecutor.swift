@@ -8,6 +8,15 @@ class ActionExecutor {
     // Hook for testing — when set, actions call this instead of performing real work
     static var onActionExecuted: ((TriggerAction) -> Void)?
 
+    /// OCR sources keep their own recognition options and clipboard revision.
+    /// Only a usable result may reach the writer (including additive copies).
+    @MainActor @discardableResult
+    static func copyRecognizedText(_ value: String, write: (String) throws -> Bool) throws -> String {
+        guard let text = TextCaptureController.worthCopying(value) else { throw ClipboardStore.StoreError.noText }
+        guard try write(text) else { throw ClipboardStore.StoreError.cannotWrite }
+        return text
+    }
+
     // Bind workflow actions to the real frontmost app, including AOM itself.
     // Previously AOM activation redirected input/window actions to the last external app.
     private static func executionWindow() -> WindowManager.Target? {

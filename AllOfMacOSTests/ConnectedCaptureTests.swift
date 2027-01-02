@@ -93,4 +93,52 @@ final class ConnectedCaptureTests: XCTestCase {
         coordinator.endResult(nil)
         XCTAssertEqual(saved, false)
     }
+
+    func testIndexedCaptureCopiesTheSameTextAndLeavesBlankResultsAlone() async throws {
+        let board = NSPasteboard.withUniqueName()
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            board.releaseGlobally()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let store = ClipboardStore(directory: root, pasteboard: board)
+        await store.ready()
+        for (index, text) in ["  one\ntwo\n", " \n "].enumerated() {
+            store.imageRecognitionOverride = { _ in ClipboardImageText.Recognition(text: text, lines: []) }
+            let picture = try capture(width: 4 + index)
+            let entry = await store.createImageItem(picture.image)
+            let id = try XCTUnwrap(entry?.id)
+            await store.finishImageIndexing()
+            let before = board.changeCount
+            if index == 0 {
+                try store.copyRecognizedText(entryID: id)
+            } else {
+                XCTAssertThrowsError(try store.copyRecognizedText(entryID: id)) { error in
+                    XCTAssertEqual(error.localizedDescription, TextCaptureController.nothingFound)
+                }
+                XCTAssertEqual(board.changeCount, before)
+            }
+            XCTAssertEqual(board.string(forType: .string), "one\ntwo")
+        }
+        await store.flush()
+    }
+
+    func testConvertedCaptureReachesShelfAsCompleteCopy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("picture.png")
+        let image = try capture(width: 12).image
+        let png = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        try png.write(to: source)
+        let shelf = FilesShelfStore(directory: root)
+        shelf.add([source])
+        let jpeg = try XCTUnwrap(MediaConverter.imagePresets.first { $0.fileExtension == "jpg" })
+        let saved = try await MediaConverter.convert(source, preset: jpeg)
+        let row = try XCTUnwrap(shelf.add([saved]).first)
+        XCTAssertEqual(shelf.items.count, 2)
+        XCTAssertEqual(row.url.deletingLastPathComponent().path, root.path)
+        XCTAssertEqual(try NSBitmapImageRep(data: Data(contentsOf: row.url))?.pixelsWide, 12)
+        XCTAssertEqual(try Data(contentsOf: source), png)
+    }
 }

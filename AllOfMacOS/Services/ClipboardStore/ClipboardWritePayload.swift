@@ -163,7 +163,11 @@ enum ClipboardWritePayload {
 enum AOMPlainText {
     @discardableResult
     static func write(_ text: @autoclosure () -> String) -> Bool {
-        NSPasteboard.general.clearContents()
-        return NSPasteboard.general.setString(text(), forType: .string)
+        write(text(), to: .general)
+    }
+
+    static func write(_ text: String, to board: NSPasteboard) -> Bool {
+        board.clearContents()
+        return board.setString(text, forType: .string)
     }
 }
