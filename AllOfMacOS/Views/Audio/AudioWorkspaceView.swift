@@ -1,4 +1,5 @@
 import AOMCore
+import Combine
 import SwiftUI
 import AppKit
 import CoreAudio
@@ -33,6 +34,68 @@ enum AudioDeviceGroup: CaseIterable, Hashable {
     }
 }
 
+/// A device task has its own place; global device search deliberately
+/// ignores the chosen task, so a setting is never concealed by navigation.
+enum AudioDeviceArea: String, CaseIterable, Identifiable {
+    case system, sound, microphone, advanced
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .system: "Input & Alerts"
+        case .sound: "Output Effects"
+        case .microphone: "Mic & Listening Safety"
+        case .advanced: "Headphone & Plug-ins"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .system: "mic"
+        case .sound: "slider.vertical.3"
+        case .microphone: "speaker.slash"
+        case .advanced: "headphones"
+        }
+    }
+    var groups: [AudioDeviceGroup] {
+        switch self {
+        case .system: [.input, .alerts]
+        case .sound: [.output]
+        case .microphone: [.mic, .quiet]
+        case .advanced: [.headphones, .effects]
+        }
+    }
+
+    func visibleGroups(matching query: String) -> [AudioDeviceGroup] {
+        query.contains(where: { !$0.isWhitespace }) ? AudioDeviceGroup.matching(query) : groups
+    }
+}
+
+/// Keep microphone states that can affect a call visible outside the
+/// dedicated setup page, without starting another hardware reader.
+private struct AudioMicNotice: View {
+    @ObservedObject private var mic = MicMuteController.shared
+    @ObservedObject private var switches = AOMModuleSwitches.shared
+    @State private var accessibilityTrusted = AOMPermissionCache.accessibilityTrusted
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            if mic.deviceName != nil && mic.canMute && mic.isMuted {
+                AOMNotice(.warning, "Microphone is muted", detail: "Check the current microphone before joining or speaking in a call.") {
+                    Button("Microphone controls", action: open)
+                }
+            }
+            if switches.isOn(.micMute) && mic.pushToTalkEnabled && !accessibilityTrusted {
+                AOMNotice(.warning, "Push to talk needs Accessibility", detail: "The setting is enabled, but it cannot work until macOS permits it.") {
+                    Button("Microphone settings", action: open)
+                }
+            }
+        }
+        .aomPageLifecycle(minimumInterval: 5, onActivate: {
+            if !PresetManager.isUIPreview { accessibilityTrusted = AXIsProcessTrusted() }
+        })
+    }
+}
+
 /// Select just the real alerts row in an isolated UI journey. The service
 /// supplies a failed read there, without running a script or writing defaults.
 private let previewAlertFailure: Bool = {
@@ -53,6 +116,8 @@ struct AudioWorkspaceView: View {
     @Environment(\.aomReduceMotion) private var reduceMotion
     @State private var searchText = ""
     @State private var deviceSearch = previewAlertFailure ? "alerts" : ""
+    @State private var deviceArea: AudioDeviceArea = .system
+    @State private var masterEffectConfigured = false
     @State private var pageVisible = false
     @State private var metering = false
     @State private var expiry: TimeInterval = 0
@@ -91,9 +156,9 @@ struct AudioWorkspaceView: View {
     private var layout: AudioMixerLayout {
         if Self.previewFlags.contains("--aom-preview-audio-channels") { return .channels }
         if !Self.previewFlags.isDisjoint(with: ["--aom-preview-compact-audio", "--aom-preview-audio-effects"]) { return .rows }
-        if let choice = AudioMixerLayout(rawValue: savedLayout) { return choice }
-        if prefersChannels { return .channels }
-        return service.soundEnabled ? .lines : .rows
+        // Preserve the existing explicit sound-line CI journey.
+        if Self.previewFlags.contains("--aom-preview-mix-on") { return .lines }
+        return AudioMixerLayout.initial(saved: savedLayout, prefersChannels: prefersChannels)
     }
 
     private var layoutSelection: Binding<AudioMixerLayout> {
@@ -163,8 +228,13 @@ struct AudioWorkspaceView: View {
         }
         .onChange(of: devicesShown) { _, shown in
             if !shown { reconcileSelection(ids) }
+            else if pageVisible { masterEffectConfigured = SharedOutputRenderer.shared.masterEffect != nil }
         }
         .onChange(of: needsLevels) { _, needed in updateMeter(pageVisible && needed) }
+        .onReceive(NotificationCenter.default.publisher(for: SharedOutputRenderer.masterEffectDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+                if pageVisible && devicesShown { masterEffectConfigured = SharedOutputRenderer.shared.masterEffect != nil }
+            }
         .modifier(AudioRecentExpiry(deadline: pageVisible && !devicesShown && searchText.isEmpty
                                     ? service.nextRecentExpiry(at: now) : nil) { expiry = $0 })
         .aomPage("Audio")
@@ -190,6 +260,7 @@ struct AudioWorkspaceView: View {
             pageVisible = visible
             updateMeter(visible && needsLevels)
             guard visible else { return }
+            if devicesShown { masterEffectConfigured = SharedOutputRenderer.shared.masterEffect != nil }
             if refreshClock.remaining(of: Self.refreshInterval) == 0 {
                 refreshClock.mark()
                 service.refresh()
@@ -337,14 +408,16 @@ struct AudioWorkspaceView: View {
 
     private var mixSwitch: some View {
         AOMModuleToggle(title: "App mixing", symbol: "slider.vertical.3", isOn: updates.binding(\.soundEnabled))
+            .accessibilityLabel("Enable app mixing")
             .help(service.soundEnabled ? "Turn off app audio processing" : "Apply saved app levels, outputs and effects")
             .aomCoachAnchor("audio.mixing")
     }
 
     private var mixerStatus: AOMStatus? {
         guard service.isSupported else { return AOMStatus("Unavailable", tone: .warning) }
-        guard service.soundEnabled else { return nil }
-        return AOMStatus("Mixing on", tone: .success)
+        guard service.soundEnabled else { return AOMStatus("Mixing off", tone: .neutral) }
+        // This is a preference, not a claim about where sound actually plays.
+        return AOMStatus("Mixing enabled", tone: .neutral)
     }
 
     /// One line: the state in words, then what it is doing.
@@ -355,7 +428,8 @@ struct AudioWorkspaceView: View {
         let applied = service.apps.reduce(into: 0) { count, app in
             if outputs.status(for: app, enabled: true) == .applied { count += 1 }
         }
-        return "\(playing) playing · \(applied) with settings applied"
+        return playing == 0 ? "No apps are playing · \(applied) with a confirmed mix"
+            : "\(playing) playing · \(applied) with settings applied"
     }
 
     private var namesTools: Bool { availableWidth >= 1040 }
@@ -424,65 +498,120 @@ struct AudioWorkspaceView: View {
     // MARK: Work areas
 
     private func deskBar(count: Int) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AOMSpace.x2) {
-                workTabs
-                Spacer(minLength: AOMSpace.x1)
-                mixerOptions(count: count)
-            }
-            // 9.14: the count goes before the row breaks in two.
-            HStack(spacing: AOMSpace.x2) {
-                workTabs
-                Spacer(minLength: AOMSpace.x1)
-                mixerOptions(count: 0)
-            }
-            VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                workTabs
-                HStack(spacing: AOMSpace.x2) { mixerOptions(count: count) }
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
+            workTabs
+            if !devicesShown && service.isSupported {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: AOMSpace.x3) {
+                        appCount(count)
+                        Spacer(minLength: AOMSpace.x2)
+                        layoutPicker
+                        appScopeAndAdd
+                    }
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        HStack(spacing: AOMSpace.x2) {
+                            appCount(count)
+                            Spacer(minLength: AOMSpace.x2)
+                            layoutPicker
+                        }
+                        appScopeAndAdd
+                    }
+                }
             }
         }
     }
 
     private var workTabs: some View {
         AOMWorkTabs("Audio controls", selection: $devicesShown,
-                    [(false, "Mixer", "slider.horizontal.3"), (true, "Devices & Effects", "hifispeaker")])
-            .help("Switch between app volumes and your audio devices without losing either search")
+                    [(false, "App Mixer", "slider.horizontal.3"), (true, "Devices & Settings", "hifispeaker")])
+            .help("App Mixer changes individual apps. Devices & Settings controls input, output effects and listening safety.")
     }
 
-    @ViewBuilder private func mixerOptions(count: Int) -> some View {
-            if !devicesShown && service.isSupported {
-                if count > 0 {
-                    Text(count == 1 ? "1 app" : "\(count) apps")
-                        .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
-                        .lineLimit(1)
+    private func appCount(_ count: Int) -> some View {
+        Text(count == 1 ? "1 app" : "\(count) apps")
+            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+            .lineLimit(1)
+            .accessibilityLabel(count == 1 ? "One listed app" : "\(count) listed apps")
+    }
+
+    private var layoutPicker: some View {
+        AOMSegmented("Mixer layout", selection: layoutSelection) {
+            ForEach(AudioMixerLayout.allCases) { Text($0.short).tag($0).accessibilityLabel($0.title) }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("List, sound lines or channel strips. Narrow windows always show the list.")
+    }
+
+    private var appScopeAndAdd: some View {
+        HStack(spacing: AOMSpace.x2) {
+            AudioMixerScopePicker(scope: updates.binding(\.appScope))
+            Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
+                .help("Add an application to Favorites")
+                .accessibilityLabel("Add application to Favorites")
+        }
+    }
+
+    private var settingsNavigation: some View {
+        let filtered = deviceSearch.contains(where: { !$0.isWhitespace })
+        return AOMScopeBar(items: AudioDeviceArea.allCases.map {
+            AOMScopeItem(id: $0.rawValue, title: $0.title, symbol: $0.symbol)
+        }, selection: Binding(get: { filtered ? "" : deviceArea.rawValue }, set: { chosen in
+            guard let area = AudioDeviceArea(rawValue: chosen) else { return }
+            deviceArea = area
+            deviceSearch = ""
+        }), accessibilityLabel: "Device settings category", wrapsLabels: true)
+    }
+
+    /// Enabled output controls still report their real reach when their
+    /// editing section isn't selected. This never enumerates plug-ins.
+    @ViewBuilder private func effectSummary(excluding matches: [AudioDeviceGroup], filtered: Bool) -> some View {
+        let sound = AudioEffectReach.Sound(service, outputs: outputs)
+        let effects: [(title: String, effect: AudioEffectReach.Effect, enabled: Bool)] = [
+            ("Magic Boost", .magicBoost, service.allAppsBoostEnabled),
+            ("Output equalizer", .equalizer, service.eqEnabled),
+            ("Audio Unit", .audioUnit, masterEffectConfigured)
+        ]
+        let enabled = effects.filter { item in
+            guard item.enabled else { return false }
+            let group: AudioDeviceGroup = item.effect == .audioUnit ? .effects : .output
+            guard !matches.contains(group) else { return false }
+            // During a search keep only problems from other tasks, not
+            // unrelated working settings that would obscure the results.
+            return !filtered || AudioEffectReach.state(item.effect, isOn: true, sound: sound).kind == .failed
+        }
+        if !enabled.isEmpty {
+            AOMSection("Enabled output effects", detail: "What reaches the current sound") {
+                ForEach(enabled.indices, id: \.self) { index in
+                    let effect = enabled[index]
+                    VStack(alignment: .leading, spacing: AOMSpace.x1) {
+                        Text(effect.title).aomText(AOMFont.body.weight(.medium), AOMColor.text)
+                        AOMStateLine(state: AudioEffectReach.state(effect.effect, isOn: effect.enabled, sound: sound))
+                    }
+                    .padding(.horizontal, AOMSpace.rowInset)
+                    .padding(.vertical, AOMSpace.x2)
+                    if index < enabled.count - 1 { AOMRowDivider(inset: AOMSpace.rowInset) }
                 }
-                AOMSegmented("Mixer layout", selection: layoutSelection) {
-                    ForEach(AudioMixerLayout.allCases) { Text($0.short).tag($0).accessibilityLabel($0.title) }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .help("Sound lines, a list or channel strips. Narrow windows always show the list.")
-                AudioMixerScopePicker(scope: updates.binding(\.appScope))
-                Button { pickAndAddApplication() } label: { Label("Add App…", systemImage: "plus") }
-                    .labelStyle(.iconOnly)
-                    .help("Add an application to Favorites")
             }
+        }
     }
 
-    /// Advanced controls are only instantiated on demand. In particular,
-    /// opening the mixer or looking up a mic shortcut never enumerates AUs.
+    /// Device task navigation is always visible. Searching looks across every
+    /// task; a plug-in list only loads in its own task or a matching search.
     @ViewBuilder private var devicesContent: some View {
-        let matches = AudioDeviceGroup.matching(deviceSearch)
+        let filtered = deviceSearch.contains(where: { !$0.isWhitespace })
+        let matches = deviceArea.visibleGroups(matching: deviceSearch)
+        settingsNavigation
+        effectSummary(excluding: matches, filtered: filtered)
+        if !matches.contains(.mic) {
+            AudioMicNotice { deviceArea = .microphone; deviceSearch = "" }
+        }
         if matches.isEmpty {
             AOMInlineEmpty(symbol: "magnifyingglass", message: "No audio setting matches “\(deviceSearch)”.",
                            actionTitle: "Clear Filter") { deviceSearch = "" }
         } else {
-            if matches.contains(.output) {
-                AOMSection(service.soundEnabled ? "Output Effects" : "Saved Effects · System balance stays live") {
-                    OutputBoostRow()
-                    OutputEffectsPanel()
-                }
-            }
+            // Inputs and alerts are the everyday macOS sound settings. Put
+            // them before saved processing, which may not affect this output.
             if matches.contains(.input) || matches.contains(.alerts) {
                 AOMSection("System Devices") {
                     if matches.contains(.input) { InputDeviceRow() }
@@ -492,17 +621,30 @@ struct AudioWorkspaceView: View {
                     if matches.contains(.alerts) { SoundEffectsRow() }
                 }
             }
+            if matches.contains(.output) {
+                AOMSection(service.soundEnabled ? "Output Effects" : "Saved Effects · System balance stays live") {
+                    OutputBoostRow()
+                    OutputEffectsPanel()
+                }
+            }
             if matches.contains(.mic) { MicMuteSection() }
-            if matches.contains(.headphones) { HeadphoneEQCard().disabled(!service.soundEnabled) }
+            if matches.contains(.quiet) { AudioQuietSections() }
+            if matches.contains(.headphones) { HeadphoneEQCard(mainPlayback: service.apps, mainMixing: service.soundEnabled).disabled(!service.soundEnabled) }
             if matches.contains(.effects) {
                 if service.soundEnabled {
                     AudioUnitEffectCard()
                 } else {
-                    Text("Enable mixing to edit Audio Unit effects.")
-                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                    AOMSection("Audio Unit Effect", footer: "Settings are kept. Enable App Mixing to edit or hear a selected effect.") {
+                        if masterEffectConfigured {
+                            AudioEffectReachLine(effect: .audioUnit, isOn: true)
+                                .padding(AOMSpace.rowInset)
+                        } else {
+                            Text("No effect selected").aomText(AOMFont.callout, AOMColor.textGuide)
+                                .padding(AOMSpace.rowInset)
+                        }
+                    }
                 }
             }
-            if matches.contains(.quiet) { AudioQuietSections() }
         }
     }
 
@@ -622,6 +764,13 @@ struct AudioWorkspaceView: View {
 enum AudioMixerLayout: String, CaseIterable, Identifiable {
     case lines, rows, channels
     var id: String { rawValue }
+
+    /// A fresh desk is a list. Every explicit stored choice, including the
+    /// legacy Channels preference, still wins and is never silently written.
+    static func initial(saved: String, prefersChannels: Bool) -> Self {
+        if let chosen = Self(rawValue: saved) { return chosen }
+        return prefersChannels ? .channels : .rows
+    }
 
     var title: String {
         switch self {

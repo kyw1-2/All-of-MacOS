@@ -105,20 +105,23 @@ extension SettingsCatalog {
     }
 
     private static func agentLimitItems() -> [SettingItem] {
-        let group = "Agent Limits", words = AOMExtra.agentLimits.keywords
+        let group = "Usage and Accounts", advanced = "Usage Updates"
+        let words = AOMExtra.agentLimits.keywords
         return [
-            switchRow(.agentLimits, group: group, help: "AOM checks available commands and local usage records. The ring shows the most used limit. A broken outline means a reading is unavailable or old. Hover for details. To update Claude after replies, connect the desktop app below. AOM reads no password or token."),
-            row("agentLimitsNow", .ai, group, "Used so far", "Each limit, when it begins anew, and when it runs out at this pace", words) {
-                AOMExtraOptions(.agentLimits) { AgentLimitsRows() }
-            },
-            row("agentLimitsClaudeApp", .ai, group, "Claude’s desktop app", "Tells the percentages while you work in the app", words + ["claude desktop", "extension", "connect", "클로드 앱", "연결"]) {
-                AOMExtraOptions(.agentLimits) { ClaudeAppRow() }
-            },
-            row("agentLimitsStatusLine", .ai, group, "Claude Code’s status line", "Tells the percentages while you work in Terminal", words + ["statusline", "상태 줄"]) {
-                AOMExtraOptions(.agentLimits) { AgentStatusLineRow() }
+            switchRow(.agentLimits, group: group, help: "Track the limits reported by your agents. A reading can be old or unavailable; AOM reads no password or token."),
+            row("agentLimitsNow", .ai, group, "Manage Accounts", "Current agent accounts, saved accounts and reported usage", words + ["codex accounts", "switch codex account", "account profiles", "계정 변경", "코덱스 계정 관리"]) {
+                // The view itself keeps instructions and scope labels readable
+                // when tracking is off. It still gates every account action.
+                AgentLimitsRows()
             },
             row("agentLimitsAlerts", .ai, group, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", words) {
                 toggle(.agentLimits, "Say when little is left", "At 70% and 90%, at the limit, and when it begins anew", key: AgentLimitsMonitor.alertsKey, usual: true)
+            },
+            row("agentLimitsClaudeApp", .ai, advanced, "Claude’s desktop app", "Update after Claude Code replies in the app", words + ["claude desktop", "extension", "connect", "클로드 앱", "연결"]) {
+                AOMExtraOptions(.agentLimits) { ClaudeAppRow() }
+            },
+            row("agentLimitsStatusLine", .ai, advanced, "Claude Code’s status line", "Update after replies in Terminal", words + ["statusline", "상태 줄"]) {
+                AOMExtraOptions(.agentLimits) { AgentStatusLineRow() }
             },
         ]
     }

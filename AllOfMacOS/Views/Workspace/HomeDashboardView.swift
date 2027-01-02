@@ -38,7 +38,7 @@ struct AOMHomeView: View {
     /// What the measured width of the content column allows.
     @State private var fit = AOMTodayLayout(width: 1000)
     /// Today or All Tools; remembered.
-    @AppStorage("AOMWorkspaceShowsNow") private var savedToday = true
+    @AppStorage(AOMWorkspaceDestination.key) private var savedToday = true
 #if DEBUG || AOM_INTERNAL_PREVIEWS
     // A preview must not write its choice into the user's preferences or the
     // next window's fixture.
@@ -73,42 +73,26 @@ struct AOMHomeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                if showsToday { today(hero) } else { allTools }
+        VStack(spacing: 0) {
+            workspaceBar
+            AOMDivider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+                    if showsToday { today(hero) } else { allTools }
+                }
+                .frame(maxWidth: AOMSize.contentMaxWidth, alignment: .leading)
+                .onGeometryChange(for: AOMTodayLayout.self, of: { AOMTodayLayout(width: $0.size.width) }) { fit = $0 }
+                .padding(.horizontal, AOMSpace.pageMargin)
+                .padding(.top, AOMSpace.pageTop)
+                .padding(.bottom, AOMSpace.x6)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: AOMSize.contentMaxWidth, alignment: .leading)
-            // Only what the width decides (9.2, re-review 15-19): as a number
-            // it drew the page again for every point of a window resize.
-            .onGeometryChange(for: AOMTodayLayout.self, of: { AOMTodayLayout(width: $0.size.width) }) { fit = $0 }
-            .padding(.horizontal, AOMSpace.pageMargin)
-            .padding(.top, AOMSpace.pageTop)
-            .padding(.bottom, AOMSpace.x6)
-            .frame(maxWidth: .infinity)
+            .scrollIndicators(.automatic)
+            .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
+            .aomScrollEdge()
         }
-        .scrollIndicators(.automatic)
-        .defaultScrollAnchor(AOMPreviewHooks.scrollAnchor)
-        .aomScrollEdge()
         .aomPageGround()
         .aomPageToolbar {
-            // 7.21 (HIG Segmented controls: "use a segmented control to switch
-            // views in a toolbar"): where Finder keeps its own.
-            ToolbarItem(placement: .primaryAction) {
-                Picker("Today view", selection: Binding(get: { showsToday }, set: { showsToday = $0 })) {
-                    Text("Today").tag(true)
-                    Text("All Tools").tag(false)
-                }
-                .aomToolbarSegments().labelsHidden().fixedSize()
-                .help("Today: what is on, next and waiting. All Tools: every page and utility.")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { showsCustomize = true } label: {
-                    Label("Customize", systemImage: "slider.horizontal.3").aomToolbarName(true)
-                }
-                .help("Choose what Today shows and the order of its quick actions")
-                .accessibilityLabel("Customize Today")
-                .aomCoachAnchor("home.customize")
-            }
             ToolbarItem(placement: .primaryAction) {
                 Button(action: newAutomation) { Label("New Automation", systemImage: "plus") }
                     .help("New Automation (⌘N)")
@@ -142,6 +126,30 @@ struct AOMHomeView: View {
             await access.follow()
         }
         .aomToast(toast)
+    }
+
+    /// A stable mode control that is available even when the sidebar is
+    /// hidden in a narrow window. Customize is specific to the Today surface.
+    private var workspaceBar: some View {
+        HStack(spacing: AOMSpace.x3) {
+            Picker("Workspace", selection: Binding(get: { AOMWorkspaceDestination(showingToday: showsToday) },
+                                                    set: { showsToday = $0 == .today })) {
+                ForEach(AOMWorkspaceDestination.allCases, id: \.self) { mode in Text(mode.title).tag(mode) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer(minLength: 0)
+            if showsToday {
+                Button { showsCustomize = true } label: { Label("Customize Today", systemImage: "slider.horizontal.3") }
+                    .buttonStyle(AOMSoftButtonStyle())
+                    .aomCoachAnchor("home.customize")
+                    .help("Choose what Today shows and reorder quick actions")
+            } else {
+                Button { focusDirectorySearch = true } label: { Label("Find a Tool", systemImage: "magnifyingglass") }
+                    .buttonStyle(AOMSoftButtonStyle()).help("Search only this directory (⌘F)")
+            }
+        }
+        .padding(.horizontal, AOMSpace.pageMargin)
+        .padding(.vertical, AOMSpace.x2)
     }
 
 #if DEBUG || AOM_INTERNAL_PREVIEWS
@@ -191,7 +199,7 @@ struct AOMHomeView: View {
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
         return AOMTodaySection(fit: fit, shows: layout.shows, hasLive: stores.value.recording || !running.isEmpty,
-                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
+                               blocker: blocker(hero), statusText: hero.sentence, fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
                                openPage: { appState.selectedMainTab = $0 }, newAutomation: newAutomation,
                                customize: { showsCustomize = true }, say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }
@@ -277,12 +285,10 @@ struct AOMHomeView: View {
                                retry: { Task { await clipboard.retrySavingNow() } })
             })
         }
-        if !hero.isBlocked {
-            for permission in access.missing {
-                found.append(AOMTodayNote(id: "permission.\(permission.rawValue)", symbol: "hand.raised.fill", tint: .orange,
-                                          title: "\(permission.shortTitle) is off", detail: permission.attentionReason,
-                                          button: "Allow…") { _ = permission.openSettings() })
-            }
+        for permission in hero.additionalPermissions(access.missing) {
+            found.append(AOMTodayNote(id: "permission.\(permission.rawValue)", symbol: "hand.raised.fill", tint: .orange,
+                                      title: "\(permission.shortTitle) is off", detail: permission.attentionReason,
+                                      button: "Allow…") { _ = permission.openSettings() })
         }
         for module in AOMModule.allCases {
             guard let text = state.attention[module] else { continue }
@@ -400,7 +406,7 @@ struct AOMHomeView: View {
     private func pinTile(_ trigger: Trigger) -> some View {
         let command = WorkspacePinnedCommand(trigger)
         return AOMTodayActionTile(title: trigger.displayName, symbol: trigger.actions.first?.actionType.iconName ?? "bolt.fill",
-                                  tint: AOMColor.text, active: command.canRun,
+                                  tint: AOMColor.text, active: command.canRun, verb: command.canRun ? "Run" : "Open",
                                   note: command.shortcut ?? (command.canRun ? "Run" : "Open to edit"),
                                   state: runStates[trigger.id] ?? .idle,
                                   // A long name takes the line the keys stand on: they are here as well.
@@ -506,17 +512,9 @@ struct AOMHomeView: View {
 
     // MARK: All Tools
 
-    @ViewBuilder private var allTools: some View {
+    private var allTools: some View {
         AOMFeatureDirectory(open: { appState.selectedMainTab = $0 }, query: $directoryQuery, scope: $directoryScope,
                             focusSearch: $focusDirectorySearch, openUtility: openUtility)
-        if directoryScope == .all, directoryQuery.trimmingCharacters(in: .whitespaces).isEmpty {
-            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                AOMSectionTitle("Utilities")
-                AOMDirectoryGrid { ForEach(AOMUtilityLink.all) { AOMDirectoryRow(link: $0, open: openUtility) } }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Utilities")
-        }
     }
 
     private func openUtility(_ link: AOMUtilityLink) {
@@ -565,6 +563,13 @@ enum WorkspaceHeroState: Equatable {
 #endif
 
     var isBlocked: Bool { if case .blocked = self { return true }; return false }
+
+    /// The top blocker already exposes its own permission action. Other
+    /// missing permissions remain visible and actionable without another visit.
+    func additionalPermissions(_ missing: [AOMPermission]) -> [AOMPermission] {
+        if case .blocked(let first, _) = self { return missing.filter { $0 != first } }
+        return missing
+    }
 
     var sentence: String {
         switch self {

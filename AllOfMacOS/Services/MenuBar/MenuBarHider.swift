@@ -609,7 +609,7 @@ final class MenuBarHider: NSObject {
                 }
             }
             if !quiet, !MenuBarSectionStore.all.values.contains(where: { $0 != .shown }) {
-                GestureHUD.shared.show(title: "Nothing to Hide Yet", detail: "Drag icons to Hidden in Menu Bar › Layout.")
+                GestureHUD.shared.show(title: "Nothing to Hide Yet", detail: "Select an icon and move it to Hidden in Menu Bar › Arrange Icons.")
             }
             return
         }

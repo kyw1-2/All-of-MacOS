@@ -156,11 +156,7 @@ struct AOMMainShell<Content: View>: View {
         if drawerOpen, #available(macOS 26.0, *) {
             ToolbarSpacer(.fixed)
         }
-        if #available(macOS 15.0, *) {
-            diagnosticsToolbarItem.hidden(!drawerOpen)
-        } else if drawerOpen {
-            diagnosticsToolbarItem
-        }
+        diagnosticsToolbarItem
     }
 
     private func launcherToolbarItem(keys: String) -> some ToolbarContent {
@@ -179,10 +175,15 @@ struct AOMMainShell<Content: View>: View {
 
     private var diagnosticsToolbarItem: some ToolbarContent {
         ToolbarItem(placement: .automatic) {
-            Button(action: closeDrawer) {
-                Label(AOMDiagnosticsNames.close, systemImage: "xmark").labelStyle(.iconOnly)
+            Button {
+                if drawerOpen { closeDrawer() } else { showLog = true }
+            } label: {
+                Label(drawerOpen ? AOMDiagnosticsNames.close : "Diagnostics",
+                      systemImage: drawerOpen ? "xmark" : "waveform.path.ecg")
+                    .aomToolbarName(true)
             }
-            .help(AOMDiagnosticsNames.close)
+            .help(drawerOpen ? AOMDiagnosticsNames.close : "Open the diagnostics console")
+            .accessibilityLabel(drawerOpen ? AOMDiagnosticsNames.close : "Open Diagnostics")
         }
     }
 
@@ -242,10 +243,13 @@ private struct AOMSidebarHost: View {
 private struct AOMShellTitle: ViewModifier {
     @ObservedObject private var navigation = AOMNavigation.shared
     @ObservedObject private var subtitles = AOMToolbarSubtitles.shared
+    @AppStorage(AOMWorkspaceDestination.key) private var homeToday = true
+
+    private var homeTitle: String { AOMWorkspaceDestination.visible(showingToday: homeToday).title }
 
     func body(content: Content) -> some View {
         content
-            .navigationTitle(navigation.selected.title)
+            .navigationTitle(navigation.selected == .home ? homeTitle : navigation.selected.title)
             .navigationSubtitle(subtitles.values[navigation.selected] ?? "")
             .modifier(AOMBareToolbar())
     }
@@ -271,6 +275,8 @@ final class AOMToolbarSubtitles: ObservableObject {
 @MainActor
 final class AOMSidebarSelection {
     private var revision: UInt64 = 0
+
+    func invalidate() { revision &+= 1 }
 
     func request(_ next: AOMMainTab?, from source: AOMMainTab,
                  in navigation: AOMNavigation) -> (@MainActor () -> Void)? {
@@ -477,7 +483,7 @@ struct AOMSidebarLauncher: View {
             HStack(spacing: AOMSpace.x1 + AOMSpace.x0_5) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 // 9.16: this one looks everywhere; a page's own field names its list.
-                Text("Search Everything").foregroundStyle(.aomGuide).lineLimit(1)
+                Text("Search Mac").foregroundStyle(.aomGuide).lineLimit(1)
                 Spacer(minLength: 0)
                 Text(keys).font(AOMFont.callout).foregroundStyle(.aomGuide).lineLimit(1).accessibilityHidden(true)
             }
@@ -570,8 +576,8 @@ struct AOMShellCommandMenus: Commands {
     @AppStorage(AOMListRows.key) private var compactRows = false
     @AppStorage(AOMSidebarDensity.key) private var compactSidebar = false
     @AppStorage(AOMSidebarDensity.railKey) private var railSidebar = false
-    @AppStorage(AOMSidebarContent.key) private var sidebarContent = true
-    @AppStorage(AOMSidebarFirstPages.allKey) private var allPages = false
+    @AppStorage(AOMSidebarContent.key) private var sidebarContent = AOMSidebarContent.showsByDefault
+    @AppStorage(AOMSidebarFirstPages.allKey) private var allPages = AOMSidebarFirstPages.showsAllByDefault
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {

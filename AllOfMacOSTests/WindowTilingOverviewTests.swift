@@ -3,6 +3,15 @@ import XCTest
 @testable import AllOfMacOS
 
 final class WindowTilingOverviewTests: XCTestCase {
+    @MainActor func testManagementWorkAreasExposeControlsAndBoundTheWindowList() {
+        let workAreas = ModernWindowSnappingView.Placement.allCases
+        XCTAssertEqual(workAreas, [.windows, .zones, .front, .controls])
+        XCTAssertEqual(Set(workAreas.map(\.title)).count, 4)
+        XCTAssertTrue(workAreas.allSatisfy { !$0.detail.isEmpty })
+        XCTAssertFalse(AOMDeskWindowList.needsScrolling(rows: 6))
+        XCTAssertTrue(AOMDeskWindowList.needsScrolling(rows: 7))
+    }
+
     func testConfiguredIsNotListeningUntilTheMonitorIsActuallyReady() {
         for global in [false, true] {
             for drag in [false, true] {

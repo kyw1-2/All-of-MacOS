@@ -30,6 +30,8 @@ struct TextActionsPage: View {
     @State private var sample: TextActionsPreviewSample = .text
     @State private var readOnlySample = false
     @State private var showsPreview = true
+    @State private var actionQuery = ""
+    @FocusState private var actionSearchFocused: Bool
     /// 7.36: a sample picked on the stage wins over the one that suits the
     /// selected action, until another item is selected.
     @State private var sampleChosen = false
@@ -39,6 +41,15 @@ struct TextActionsPage: View {
 
     private var settings: TextActionsSettings { preferences.settings }
     private var previewAvailable: Bool { selection == nil || selection == .bar || selectedAction != nil }
+    private var isFiltering: Bool { !actionQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var visibleActions: [TextActionsSettings.Action] {
+        settings.actions.filter { Self.matches($0.id, query: actionQuery) }
+    }
+
+    static func matches(_ id: TextActionID, query: String) -> Bool {
+        let text = "\(id.title) \(id.detail) \(id.rawValue)"
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains(String($0)) }
+    }
 
     var body: some View {
         // 7.36 (docs/AOM-7.33-Redesign-Spec-KO.md §10): the sample sentence
@@ -46,7 +57,7 @@ struct TextActionsPage: View {
         // chosen item's settings open under it. The list keeps the actions,
         // their order and the excluded apps.
         AOMListDetail(listWidth: $listWidth, showsInspector: .constant(false), narrowInspector: .inDetail) {
-            AOMListColumn(rows: { list }, footer: { barSettings })
+            AOMListColumn(header: { actionSearch }, rows: { list }, footer: { barSettings })
         } detail: {
             // 7.36 (frontend-design: hierarchy): the page's title and band
             // first, the stage right under it — not above the band.
@@ -60,18 +71,23 @@ struct TextActionsPage: View {
         .aomPageToolbar {
             ToolbarItem(placement: .automatic) {
                 Menu {
-                    Toggle("Show Sample Preview", isOn: $showsPreview).disabled(!previewAvailable)
-                    Divider()
                     Button("Turn On Every Action") { setAll(on: true) }
                     Button("Restore the Default Actions") { restoreDefaults() }
                 } label: {
-                    Label("Text Actions Options", systemImage: "slider.horizontal.3")
+                    Label("Manage Actions", systemImage: "slider.horizontal.3")
                 }
-                .help("Text Actions Options")
+                .help("Enable every action or restore the default action order and choices")
             }
         }
         .task { previewSetup() }
-        .onChange(of: selection) { _, _ in sampleChosen = false }
+        .aomPageFocusedSceneValue(\.pageFind, AOMPageFind { actionSearchFocused = true })
+        .onChange(of: selection) { _, _ in
+            sampleChosen = false
+            if let id = selectedAction, !Self.matches(id, query: actionQuery) { actionQuery = "" }
+        }
+        .onChange(of: isFiltering) { _, filtering in
+            if filtering { dropTarget = nil }
+        }
     }
 
     private var previewPane: some View {
@@ -90,6 +106,26 @@ struct TextActionsPage: View {
     }
 
     // MARK: List
+
+    private var actionSearch: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+            TextField("Find an action", text: $actionQuery)
+                .aomSearchBox($actionQuery)
+                .focused($actionSearchFocused)
+                .accessibilityLabel("Find a Text Action by name or function")
+                .onSubmit {
+                    if visibleActions.count == 1 {
+                        selection = .action(visibleActions[0].id)
+                        actionSearchFocused = false
+                    }
+                }
+            if isFiltering {
+                Text("\(visibleActions.count) of \(settings.actions.count) actions · clear search to reorder")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 
     private var list: some View {
         ScrollViewReader { proxy in
@@ -112,7 +148,11 @@ struct TextActionsPage: View {
             // 7.46: the actions are the content, so they lead; the bar's
             // settings, the excluded apps and the click hints are secondary.
             Section("Actions") {
-                ForEach(settings.actions) { action in
+                if visibleActions.isEmpty {
+                    AOMInlineEmpty(symbol: "magnifyingglass", message: "No matching actions.",
+                                   actionTitle: "Clear Search") { actionQuery = ""; actionSearchFocused = true }
+                }
+                ForEach(visibleActions) { action in
                     AOMListRow(action.id.title, dimmed: !action.isOn) {
                         AOMToolGlyph(action.id.symbol, active: action.isOn)
                     } trailing: {
@@ -123,13 +163,15 @@ struct TextActionsPage: View {
                             .controlSize(.small)
                             .accessibilityLabel("Include \(action.id.title) on the Selection Bar")
                             .help(action.isOn ? "Leave \(action.id.title) off the bar" : "Put \(action.id.title) on the bar")
-                        Image(systemName: "line.3.horizontal")
-                            .foregroundStyle(AOMColor.textSecondary)
-                            .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
-                            .contentShape(Rectangle())
-                            .draggable("\(dragScope.uuidString):\(action.id.rawValue)")
-                            .help("Drag to reorder; Option–Up or Option–Down also moves the selected action")
-                            .accessibilityHidden(true)
+                        if !isFiltering {
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(AOMColor.textSecondary)
+                                .frame(width: AOMIcon.hitArea, height: AOMIcon.hitArea)
+                                .contentShape(Rectangle())
+                                .draggable("\(dragScope.uuidString):\(action.id.rawValue)")
+                                .help("Drag to reorder; Option–Up or Option–Down also moves the selected action")
+                                .accessibilityHidden(true)
+                        }
                     }
                     .help(Self.rowDetail(action) ?? action.id.detail)
                     .accessibilityHint(action.id.detail)
@@ -143,10 +185,10 @@ struct TextActionsPage: View {
                     }
                     .aomDropTarget(dropTarget == action.id, radius: AOMRadius.well)
                     .dropDestination(for: String.self) { values, location in
-                        guard values.count == 1, let payload = values.first else { return false }
+                        guard !isFiltering, values.count == 1, let payload = values.first else { return false }
                         return drop(payload, at: action.id, after: location.y > AOMSize.rowSingle / 2)
                     } isTargeted: { targeted in
-                        if targeted { dropTarget = action.id }
+                        if targeted && !isFiltering { dropTarget = action.id }
                         else if dropTarget == action.id { dropTarget = nil }
                     }
                     .tag(TextActionsPageItem.action(action.id))
@@ -231,7 +273,10 @@ struct TextActionsPage: View {
                 AOMIconButton("arrow.down", label: "Move Down") { moveSelected(by: 1) }
                     .disabled(!canMoveSelected(by: 1))
                 Spacer(minLength: 0)
-                if selectedAction != nil {
+                if isFiltering {
+                    Button("Clear Search") { actionQuery = ""; actionSearchFocused = true }
+                        .buttonStyle(AOMSoftButtonStyle())
+                } else if selectedAction != nil {
                     Text("Reorder  ⌥↑  ⌥↓")
                         .help("Move the selected action up or down")
                 } else {
@@ -275,13 +320,13 @@ struct TextActionsPage: View {
     private var detail: some View {
         switch selection ?? .bar {
         case .bar:
-            TextActionsBarDetail(settings: $preferences.settings, stage: shownStage)
+            TextActionsBarDetail(settings: $preferences.settings, stage: shownStage, showsPreview: $showsPreview)
         case .excludedApps:
             TextActionsExcludedAppsDetail(settings: $preferences.settings)
         case .clickHints:
             ClickHintsDetail()
         case .action(let id):
-            TextActionDetail(id: id, settings: $preferences.settings, stage: shownStage)
+            TextActionDetail(id: id, settings: $preferences.settings, stage: shownStage, showsPreview: $showsPreview)
                 .id(id)
         }
     }
@@ -327,11 +372,12 @@ struct TextActionsPage: View {
     }
 
     private func canMove(_ id: TextActionID, by offset: Int) -> Bool {
-        guard let index = settings.actions.firstIndex(where: { $0.id == id }) else { return false }
+        guard !isFiltering, let index = settings.actions.firstIndex(where: { $0.id == id }) else { return false }
         return settings.actions.indices.contains(index + offset)
     }
 
     private func move(_ id: TextActionID, by offset: Int) {
+        guard canMove(id, by: offset) else { return }
         change("Move Action") { $0.moveAction(id, by: offset) }
     }
 

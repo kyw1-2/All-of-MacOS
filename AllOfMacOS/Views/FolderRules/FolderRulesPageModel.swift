@@ -32,7 +32,15 @@ final class FolderRulesPageModel: ObservableObject {
     @Published var editingNewRule: UUID?
     /// The engine's version of `draft` when it was loaded.
     private(set) var draftBase: FolderRule?
-    @Published var preview: FolderRulePreview? { didSet { prunePicked() } }
+    @Published var preview: FolderRulePreview? {
+        didSet {
+            // Presentation timestamp of the delivered preview, not a claim
+            // that every file has stayed unchanged since it was examined.
+            previewObservedAt = preview == nil ? nil : Date()
+            prunePicked()
+        }
+    }
+    @Published private(set) var previewObservedAt: Date?
     @Published var previewLoading = false
     /// Workbench 2 (D27): the version of the rule the preview was made for,
     /// so an edit not yet applied (a rule that is on) marks it out of date

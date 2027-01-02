@@ -135,9 +135,13 @@ final class AOMMenuInteractionTests: XCTestCase {
     }
 
     func testEveryPaneHasExactlyOneNavigationEntry() {
-        let entries = MenuBarSettingsTab.quickPanes + MenuBarSettingsTab.otherPanes
+        let entries = MenuBarSettingsTab.navigationGroups.flatMap(\.panes)
         XCTAssertEqual(entries.count, MenuBarSettingsTab.allCases.count)
         XCTAssertEqual(Set(entries), Set(MenuBarSettingsTab.allCases))
+        XCTAssertEqual(Set(entries.map(\.navigationTitle)).count, entries.count)
+        XCTAssertEqual(MenuBarPlacementPresentation.allCases.map(\.title), ["List", "Drag Layout"])
+        XCTAssertFalse(MenuBarLayoutEditor.placementListScrolls(6))
+        XCTAssertTrue(MenuBarLayoutEditor.placementListScrolls(7))
     }
 
     func testRevealHintsRespectTheTwoDifferentGestures() {
