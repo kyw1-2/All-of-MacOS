@@ -165,6 +165,10 @@ struct AOMFeatureDirectory: View {
                 Spacer(minLength: 0)
                 if scope != .all { Button("Search All Tools") { scope = .all; searchFocused = true }.controlSize(.small) }
             }
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("workspace.tools", ["count": found.pages.count, "utilities": found.utilities.count,
+                                                  "filtered": !query.isEmpty, "scope": scope.name])
+#endif
             if !query.aomIsBlank, found.count > 1 {
                 Text("Choose a result below. Return opens a single unambiguous result.")
                     .aomText(AOMFont.caption, AOMColor.textGuide)
@@ -231,9 +235,6 @@ struct AOMFeatureDirectory: View {
                 }
             }
         }
-#if DEBUG || AOM_INTERNAL_PREVIEWS
-        .aomPreviewSection("workspace.tools", ["count": found.pages.count, "filtered": !query.isEmpty])
-#endif
         .onChange(of: focusSearch, initial: true) { _, requested in
             if requested { searchFocused = true; focusSearch = false }
         }

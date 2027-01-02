@@ -193,7 +193,8 @@ struct AOMSidebar: View, Equatable {
         // 9.0-d: Now (Today, Recap) first, then Favorites, then Make,
         // Arrange, Run and Machine, each foldable. 9.18: unless all pages are
         // asked for, Today, Favorites, the first pages and More Pages.
-        return List(selection: selection) {
+        return ScrollViewReader { proxy in
+        List(selection: selection) {
             if !pinned.isEmpty {
                 Section {
                     ForEach(pinned) { tab in navigationItem(tab, pinned: pinned, short: short) }
@@ -217,7 +218,26 @@ struct AOMSidebar: View, Equatable {
         .listStyle(.sidebar)
         .aomWindowPart(.sidebar)
         .aomSoftSelection()
-        .onChange(of: selected, initial: true) { _, tab in openGroup(of: tab) }
+        .onChange(of: selected, initial: true) { _, tab in
+            openGroup(of: tab)
+            guard tab != .home else { return }
+            // A shortcut/deep link may have opened a folded group. Scroll
+            // only as far as needed, after the row is inserted, and never
+            // overtake a later page choice.
+            DispatchQueue.main.async {
+                guard appState.navigation.selected == tab else { return }
+                proxy.scrollTo(tab, anchor: nil)
+            }
+        }
+        .onChange(of: showsAllPages) { _, _ in
+            openGroup(of: selected)
+            if selected != .home {
+                DispatchQueue.main.async {
+                    guard appState.navigation.selected == selected else { return }
+                    proxy.scrollTo(selected, anchor: nil)
+                }
+            }
+        }
         .modifier(AOMSidebarRailLabels(rail: rail))
         // The smallest window takes macOS's small sidebar rows, unless the
         // person chose Large; elsewhere their own size stands. (The list's
@@ -257,6 +277,11 @@ struct AOMSidebar: View, Equatable {
             }
             .padding(.horizontal, rail ? 0 : AOMSpace.rowInset)
             .padding(.bottom, AOMSpace.x2)
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+            .aomPreviewSection("sidebar.navigation", ["destinations": AOMWorkspaceDestination.allCases.map(\.title),
+                                                      "homeSelected": selected == .home,
+                                                      "pageCount": groups.flatMap(\.tabs).count + pinned.count])
+#endif
         }
         .contentMargins(.bottom, AOMSpace.x2, for: .scrollContent)
         .aomSidebarBar(edge: .bottom, spacing: AOMSpace.x2) {
@@ -277,12 +302,13 @@ struct AOMSidebar: View, Equatable {
                                               "collapsed": collapsedRaw, "all": showsAllPages,
                                               "first": places.first.map(\.rawValue), "moreOpen": moreOpen])
 #endif
+        }
     }
 
     /// Today and the directory are siblings, not a mode hidden under a
     /// page. Both are keyboard buttons even when the List has another row.
     private func homeButton(_ destination: AOMWorkspaceDestination, short: Bool) -> some View {
-        let active = selected == .home && destination == AOMWorkspaceDestination(showingToday: homeToday)
+        let active = selected == .home && destination == AOMWorkspaceDestination.visible(showingToday: homeToday)
         return Button {
             pending.invalidate()
             homeToday = destination == .today
@@ -526,6 +552,7 @@ struct AOMSidebar: View, Equatable {
             }
         }
 #endif
+        .id(tab)
         .tag(tab)
         .aomRowPlate(selected == tab)
         .help("\(tab.title) · \(hint)")

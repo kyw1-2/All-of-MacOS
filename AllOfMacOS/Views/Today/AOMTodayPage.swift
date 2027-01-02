@@ -240,6 +240,13 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 #endif
     }
 
+    private var timelineExpanded: Bool {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview && ProcessInfo.processInfo.arguments.contains("--aom-preview-today-cards") { return true }
+#endif
+        return showsTimeline
+    }
+
     private var timelineDetails: some View {
         VStack(alignment: .leading, spacing: AOMSpace.x3) {
             Button {
@@ -250,15 +257,15 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                           systemImage: "calendar.day.timeline.left")
                         .aomText(AOMFont.section, AOMColor.text)
                     Spacer()
-                    Text(showsTimeline ? "Hide Details" : "Show Details").aomText(AOMFont.callout, AOMColor.textGuide)
-                    Image(systemName: showsTimeline ? "chevron.up" : "chevron.down")
+                    Text(timelineExpanded ? "Hide Details" : "Show Details").aomText(AOMFont.callout, AOMColor.textGuide)
+                    Image(systemName: timelineExpanded ? "chevron.up" : "chevron.down")
                         .foregroundStyle(AOMColor.textSecondary).accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(AOMRowButtonStyle())
-            .accessibilityValue(showsTimeline ? "Expanded" : "Collapsed")
-            if showsTimeline {
+            .accessibilityValue(timelineExpanded ? "Expanded" : "Collapsed")
+            if timelineExpanded {
                 if shows(.day) { day }
                 if shows(.weather) { AOMTodayWeatherCard(now: clock) }
             }

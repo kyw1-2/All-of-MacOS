@@ -36,4 +36,13 @@ enum AOMWorkspaceDestination: String, CaseIterable, Hashable {
     init(showingToday: Bool) { self = showingToday ? .today : .allTools }
     var title: String { self == .today ? "Today" : "All Tools" }
     var symbol: String { self == .today ? "calendar" : "square.grid.2x2" }
+
+    static func visible(showingToday: Bool) -> Self {
+#if DEBUG || AOM_INTERNAL_PREVIEWS
+        if PresetManager.isUIPreview, ProcessInfo.processInfo.arguments.contains(where: {
+            $0 == "--aom-preview-workspace-tools" || $0 == "--aom-preview-setup-guide"
+        }) { return .allTools }
+#endif
+        return Self(showingToday: showingToday)
+    }
 }

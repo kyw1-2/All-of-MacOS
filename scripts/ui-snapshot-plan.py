@@ -305,8 +305,8 @@ FIXTURES = {
     "text-sample-read-only": page(10, "Text Actions", SIZES[0], "textActions.sample",
         dict(state="off", item="formatJSON", enabled=False, localOnly=True, sample="json", readOnly=True),
         "--aom-preview-text-actions-item", "formatJSON", "--aom-preview-text-read-only"),
-    "workspace-tools": page(1, "Today", SIZES[0], "workspace.tools",
-        dict(count=12, filtered=False), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
+    "workspace-tools": page(1, "All Tools", SIZES[0], "workspace.tools",
+        dict(count=12, utilities=18, filtered=False, scope="All Tools"), "--aom-preview-workspace-tools", "--aom-preview-sidebar-shown"),
     "workspace-paused": page(1, "Today", SIZES[0], "workspace.status",
         dict(state="paused", overview=True), "--aom-preview-workspace-paused"),
     # The receipt belongs to the sheet. Its parent, not the sheet, was asked for 1320×860.
@@ -447,9 +447,9 @@ def check_fixture(folder, key, mode):
         raise ValueError(f"{prefix}: Resume AOM is missing or clipped")
     if key == "workspace-tools":
         grid = info.get("sections", {}).get("workspace.tools", {})
-        if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("appearance") != mode
-                or not full_marker(grid)):
-            raise ValueError(f"{prefix}: incomplete or clipped All Tools grid")
+        if (grid.get("filtered") is not False or grid.get("count") != 12 or grid.get("utilities") != 18
+                or grid.get("scope") != "All Tools" or grid.get("appearance") != mode or not full_marker(grid)):
+            raise ValueError(f"{prefix}: incomplete directory inventory or clipped scope/summary control")
     if key == "audio-channels":
         strip = info.get("sections", {}).get("audio.lastChannel", {})
         if (strip.get("isLast") is not True or strip.get("total") != 5 or strip.get("appearance") != mode
@@ -459,6 +459,8 @@ def check_fixture(folder, key, mode):
         if info.get("sheetParent") != {"title": "Today", "frame": [1320, 860]}:
             raise ValueError(f"{prefix}: expected the actual Today customization sheet at wide size")
     if item.section == "sidebar.layout":
+        if "sidebar.navigation" not in info.get("sections", {}):
+            raise ValueError(f"{prefix}: fixed Today/All Tools destinations not captured")
         check_sidebar(info, selected=item.title == "System Tools", mode=mode, shown=True)
         if key.endswith("-contrast"):
             check_accessibility(info, "increase-contrast", mode)
@@ -511,12 +513,29 @@ def check_sidebar(info, selected, mode, shown):
     sections = info.get("sections", {})
     layout = sections.get("sidebar.layout", {})
     row, footer = sections.get("sidebar.last", {}), sections.get("sidebar.footer", {})
+    navigation = sections.get("sidebar.navigation", {})
     if layout.get("appearance") != mode or layout.get("narrow") is not True or layout.get("shown") is not shown:
         raise ValueError(f"expected the minimum-size sidebar {'open' if shown else 'collapsed'}: {layout}")
     if not shown:
-        if row or footer:
+        if row or footer or navigation:
             raise ValueError("the collapsed sidebar still has visible content")
         return
+    if navigation:
+        # The desktop sidebar is a scrollable native list; the fixed
+        # workspace navigation and Settings footer must remain completely
+        # visible. A *selected* last native row must still be fully hittable.
+        # For a baseline revision without these markers, retain its older
+        # all-rows-visible check below.
+        if (navigation.get("appearance") != mode or not full_marker(navigation)
+                or navigation.get("destinations") != ["Today", "All Tools"]
+                or navigation.get("pageCount") != 12
+                or navigation.get("homeSelected") is not (not selected)
+                or footer.get("appearance") != mode or not full_marker(footer)):
+            raise ValueError(f"fixed navigation or Settings footer clipped/incorrect: {navigation}, {footer}")
+        if not selected:
+            if row.get("selected") is True or row.get("nativeSelected") is True:
+                raise ValueError("wrong native sidebar selection")
+            return
     if (row.get("appearance") != mode or footer.get("appearance") != mode
             or row.get("last") is not True or row.get("hittable") is not True
             or row.get("selected") is not selected or row.get("nativeSelected") is not selected
