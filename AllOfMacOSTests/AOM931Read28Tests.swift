@@ -43,6 +43,8 @@ final class AOM931Read28Tests: XCTestCase {
         var shown: [String] = []
         var level = FocusMemoryPressure.normal
         var duringMeasurement: (() -> Void)?
+        var holdsMeasurements = false
+        var measurements: [() -> Void] = []
         func runningApps() -> [FocusRunningApp] { apps }
         var frontmostBundleID: String?
         func hide(pid: pid_t) -> Bool { asked.append(pid); return hides }
@@ -55,7 +57,8 @@ final class AOM931Read28Tests: XCTestCase {
         func audioActivity() -> FocusAudioActivity? { FocusAudioActivity() }
         func appFootprints(for pids: [pid_t], completion: @escaping ([pid_t: UInt64]) -> Void) {
             duringMeasurement?()
-            completion(Dictionary(uniqueKeysWithValues: pids.map { ($0, 1_000) }))
+            let reply = { completion(Dictionary(uniqueKeysWithValues: pids.map { ($0, UInt64(1_000)) })) }
+            if holdsMeasurements { measurements.append(reply) } else { reply() }
         }
         func memoryPressure() -> FocusMemoryPressure { level }
         func showHUD(symbol: String, title: String, detail: String?, seconds: TimeInterval) { shown.append(title) }
@@ -298,6 +301,92 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertEqual(quit.kind, .quit)
         XCTAssertEqual(quit.freedBytes, 1_000)
         XCTAssertNil(quit.idleSeconds, "nothing watched how long it was idle")
+    }
+
+    func testIdleQuitStaleMeasurementCannotConsumeNewReservation() {
+        let bench = Bench("quitReservation")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        bench.desk.holdsMeasurements = true
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { now }, schedules: false)
+        idle.refresh()
+        now = t0.addingTimeInterval(7_200)
+        idle.evaluate()
+        XCTAssertEqual(bench.desk.measurements.count, 1)
+        bench.settings.settings.idleAppsEnabled = false
+        idle.refresh()
+        bench.settings.settings.idleAppsEnabled = true
+        idle.refresh()
+        now = now.addingTimeInterval(7_200)
+        idle.evaluate()
+        XCTAssertEqual(bench.desk.measurements.count, 2)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertEqual(bench.desk.asked, [7])
+    }
+
+    func testIdleQuitDoesNotReportAUserQuitOrDeclineBeforeAsking() {
+        let bench = Bench("measuringQuit")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        bench.desk.holdsMeasurements = true
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { now }, schedules: false)
+        idle.refresh()
+        now = t0.addingTimeInterval(7_200)
+        idle.evaluate()
+        now = now.addingTimeInterval(90)
+        idle.evaluate()
+        XCTAssertTrue(bench.activity.items.isEmpty, "a measurement is not a quit request")
+        bench.desk.apps = []
+        idle.appTerminated(bundleID: "com.example.editor", pid: 7)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertTrue(bench.activity.items.isEmpty, "the app quit independently")
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+    }
+
+    func testReviewedManualQuitIsCancelledWhenRuleChanges() {
+        let bench = Bench("editedManualQuit")
+        defer { bench.close() }
+        bench.desk.holdsMeasurements = true
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { self.t0 }, schedules: false)
+        idle.quit(idle.quitNowCandidates())
+        XCTAssertEqual(bench.desk.measurements.count, 1)
+        bench.lists.lists.idleRules[0].isEnabled = false
+        bench.desk.measurements.removeFirst()()
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+    }
+
+    func testPressureEpisodeFromBeforeSleepCannotQuitAfterNewEpisode() {
+        let bench = Bench("pressureEpisode")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        bench.settings.settings.memoryPressureEnabled = true
+        bench.lists.lists.idleRules[0].hideAfterMinutes = nil
+        bench.lists.lists.idleRules[0].quitAfterMinutes = nil
+        bench.desk.level = .warning
+        bench.desk.holdsMeasurements = true
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { now }, schedules: false)
+        idle.refresh()
+        now = t0.addingTimeInterval(600)
+        idle.pressureChanged(.warning)
+        XCTAssertEqual(bench.desk.measurements.count, 1)
+        idle.wentAway()
+        idle.cameBack()
+        now = now.addingTimeInterval(FocusIdleAppsController.wakeGrace + 1)
+        idle.pressureChanged(.warning)
+        XCTAssertEqual(bench.desk.measurements.count, 2)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertEqual(bench.desk.asked, [7])
     }
 
     /// One rule that can't be read doesn't take the others along unsaid.
