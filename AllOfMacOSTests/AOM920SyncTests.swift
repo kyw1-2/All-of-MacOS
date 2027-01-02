@@ -88,3 +88,21 @@ extension AOM920SyncTests {
         XCTAssertFalse(RemoteSync.isAsCompared(unknown, unknown))
     }
 }
+
+extension AOM920SyncTests {
+    func testOneWayMirrorDoesNotCertifyTwoDifferentEditsAsAlreadySynced() {
+        func version(_ seconds: Double) -> FileSyncPlanner.Entry {
+            .init(size: 12, modified: Date(timeIntervalSince1970: seconds))
+        }
+        let base = ["note": FileSyncPlanner.Baseline(local: version(1), remote: version(20))]
+        let here = ["note": version(60)], there = ["note": version(61)]
+        for direction in [FileSyncPlanner.Direction.upload, .download] {
+            let plan = FileSyncPlanner.plan(local: here, remote: there, baseline: base,
+                                            direction: direction, policy: .skip)
+            XCTAssertEqual(plan.unchanged, 0)
+            XCTAssertEqual(plan.operations, [direction == .upload ? .upload("note") : .download("note")])
+            XCTAssertEqual(FileSyncPlanner.nextBaseline(old: base, plan: plan, local: here, remote: there,
+                                                        complete: true, done: [], landed: [:], after: there), base)
+        }
+    }
+}

@@ -109,8 +109,11 @@ public enum FileSyncPlanner {
     private static func matches(_ l: Entry, _ r: Entry, since base: Baseline?) -> Bool {
         guard same(l, r) else { return stayed(l, r, since: base) }
         guard let base, [l, r, base.local, base.remote].allSatisfy(\.hasVersion) else { return true }
-        // Both or none: made the same by hand, or as they were.
-        return (l == base.local) == (r == base.remote)
+        if l == base.local { return r == base.remote }
+        // If both changed, tolerance alone is not equality. A directional
+        // mirror must copy from the selected source instead of recording
+        // distinct edits made within a minute as already synchronized.
+        return r != base.remote && l == r
     }
 
     /// 7.35 (P0-01): `localComplete` / `remoteComplete` say whether each side
