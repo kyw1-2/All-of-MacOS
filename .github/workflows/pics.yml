@@ -1,0 +1,40 @@
+# Lives only on the throwaway branch ci/pics: prints finished runs' preview pictures, small, in its own log.
+name: Pictures in a log
+on:
+  push:
+    branches: ['ci/pics-folders']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: print
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install -q --break-system-packages pillow || python3 -m pip install -q pillow
+          mkdir -p /tmp/in
+          read -r run < .github/pics-runs; want="$(sed -n 2p .github/pics-runs)"
+          gh run download "$run" -D /tmp/in
+          WANT="$want" python3 - <<'P'
+          import base64, io, os, re
+          from PIL import Image
+          want = re.compile(os.environ['WANT'])
+          for d, _, fs in sorted(os.walk('/tmp/in')):
+              for f in sorted(fs):
+                  p = os.path.relpath(os.path.join(d, f), '/tmp/in')
+                  print('FILE', p, os.path.getsize(os.path.join(d, f)))
+                  if f.lower().endswith('.png') and want.search(p):
+                      im = Image.open(os.path.join(d, f)).convert('RGB')
+                      if im.width > 1400: im = im.resize((1400, round(im.height * 1400 / im.width)), Image.LANCZOS)
+                      out = io.BytesIO(); im.save(out, 'JPEG', quality=78)
+                      text = base64.b64encode(out.getvalue()).decode()
+                      for i in range(0, len(text), 4000): print('PIC', p, text[i:i + 4000])
+          P
