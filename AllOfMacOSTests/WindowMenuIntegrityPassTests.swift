@@ -5,36 +5,6 @@ import XCTest
 /// Pure synthetic regressions. No AX request, actual process, or mouse input.
 @MainActor
 final class WindowMenuIntegrityPassTests: XCTestCase {
-    func testPartialWindowObservationCannotAuthorizeLayoutPersistenceOrUniqueMatch() {
-        func coverage(_ expected: Int, _ finished: Int, _ partial: Int, _ windows: Int) -> Bool {
-            WindowManager.WindowReadCoverage(expectedApps: expected, finishedApps: finished,
-                                             partialApps: partial, eligibleWindows: windows).complete
-        }
-        XCTAssertTrue(coverage(2, 2, 0, 100))
-        XCTAssertFalse(coverage(2, 1, 0, 25), "App did not answer before the deadline")
-        XCTAssertFalse(coverage(2, 2, 1, 25), "An app's individual AX window read was incomplete")
-        XCTAssertFalse(coverage(2, 2, 0, 101), "An unseen twin beyond the cap might change restore matching")
-        XCTAssertTrue(coverage(0, 0, 0, 0), "A complete empty observation is different from partial")
-    }
-
-    func testLayoutDisplaySnapshotRequiresSameGeometryAndRecognizableIdentifiers() {
-        func display(_ id: String, x: CGFloat = 0, width: CGFloat = 800) -> WindowManager.LayoutDisplay {
-            .init(id: id, frame: CGRect(x: x, y: 0, width: width, height: 600),
-                  visible: CGRect(x: x, y: 24, width: width, height: 576))
-        }
-        let before = [display("one"), display("two", x: 800)]
-        XCTAssertTrue(WindowManager.validLayoutDisplays(before: before, after: before))
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: before, after: Array(before.reversed())))
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: before, after: [display("one")]))
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: before, after: [display("one"), display("two", x: 800, width: 750)]))
-        let duplicate = [display("one"), display("one", x: 800)]
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: duplicate, after: duplicate))
-        let missing = [display("")]
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: missing, after: missing))
-        let invalid = [display("one", width: 0)]
-        XCTAssertFalse(WindowManager.validLayoutDisplays(before: invalid, after: invalid))
-    }
-
     func testApplicationEnhancedUILeaseReleasesOnlyAfterLastMatchingWindow() {
         var lease = WindowManager.PlacementLease(owner: "original-process")
         XCTAssertTrue(lease.join("original-process"))

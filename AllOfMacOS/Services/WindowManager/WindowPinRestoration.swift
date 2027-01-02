@@ -52,6 +52,17 @@ enum WindowPinRestoration {
         return defaults.synchronize()
     }
 
+    static func stillParked(_ parked: CGRect, current: CGRect) -> Bool {
+        WindowGeometry.close(CGRect(origin: parked.origin, size: current.size), current)
+    }
+
+    static func positionOfSource(_ id: CGWindowID, pid: pid_t) -> CGRect? {
+        guard let info = WindowInfoQuery.descriptions(for: [id])?.first(where: {
+            ($0[kCGWindowNumber as String] as? UInt32) == id && ($0[kCGWindowOwnerPID as String] as? pid_t) == pid
+        }), let bounds = info[kCGWindowBounds as String] as? [String: Any] else { return nil }
+        return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+    }
+
     static func shouldRecover(_ entry: Entry, current: CGRect, screens: [CGRect]) -> Bool {
         if let parked = entry.parkedFrame { return WindowGeometry.close(parked, current) }
         // A crash between AXMove and the second journal write: macOS may clamp

@@ -1,7 +1,6 @@
 import AOMCore
 import AppKit
 import ApplicationServices
-import Carbon
 
 /// A focused element in another app, kept to act on its selection later.
 /// AXUIElement is a CF object, and Accessibility calls on it may come from
@@ -372,82 +371,19 @@ enum TextSelectionReader {
             isBlocked: TextActionsGate.isBlocked(read.attributes), role: read.attributes.role)
     }
 
-    /// A write is permitted only to the current, verified selection, never
-    /// merely to a saved AX handle or another occurrence of the same text.
-    struct MutationTarget {
-        let focus: TextSelectionElement
-        let field: TextSelectionElement
-        let pid: pid_t
+    /// Replaces the selected text through Accessibility. True only when the
+    /// app took it: some apps report success and change nothing, so the
+    /// selection is read back.
+    enum Replacement { case replaced, selectionChanged, rejected }
 
-        func hasSameFocus() -> Bool {
-            guard let current = AOMAX.focusedElement(timeout: 0.08, pid: pid) else { return false }
-            return focus.isSame(as: TextSelectionElement(current))
-        }
-    }
-
-    static func matchesMutation(text: String, range: TextSelectionRange?, sameElement: Bool,
-                                attributes: TextSelectionAttributes, cancelled: Bool = false) -> Bool {
-        guard !cancelled, sameElement, attributes.isVerifiedContext, TextActionsGate.check(attributes) == nil,
-              attributes.selectedText == text else { return false }
-        // A known range disappearing is not evidence that the original
-        // occurrence is still selected.
-        return range == nil || range == attributes.range
-    }
-
-    /// Inspect the focused context off-main, including secure ancestors.
-    /// A selection obtained only through Copy may be read-only for this
-    /// purpose until the app supplies verifiable AX evidence.
-    static func mutationTarget(for selection: TextSelection, cancelled: AOMCancelFlag) -> MutationTarget? {
-        dispatchPrecondition(condition: .notOnQueue(.main))
-        guard !cancelled.isSet, AXIsProcessTrusted(), !ScreenLock.isLocked, !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == selection.pid,
-              let field = selection.element,
-              let focus = AOMAX.focusedElement(timeout: 0.08, pid: selection.pid),
-              let current = readAttributes(pid: selection.pid, stale: cancelled),
-              matchesMutation(text: selection.text, range: selection.attributes.range,
-                              sameElement: field.isSame(as: current.element), attributes: current.attributes,
-                              cancelled: cancelled.isSet) else { return nil }
-        let target = MutationTarget(focus: TextSelectionElement(focus), field: field, pid: selection.pid)
-        return !cancelled.isSet && target.hasSameFocus() && !cancelled.isSet
-            && NSWorkspace.shared.frontmostApplication?.processIdentifier == selection.pid ? target : nil
-    }
-
-    /// Replaces the selected text through Accessibility. A rejected write is
-    /// distinguished from a changed selection; the latter never falls back
-    /// to a global paste.
-    enum Replacement: Equatable { case replaced, selectionChanged, rejected, unconfirmed }
-
-    /// Messaging failure or a successful write with an unclear readback
-    /// is not proof that no edit occurred. Only explicitly unsupported
-    /// writes may proceed to the independently verified fallback paste.
-    static func writeDisposition(_ status: AXError, original: String, replacement: String,
-                                 readback: String?) -> Replacement {
-        switch status {
-        case .attributeUnsupported, .notImplemented: return .rejected
-        case .success:
-            return replacement == original || (readback != nil && readback != original) ? .replaced : .unconfirmed
-        default: return .unconfirmed
-        }
-    }
-
-    static func setSelectedText(_ text: String, in selection: TextSelection,
-                                cancelled: AOMCancelFlag) -> Replacement {
-        guard let target = mutationTarget(for: selection, cancelled: cancelled),
-              !cancelled.isSet, AXIsProcessTrusted(), !ScreenLock.isLocked, !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { return .selectionChanged }
-        let element = target.field.element
-        AXUIElementSetMessagingTimeout(element, writeTimeout)
-        guard string(element, kAXSelectedTextAttribute) == selection.text else { return .selectionChanged }
-        if let expected = selection.attributes.range {
-            guard let actual = AOMAX.range(element, kAXSelectedTextRangeAttribute),
-                  actual.location == expected.location, actual.length == expected.length else { return .selectionChanged }
-        }
-        guard !cancelled.isSet, target.hasSameFocus(), !cancelled.isSet, AXIsProcessTrusted(),
-              !ScreenLock.isLocked, !IsSecureEventInputEnabled(),
-              NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid else { return .selectionChanged }
-        let status = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
-        let readback = status == .success ? string(element, kAXSelectedTextAttribute) : nil
-        return writeDisposition(status, original: selection.text, replacement: text, readback: readback)
+    /// 7.61 (line audit W17): writes only over the selection the action was
+    /// made for. One that changed since is reported, so the caller doesn't
+    /// paste over the new one either; `rejected` is the app refusing the write.
+    static func setSelectedText(_ text: String, in handle: TextSelectionElement, replacing original: String) -> Replacement {
+        guard string(handle.element, kAXSelectedTextAttribute) == original else { return .selectionChanged }
+        guard insertText(text, in: handle) else { return .rejected }
+        // Still selected and unchanged: the app ignored the write.
+        return text == original || string(handle.element, kAXSelectedTextAttribute) != original ? .replaced : .rejected
     }
 
     /// For insertion at a caret, the selection can be empty before and

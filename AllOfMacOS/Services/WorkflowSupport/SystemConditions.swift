@@ -7,8 +7,22 @@ struct SystemConditions {
     var powerSource: String?
     var displayCount: Int
 
+    var onAC: Bool? {
+        switch powerSource {
+        case "ac": return true
+        case "battery": return false
+        default: return nil
+        }
+    }
+
     static func current() -> SystemConditions {
-        var result = SystemConditions(displayCount: NSScreen.screens.count)
+        var result = currentPower()
+        result.displayCount = NSScreen.screens.count
+        return result
+    }
+
+    static func currentPower() -> SystemConditions {
+        var result = SystemConditions(displayCount: 0)
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return result }
         if let source = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? {

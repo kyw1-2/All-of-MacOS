@@ -32,7 +32,7 @@ final class ScriptRunnerCapacity: @unchecked Sendable {
     private let limit: Int
     private var active = Set<UUID>()
 
-    init(limit: Int = 2) { self.limit = max(1, limit) }
+    init(limit: Int = 32) { self.limit = max(1, limit) }
 
     func admit() -> UUID? {
         lock.lock(); defer { lock.unlock() }

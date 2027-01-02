@@ -16,7 +16,7 @@ public final class FilesActivityLog: ObservableObject {
         public let date: Date
         public let tool: String
         public let title: String
-        public let files: [URL]
+        public fileprivate(set) var files: [URL]
         public let failures: [FilesTransfer.Failure]
         /// Undo for the files that are still the ones this changed.
         public var undo: (() -> Void)?
@@ -36,6 +36,19 @@ public final class FilesActivityLog: ObservableObject {
                        undo: (() -> Void)? = nil, retry: (() -> Void)? = nil, date: Date = Date()) {
         entries.insert(Entry(date: date, tool: tool, title: title, files: files, failures: failures, undo: undo, retry: retry), at: 0)
         if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
+    }
+
+    /// The files of an entry are found where they were moved to since.
+    public func follow(_ moves: [FilesTransfer.Move]) {
+        var updated = entries
+        var changed = false
+        for index in updated.indices {
+            let files = updated[index].files.map { url in moves.reduce(url) { $1.destination(for: $0) ?? $0 } }
+            guard files != updated[index].files else { continue }
+            updated[index].files = files
+            changed = true
+        }
+        if changed { entries = updated }
     }
 
     /// An entry's Undo or Retry can run once; afterwards the entry stays as a record.

@@ -30,6 +30,26 @@ final class CaptureHistoryEntry: Identifiable {
             copyRevision &+= 1
         }
     }
+    /// A later rule may already have moved the intermediate name again.
+    /// Carry the identity observed at commit, never adopt a new occupant.
+    fileprivate func follow(_ moves: [FilesTransfer.Move]) -> Bool {
+        guard var url = fileURL, var identity = fileIdentity else { return false }
+        var changed = false
+        for move in moves {
+            guard let next = move.destination(for: url) else { continue }
+            if next.path == move.to.path {
+                guard move.sourceIdentity == identity, let made = move.identity else { continue }
+                identity = made
+            }
+            url = next
+            changed = true
+        }
+        guard changed else { return false }
+        fileURL = url
+        fileIdentity = identity
+        return true
+    }
+
     /// The saved file's device and inode when it was saved, so a different
     /// file put at the same path isn't taken for the copy.
     private(set) var fileIdentity: String?
@@ -1007,6 +1027,14 @@ final class CaptureHistory: ObservableObject {
             entry.fileURL = url
         }
         return true
+    }
+
+    func follow(_ moves: [FilesTransfer.Move]) {
+        var changed = false
+        for entry in entries where entry.follow(moves) { changed = true }
+        guard changed else { return }
+        objectWillChange.send()
+        persistIndex()
     }
 
     func attachFile(_ url: URL, to id: UUID) {

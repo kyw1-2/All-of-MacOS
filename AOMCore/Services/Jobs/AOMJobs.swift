@@ -274,16 +274,33 @@ public final class AOMJob: ObservableObject, Identifiable {
         return items
     }
 
+    public fileprivate(set) var finderItems: [URL] = []
+
     /// What it made in `folder`, one click away and in one Finder window.
     public func showInFinder(_ made: [URL], in folder: URL) {
-        let items = Self.items(of: folder, with: made)
-        onShow = items.isEmpty ? nil : ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting(items) })
+        finderItems = Self.items(of: folder, with: made)
+        list?.finderJobs.add(self)
+        onShow = finderItems.isEmpty ? nil : ("Show in Finder", { [weak self] in
+            guard let self else { return }
+            let items = self.finderItems
+            Task {
+                let existing = await Task.detached(priority: .userInitiated) {
+                    items.filter { FolderRulesSafety.exists($0.path) }
+                }.value
+                guard self.finderItems == items else { return }
+                if existing.count != items.count {
+                    AOMAppHooks.showHUD("File Unavailable", "One or more files have been moved or deleted.")
+                }
+                FilesFileActions.reveal(existing)
+            }
+        })
     }
 
     /// Neither a window nor the list has it: what its buttons kept (a tool with
     /// its files, to open its window again) can go.
     fileprivate func forget() {
         guard watchers == 0 else { return }
+        finderItems = []
         (onShow, onOpen, onRetry) = (nil, nil, nil)
     }
 
@@ -309,6 +326,17 @@ public final class AOMJobs: ObservableObject {
     @Published public private(set) var glance = AOMJobsGlance()
     /// Every job that hasn't left, in the order they began.
     public private(set) var all: [AOMJob] = []
+
+    // A short job can still have a row in its tool after leaving the list.
+    fileprivate let finderJobs = NSHashTable<AOMJob>.weakObjects()
+
+    public func follow(_ moves: [FilesTransfer.Move]) {
+        for job in finderJobs.allObjects where !job.finderItems.isEmpty {
+            job.finderItems = job.finderItems.map { url in
+                moves.reduce(url) { $1.destination(for: $0) ?? $0 }
+            }
+        }
+    }
 
     /// A job ended, for the app to say so where nothing shows it.
     public var onEnd: ((AOMJob) -> Void)?

@@ -91,7 +91,7 @@ struct AOMHomeView: View {
         .aomScrollEdge()
         .aomPageGround()
         .aomPageToolbar {
-            // 9.26 (HIG Toolbars: "choose items deliberately to avoid
+            // 9.24 (HIG Toolbars: "choose items deliberately to avoid
             // overcrowding"): two. All Tools is a row of the sidebar and of the
             // View menu, and what can be started is one menu.
             if showsToday {
@@ -343,7 +343,7 @@ struct AOMHomeView: View {
         if state.micMuted {
             rows.append(AOMTodayNote(id: "mic", symbol: "mic.slash.fill", tint: .red, title: "Microphone muted",
                                      detail: "Apps hear silence until you unmute", button: "Unmute") {
-                if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }
+                if MicMuteController.shared.isMuted { MicMuteController.shared.setMuted(false) }
             })
         }
         if stores.value.history.allowsCollection(true, engineOn: state.engineOn) {

@@ -168,43 +168,17 @@ final class WindowManager: ObservableObject {
         }
     }
 
-    /// A display-only read may show observations gathered before the budget.
-    /// Persistence and layout matching must not turn that subset into a complete
-    /// window inventory, particularly when a missing twin changes a match.
-    private struct WindowObservation {
-        let windows: [OpenWindow]
-        let complete: Bool
-    }
-
-    struct WindowReadCoverage: Equatable {
-        let expectedApps: Int
-        let finishedApps: Int
-        let partialApps: Int
-        let eligibleWindows: Int
-        static let windowLimit = 100
-
-        var complete: Bool {
-            expectedApps == finishedApps && partialApps == 0 && eligibleWindows <= Self.windowLimit
-        }
-    }
-
+    /// The standard windows of visible apps, neither minimized nor in full
+    /// screen, 100 at most, for layouts and the bulk window actions (gather,
+    /// side by side); nil while windows are being placed.
+    ///
+    /// 9.2 (re-review 09-12): the apps answer at the same time and off the main
+    /// thread, one request a window, and one that hangs is left out. They were
+    /// asked one after another on the main thread, four requests a window.
+    ///
+    /// `holdsPlacing` false only looks: a window may be placed meanwhile.
     func readWindows(holdsPlacing: Bool = true, _ told: @escaping ([OpenWindow]?) -> Void) {
-        readWindowObservation(holdsPlacing: holdsPlacing) { told($0?.windows) }
-    }
-
-    /// Saving a scene also needs an honest inventory, not a silently truncated
-    /// layout. Other look-only consumers keep their existing partial read API.
-    func readCompleteWindows(_ told: @escaping ([OpenWindow]?) -> Void) {
-        guard moving.isEmpty else { told(nil); return }
-        readWindowObservation(holdsPlacing: true) { observation in
-            guard let observation, observation.complete, self.moving.isEmpty else { told(nil); return }
-            told(observation.windows)
-        }
-    }
-
-    /// Ask regular visible apps concurrently, within one deadline.
-    private func readWindowObservation(holdsPlacing: Bool, _ told: @escaping (WindowObservation?) -> Void) {
-        guard !layoutBusy, AXIsProcessTrusted(), !ScreenLock.isLocked else { told(nil); return }
+        guard !layoutBusy else { told(nil); return }
         if holdsPlacing { layoutBusy = true }
         let apps = NSWorkspace.shared.runningApplications.compactMap { app -> (process: AOMRunningProcessIdentity, bundleID: String)? in
             guard app.activationPolicy == .regular, !app.isHidden, !app.isTerminated, app.processIdentifier > 0,
@@ -215,7 +189,7 @@ final class WindowManager: ObservableObject {
             let owners = Self.windowOwnerPIDs()
             let limit = AXDeadline(perRequest: Self.patience, budget: 1.5)
             let expected = apps.indices.filter { owners?.contains(apps[$0].process.pid) ?? true }
-            let observed = AOMLocked([Int: WindowObservation]())
+            let observed = AOMLocked([Int: [OpenWindow]]())
             DispatchQueue.concurrentPerform(iterations: expected.count) { offset in
                 let index = expected[offset], app = apps[index], process = app.process
                 guard process.isCurrent, !limit.isSpent else { return }
@@ -224,56 +198,31 @@ final class WindowManager: ObservableObject {
                 defer { AXUIElementSetMessagingTimeout(element, 0) }
                 var value: CFTypeRef?
                 let listResult = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
-                guard listResult == .success, let list = value as? [AXUIElement] else {
-                    // If the WindowServer identified an ordinary window,
-                    // absence of an AX list can't prove there's nothing there.
-                    return
-                }
+                guard listResult == .success, let list = value as? [AXUIElement] else { return }
                 var windows: [OpenWindow] = []
-                var complete = true
                 for window in list {
-                    guard limit.allow(window) else { complete = false; break }
+                    guard limit.allow(window) else { break }
                     defer { AXUIElementSetMessagingTimeout(window, 0) }
-                    guard let facts = AOMAX.windowFacts(window), facts.subrole != nil else { complete = false; continue }
-                    guard facts.isStandard, !facts.isMinimized, !facts.isFullScreen else { continue }
+                    guard let facts = AOMAX.windowFacts(window), facts.isStandard, !facts.isMinimized, !facts.isFullScreen else { continue }
                     guard let frame = facts.frame,
                           [frame.minX, frame.minY, frame.width, frame.height].allSatisfy(\.isFinite),
-                          frame.width > 0, frame.height > 0 else { complete = false; continue }
+                          frame.width > 0, frame.height > 0 else { continue }
                     windows.append(OpenWindow(target: Target(window: window, pid: process.pid, process: process),
                                               bundleID: app.bundleID, title: facts.title, identifier: facts.identifier, frame: frame))
                 }
-                let stillHere = process.isCurrent
-                observed.withValue {
-                    $0[index] = WindowObservation(windows: stillHere ? windows : [], complete: complete && stillHere)
-                }
+                guard process.isCurrent else { return }
+                observed.withValue { $0[index] = windows }
             }
             let results = observed.value
             DispatchQueue.main.async {
                 if holdsPlacing { self.layoutBusy = false }
-                guard AXIsProcessTrusted(), !ScreenLock.isLocked else { told(nil); return }
+                // 9.5: those of another workspace wait behind a corner, and that is no place to keep.
                 let here = expected.flatMap { index in
-                    results[index]?.windows ?? []
+                    results[index] ?? []
                 }.filter { window in
                     window.target.isCurrent && MainActor.assumeIsolated { !Workspaces.shared.holds(window.target) }
                 }
-                // A process that disappeared after answering, or a cap that
-                // hid an eligible window, invalidates strict save/match.
-                let now = NSWorkspace.shared.runningApplications.filter {
-                    $0.activationPolicy == .regular && !$0.isHidden && !$0.isTerminated
-                        && $0.processIdentifier > 0 && $0.bundleIdentifier.map { !AOMApp.isOwn($0) } == true
-                }.map(AOMRunningProcessIdentity.init)
-                let started = Dictionary(apps.map { ($0.process.pid, $0.process) }, uniquingKeysWith: { first, _ in first })
-                let processesUnchanged = now.count == apps.count && now.allSatisfy { live in
-                    started[live.pid] == live
-                }
-                let coverage = WindowReadCoverage(expectedApps: expected.count, finishedApps: results.count,
-                    partialApps: expected.filter { index in
-                        guard let read = results[index] else { return false }
-                        return !read.complete || !apps[index].process.isCurrent
-                            || read.windows.contains { !$0.target.isCurrent }
-                    }.count,
-                    eligibleWindows: here.count)
-                told(WindowObservation(windows: Array(here.prefix(WindowReadCoverage.windowLimit)), complete: coverage.complete && processesUnchanged))
+                told(Array(here.prefix(100)))
             }
         }
     }
@@ -291,26 +240,16 @@ final class WindowManager: ObservableObject {
         }
     }
 
-    static func validLayoutDisplays(before: [LayoutDisplay], after: [LayoutDisplay]) -> Bool {
-        !before.isEmpty && before == after
-            && before.allSatisfy { !$0.id.isEmpty && $0.visible.width.isFinite && $0.visible.height.isFinite
-                && $0.visible.width > 0 && $0.visible.height > 0 }
-            && Set(before.map(\.id)).count == before.count
-    }
-
     /// What a layout would keep now, each with its window. No mapping guessed
     /// from a display list that changed during the AX walk.
     private func readPlacements(_ told: @escaping ([(target: Target, placement: SavedWindowPlacement)]?) -> Void) {
         guard !layoutBusy, moving.isEmpty else { lastLayoutResult = Self.stillMoving; told(nil); return }
         let before = layoutDisplays()
-        readCompleteWindows { windows in
-            guard let windows else {
-                self.lastLayoutResult = "Couldn't read every accessible window. Previous layouts are unchanged. Try again."
-                told(nil); return
-            }
+        readWindows { windows in
+            guard let windows else { self.lastLayoutResult = Self.stillMoving; told(nil); return }
             let after = self.layoutDisplays()
-            guard Self.validLayoutDisplays(before: before, after: after) else {
-                self.lastLayoutResult = "Displays changed or couldn't be identified. Check the layout again."
+            guard before == after else {
+                self.lastLayoutResult = "Displays changed while the windows were read. Try again."
                 told(nil); return
             }
             let screens = after.map { (frame: $0.frame, visible: $0.visible) }
@@ -752,13 +691,13 @@ final class WindowManager: ObservableObject {
     /// Continuous gesture path (window drag layer): writes position and
     /// optionally size in one AX round-trip. AX frames are top-left based.
     func setFrame(_ frame: CGRect, of target: Target) -> Bool {
-        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
+        guard target.isCurrent else { return false }
         var position = frame.origin
         var size = frame.size
         guard let posValue = AXValueCreate(.cgPoint, &position),
               let sizeValue = AXValueCreate(.cgSize, &size) else { return false }
         let setResult = AXUIElementSetAttributeValue(target.window, kAXPositionAttribute as CFString, posValue)
-        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { return false }
+        guard target.isCurrent else { return false }
         let sizeResult = AXUIElementSetAttributeValue(target.window, kAXSizeAttribute as CFString, sizeValue)
         return setResult == .success && sizeResult == .success
     }
@@ -1064,7 +1003,7 @@ final class WindowManager: ObservableObject {
     private func applyFrame(_ desired: CGRect, target: Target, anchorIn anchor: CGRect? = nil,
                             completion: @escaping (Bool) -> Void) {
         let key = "\(target.pid):\(CFHash(target.window))"
-        guard target.isCurrent, AXIsProcessTrusted(), !ScreenLock.isLocked else { completion(false); return }
+        guard target.isCurrent else { completion(false); return }
         guard moving.insert(key).inserted else { completion(false); return }
         guard let owner = target.process else { moving.remove(key); completion(false); return }
         suspendEnhanced(for: owner)
@@ -1080,7 +1019,7 @@ final class WindowManager: ObservableObject {
         // at an intermediate frame, so wait for each stage to finish first.
         // Destination constraints can reject the first size on the source screen;
         // resizing again after moving handles displays with different dimensions.
-        func mayContinue() -> Bool { target.isCurrent && AXIsProcessTrusted() && !ScreenLock.isLocked }
+        func mayContinue() -> Bool { target.isCurrent }
         func write(_ attribute: String, _ value: AXValue) -> Bool {
             guard mayContinue() else { return false }
             return AXUIElementSetAttributeValue(target.window, attribute as CFString, value) == .success

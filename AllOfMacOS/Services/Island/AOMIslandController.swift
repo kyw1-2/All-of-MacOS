@@ -198,7 +198,7 @@ final class AOMIslandController: ObservableObject {
                                         tone: .live, actions: [.init(id: "open", title: "Stop")]))
         }
         if let event = MeetingAlerts.shared.upcoming {
-            let minutes = Int((event.start.timeIntervalSince(now) / 60).rounded(.up))
+            let minutes = MenuBarMeetingCountdown.minutes(until: event.start, now: now)
             if minutes <= 10 {
                 list.append(AOMLiveActivity(id: "class." + MeetingAlerts.key(event), kind: .classSoon, symbol: "calendar",
                                             leading: MenuBarTokenLine.cut(event.title, to: 22),
@@ -301,7 +301,7 @@ final class AOMIslandController: ObservableObject {
             // Never another meeting than the row's (9.3.1): one that ended
             // under the pointer gives way to the next.
             guard let event = MeetingAlerts.shared.upcoming, activity.id == "class." + MeetingAlerts.key(event) else { refresh(); return }
-            MeetingAlerts.open(event)
+            MeetingAlerts.shared.openUpcoming(event)
         case .focus:
             if FocusSession.shared.awaitsNextRound { FocusSession.shared.startNextRound() }
             else { AppDelegate.current?.showMainWindow(on: .focus) }

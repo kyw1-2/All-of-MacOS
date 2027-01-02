@@ -2,9 +2,9 @@ import AOMCore
 @testable import AllOfMacOS
 import XCTest
 
-/// 9.26: Today says what is so before it offers anything.
+/// 9.24: Today says what is so before it offers anything.
 @MainActor
-final class AOM926TodayTests: XCTestCase {
+final class AOM924TodayTests: XCTestCase {
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul")!
@@ -62,7 +62,7 @@ final class AOM926TodayTests: XCTestCase {
 
     /// Who looked something up in All Tools met it under the name Today every day after.
     func testAOMStartsOnToday() throws {
-        let suite = "AOM926Today-" + UUID().uuidString
+        let suite = "AOM924Today-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(false, forKey: AOMWorkspaceDestination.key)
@@ -72,7 +72,7 @@ final class AOM926TodayTests: XCTestCase {
 
     /// The quick actions left the page for the Start menu; none is lost.
     func testEveryQuickActionIsInTheStartMenu() throws {
-        let suite = "AOM926Today-" + UUID().uuidString
+        let suite = "AOM924Today-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let layout = AOMWorkspaceLayout(defaults: defaults)

@@ -41,9 +41,17 @@ enum TriggerGate {
             let waiting = pending[triggerID] ?? []
             if !waiting.isEmpty {
                 switch trigger.executionPolicy {
-                case .ignoreWhileRunning: recorder.note(diagnostic, .busy); return false
+                case .ignoreWhileRunning:
+                    recorder.note(diagnostic, .busy)
+                    AutomationRuns.missed([triggerID], .busy)
+                    return false
                 case .restart: pending[triggerID] = []
-                case .parallel: guard waiting.count < 4 else { recorder.note(diagnostic, .busy); return false }
+                case .parallel:
+                    guard waiting.count < 4 else {
+                        recorder.note(diagnostic, .busy)
+                        AutomationRuns.missed([triggerID], .busy)
+                        return false
+                    }
                 }
             }
             recorder.note(diagnostic, .waiting)

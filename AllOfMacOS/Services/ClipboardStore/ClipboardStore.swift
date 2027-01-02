@@ -479,11 +479,14 @@ final class ClipboardStore: ObservableObject {
         let boardName = pasteboard.name
         let read = captureReadOverride
         let capturedAt = now()
+        let readID = UUID()
+        movesWhileReading[readID] = []
         let generation = captureGeneration
         let task = Task { [weak self] in
             guard let self else { return }
             // Decoding and classifying a multi-megabyte text can take longer
             // than hashing it. Keep both off the main actor, not only SHA256.
+            defer { movesWhileReading[readID] = nil }
             let snapshot = await onReadQueue {
                 read?(boardName, count) ?? Self.readPasteboard(named: boardName, expectedCount: count)
             }
@@ -500,7 +503,17 @@ final class ClipboardStore: ObservableObject {
                 return (entry, entry.payloadDigest)
             }
             guard generation == captureGeneration, settings.enabled, !paused else { return }
-            let capturedID = place(entry, digest: digest)
+            var current = entry, currentDigest = digest
+            while let moves = movesWhileReading[readID], !moves.isEmpty {
+                movesWhileReading[readID] = []
+                if let moved = Self.following(current, moves) {
+                    current = moved
+                    currentDigest = await onCaptureQueue { moved.payloadDigest }
+                    guard generation == captureGeneration, settings.enabled, !paused else { return }
+                }
+            }
+            movesWhileReading[readID] = nil
+            let capturedID = place(current, digest: currentDigest)
             trim()
             // 8.15 (C02): Smart Rules pin a new copy before anyone hears of it.
             fileBySmartRules(capturedID)
@@ -1145,6 +1158,76 @@ final class ClipboardStore: ObservableObject {
         return formatted
     }
 
+    private var movesWhileReading: [UUID: [FilesTransfer.Move]] = [:]
+    private var movesWhileLoading: [FilesTransfer.Move] = []
+
+    /// Only file references change. Keep custom titles, sources, pins and
+    /// every unrelated representation, including ones we cannot decode.
+    func follow(_ moves: [FilesTransfer.Move]) {
+        for id in movesWhileReading.keys { movesWhileReading[id]?.append(contentsOf: moves) }
+        if isLoading { movesWhileLoading.append(contentsOf: moves) }
+        var updated: [ClipboardEntry] = []
+        changeEntries { entry in
+            guard let moved = Self.following(entry, moves) else { return false }
+            entry = moved
+            updated.append(moved)
+            return true
+        }
+        for batch in deletionHistory.indices {
+            for index in deletionHistory[batch].entries.indices {
+                if let moved = Self.following(deletionHistory[batch].entries[index], moves) {
+                    deletionHistory[batch].entries[index] = moved
+                }
+            }
+        }
+        for entry in updated { digests[entry.id] = nil }
+        scheduleDigests(for: updated)
+    }
+
+    private static func following(_ original: ClipboardEntry, _ moves: [FilesTransfer.Move]) -> ClipboardEntry? {
+        guard original.kind == .file else { return nil }
+        var entry = original
+        let file = NSPasteboard.PasteboardType.fileURL.rawValue
+        let string = NSPasteboard.PasteboardType.string.rawValue
+        let link = NSPasteboard.PasteboardType.URL.rawValue
+        var changed = false
+        for index in original.items.indices {
+            let item = original.items[index]
+            guard let data = item[file], let value = String(data: data, encoding: .utf8),
+                  let url = URL(string: value), url.isFileURL else { continue }
+            let next = moves.reduce(url) { $1.destination(for: $0) ?? $0 }
+            guard next.path != url.path else { continue }
+            entry.items[index][file] = Data(next.absoluteString.utf8)
+            for type in [string, link, "public.utf16-external-plain-text"] {
+                let encoding: String.Encoding = type == "public.utf16-external-plain-text" ? .utf16 : .utf8
+                guard let bytes = item[type], let old = String(data: bytes, encoding: encoding) else { continue }
+                let new: String
+                switch old {
+                case value: new = next.absoluteString
+                case url.path: new = next.path
+                case url.lastPathComponent: new = next.lastPathComponent
+                default: continue
+                }
+                entry.items[index][type] = new.data(using: encoding)
+            }
+            changed = true
+        }
+        guard changed, entry.byteCount <= maximumEntryBytes else { return nil }
+        let old = original.fileURLs, new = entry.fileURLs
+        if original.title == old.map(\.lastPathComponent).joined(separator: ", ") {
+            entry.title = new.map(\.lastPathComponent).joined(separator: ", ")
+        }
+        let fields: [KeyPath<URL, String>] = [\.path, \.absoluteString, \.lastPathComponent]
+        for field in fields {
+            if original.text == old.map({ $0[keyPath: field] }).joined(separator: "\n") {
+                entry.text = new.map { $0[keyPath: field] }.joined(separator: "\n")
+                break
+            }
+        }
+        entry.contentRevision = UUID()
+        return entry
+    }
+
     func editText(entryID: UUID, text: String, rtfData: Data? = nil) {
         guard let index = entries.firstIndex(where: { $0.id == entryID }), [.text, .link, .color].contains(entries[index].kind) else { return }
         guard text.utf8.count <= Self.maximumEntryBytes else { lastError = StoreError.tooLarge.localizedDescription; return }
@@ -1500,11 +1583,11 @@ final class ClipboardStore: ObservableObject {
     }
 
     func copyRecognizedText(entryID: UUID) throws {
-        guard let text = entries.first(where: { $0.id == entryID })?.recognizedText, !text.isEmpty else { throw StoreError.emptySelection }
-        pasteboard.clearContents()
-        let written = pasteboard.setString(text, forType: .string)
-        lastChangeCount = pasteboard.changeCount
-        guard written else { throw StoreError.cannotWrite }
+        guard let entry = entries.first(where: { $0.id == entryID }) else { throw StoreError.emptySelection }
+        try ActionExecutor.copyRecognizedText(entry.recognizedText ?? "") { text in
+            defer { lastChangeCount = pasteboard.changeCount }
+            return AOMPlainText.write(text, to: pasteboard)
+        }
         ClipboardAudioFeedback.copy()
     }
 
@@ -1519,6 +1602,7 @@ final class ClipboardStore: ObservableObject {
     func writeVersion(entryIDs: [UUID], plainText: Bool = false, separator: String = "\n", playSound: Bool = true) throws -> Int {
         let selected = try selectedEntries(entryIDs)
         let expected = pasteboard.changeCount
+        try Self.checkFileSelection(selected)
         let payload = try ClipboardWritePayload.make(selected, plainText: plainText, separator: separator)
         return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound, expectedVersion: expected)
     }
@@ -1538,6 +1622,7 @@ final class ClipboardStore: ObservableObject {
                 continuation.resume(with: Result {
                     // 8.13: Paste As writes the recipe's text; the item stays as it was.
                     if let recipe { return try ClipboardWritePayload.make(selected, recipe: recipe, separator: separator) }
+                    try Self.checkFileSelection(selected)
                     if let prepare { return try prepare(selected, plainText, separator) }
                     return try ClipboardWritePayload.make(selected, plainText: plainText, separator: separator)
                 })
@@ -1549,6 +1634,17 @@ final class ClipboardStore: ObservableObject {
         guard current.map(\.contentVersion) == selected.map(\.contentVersion) else { throw StoreError.emptySelection }
         return try commitWrite(payload, ids: Set(selected.map(\.id)), playSound: playSound, expectedVersion: expected,
                                shouldCommit: { !Task.isCancelled && shouldCommit() })
+    }
+
+    /// Check only an explicit file paste, never a background copy or a
+    /// mixed-format item. An inaccessible volume is not evidence of deletion.
+    nonisolated private static func checkFileSelection(_ entries: [ClipboardEntry]) throws {
+        for entry in entries where entry.kind == .file && !entry.hasImageRepresentation {
+            for url in entry.fileURLs {
+                var status = stat()
+                if lstat(url.path, &status) != 0, errno == ENOENT { throw StoreError.fileMissing }
+            }
+        }
     }
 
     private func selectedEntries(_ entryIDs: [UUID]) throws -> [ClipboardEntry] {
@@ -2129,6 +2225,12 @@ final class ClipboardStore: ObservableObject {
                 .sorted { $0.lastCopiedAt > $1.lastCopiedAt }
             for index in merged.indices { merged[index].pinboardIDs.formIntersection(boardIDs) }
             entries = merged
+            if !movesWhileLoading.isEmpty {
+                let moves = movesWhileLoading
+                movesWhileLoading.removeAll()
+                isLoading = false
+                follow(moves)
+            }
         case .failure(let error):
             handleStorageFailure(error)
         }

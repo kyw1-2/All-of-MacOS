@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 enum FolderRulesModule {
     /// Called once at launch (never in UI previews or unit tests).
     static func start() {
+        FilesModule.connectFileMoves()
         let engine = FolderRulesEngine.shared
         engine.moduleOn = true
         engine.start()

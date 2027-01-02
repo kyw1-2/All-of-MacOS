@@ -121,7 +121,7 @@ final class AOMWorkspaceLayout: ObservableObject {
         /// How the Mac is, what AOM did and the day show from the start (9.4:
         /// with the day alone, on a Mac without a calendar, the page was the
         /// weather); every other card is folded until it is turned on.
-        /// 9.26: so are the quick actions, which the toolbar's Start has.
+        /// 9.24: so are the quick actions, which the toolbar's Start has.
         static let standard: Set<String> = [Part.quickActions, .weather, .focus, .recent, .suggestions, .ready].reduce(into: []) { $0.insert($1.rawValue) }
         var hidden = State.standard
         var order = WorkspaceQuickActionKind.allCases

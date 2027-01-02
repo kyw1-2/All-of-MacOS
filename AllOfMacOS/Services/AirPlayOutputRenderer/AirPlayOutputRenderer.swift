@@ -215,16 +215,13 @@ final class AirPlayOutputRenderer {
         baseline = observedBaseline(unit: instance, appliedRate: format.mSampleRate)
         bridge.configure(outputRate: format.mSampleRate, deviceFrames: Int(deviceFrames))
         var callback = AURenderCallbackStruct(inputProc: { context, _, timeStamp, _, frames, buffers in
-            let bridge = Unmanaged<AirPlayPCMBridge>.fromOpaque(context).takeUnretainedValue()
-            guard let buffers else {
-                bridge.resetCycleBaseline()
-                return noErr
-            }
+            guard let buffers else { return noErr }
             // The device's sample time tells cycles the HAL skipped (an
             // overload is a gap in it), which is what the user hears as a click.
             let stamp = timeStamp.pointee
             let sampleTime = stamp.mFlags.contains(.sampleTimeValid) ? stamp.mSampleTime : -1
-            bridge.render(frames: Int(frames), output: buffers, sampleTime: sampleTime)
+            Unmanaged<AirPlayPCMBridge>.fromOpaque(context).takeUnretainedValue()
+                .render(frames: Int(frames), output: buffers, sampleTime: sampleTime)
             return noErr
         }, inputProcRefCon: Unmanaged.passUnretained(bridge).toOpaque())
         guard check(AudioUnitSetProperty(instance, kAudioUnitProperty_SetRenderCallback,
@@ -481,10 +478,8 @@ final class AirPlayOutputRenderer {
     /// rate and starts again while the taps, sources and mix clock stay.
     /// The bridge fades its queued audio out and restarts at the new rate.
     private func reconfigure(_ unit: AudioUnit, nominalRate: Double?) -> Bool {
-        // The bridge's clock state belongs to the callback. Do not write it
-        // (or change the AU's format) unless stopping and uninitializing worked.
-        guard AudioOutputUnitStop(unit) == noErr,
-              AudioUnitUninitialize(unit) == noErr else { return false }
+        AudioOutputUnitStop(unit)
+        AudioUnitUninitialize(unit)
         var hardware = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout.size(ofValue: hardware))
         guard AudioUnitGetProperty(unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0,
@@ -511,9 +506,6 @@ final class AirPlayOutputRenderer {
             bridge.reconfigure(outputRate: rate, deviceFrames: Int(frames))
         } else {
             bridge.updateDeviceFrames(Int(frames))
-            // Even with identical sample rate, the HAL was stopped and its
-            // next clock is not necessarily continuous with the old stream.
-            bridge.resetCycleBaseline()
         }
         guard AudioUnitInitialize(unit) == noErr, AudioOutputUnitStart(unit) == noErr else { return false }
         configuredRate = rate

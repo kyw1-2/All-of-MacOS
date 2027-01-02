@@ -503,6 +503,7 @@ struct MenuBarAdvancedPane: View {
                 // bring the old layout back (Gemini 7.10).
                 UserDefaults.standard.removeObject(forKey: MenuBarPresets.appliedKey)
                 UserDefaults.standard.removeObject(forKey: MenuBarPresets.baseKey)
+                MenuBarSceneMonitor.shared.manualChoice()
                 MenuBarSectionStore.replaceAll([:])
                 MenuBarLayoutModel.shared.reloadSections()
                 MenuBarHider.shared.reapply()

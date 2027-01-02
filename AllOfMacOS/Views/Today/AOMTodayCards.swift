@@ -236,7 +236,7 @@ struct AOMTodayRecentCard: View {
 /// The automations that ran, the files the rules sorted, the captures and the
 /// copies of today, the latest first and each once with how often; on a day
 /// without any, the week's (9.4). With nothing at all, three things to begin
-/// with. 9.26: every line is there without a press, the tasks that take a while
+/// with. 9.24: every line is there without a press, the tasks that take a while
 /// stand over the page (`AOMTodayJobsCard`).
 struct AOMTodayWorkCard: View {
     let work: AOMWorkToday.Work

@@ -1,4 +1,4 @@
-# Today, made to be read (9.26)
+# Today, made to be read (9.24)
 
 The owner on 2 January 2027, of the first page: capsules everywhere, no information to be seen, too many things to press.
 

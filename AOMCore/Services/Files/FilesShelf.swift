@@ -276,8 +276,22 @@ public final class FilesShelfStore: ObservableObject {
         var oldToNew: [String: String] = [:]
         for (id, url) in moves {
             guard let item = library.shelves.lazy.flatMap(\.items).first(where: { $0.id == id }) else { continue }
-            oldToNew[item.path] = FilesPath.key(url.path)
+            let key = FilesPath.key(url.path)
+            if item.path != key { oldToNew[item.path] = key }
         }
+        applyLocations(oldToNew)
+    }
+
+    public func follow(_ moves: [FilesTransfer.Move]) {
+        var changes: [String: String] = [:]
+        for item in library.shelves.lazy.flatMap(\.items) {
+            let path = moves.reduce(item.path) { $1.destination(for: $0) ?? $0 }
+            if path != item.path { changes[item.path] = FilesPath.key(path) }
+        }
+        applyLocations(changes)
+    }
+
+    private func applyLocations(_ oldToNew: [String: String]) {
         guard !oldToNew.isEmpty else { return }
         let receivedFolder = FilesStorage.receivedFolder
         var changed = false
@@ -358,7 +372,37 @@ public struct FilesTransfer: Equatable {
     /// `identity` (device and inode) is the file's at `to` when the move
     /// finished. Undo checks it and leaves a different file that took the
     /// name since alone (7.2.3, audit B01). Nil: checked by path only.
-    public struct Move: Equatable {
+    public struct Move: Equatable, Sendable {
+        public private(set) var sourceIdentity: String?
+        private var sourceKey: String?
+
+        /// Match a folder boundary, never a similarly named sibling. Shelves
+        /// store resolved paths even when the chosen parent was a symlink.
+        public func destination(for path: String) -> String? {
+            func replacing(_ root: String) -> String? {
+                if path == root { return to.path }
+                guard path.hasPrefix(root + "/") else { return nil }
+                return to.path + path.dropFirst(root.count)
+            }
+            return replacing(from.path) ?? sourceKey.flatMap(replacing)
+        }
+
+        public func destination(for url: URL) -> URL? {
+            guard url.isFileURL, let path = destination(for: url.path) else { return nil }
+            return URL(fileURLWithPath: path, isDirectory: url.hasDirectoryPath)
+        }
+
+        /// Called on the file worker only after the destination is complete
+        /// and the source has gone. A copy, even a partial move, stays separate.
+        public static func report(from: URL, to: URL, sourceIdentity: String?) {
+            var move = Move(from: from, to: to, identity: FolderRulesSafety.identity(to))
+            move.sourceIdentity = sourceIdentity
+            let parent = from.deletingLastPathComponent().resolvingSymlinksInPath()
+            let key = parent.appendingPathComponent(from.lastPathComponent, isDirectory: false).path
+            if key != from.path { move.sourceKey = key }
+            FilesTransfer.publish(move)
+        }
+
         public var from: URL
         public var to: URL
         public var identity: String? = nil
@@ -369,6 +413,26 @@ public struct FilesTransfer: Equatable {
             self.identity = identity
         }
     }
+    /// Keep a burst of moves in disk order, with one save per store per turn.
+    @MainActor public static var onMoves: (@MainActor ([Move]) -> Void)?
+    private static let pending = AOMLocked<[Move]>([])
+
+    private static func publish(_ move: Move) {
+        let first = pending.withValue { list in
+            list.append(move)
+            return list.count == 1
+        }
+        if first { AOMMain.now { deliverMoves() } }
+    }
+
+    @MainActor public static func deliverMoves() {
+        let moves = pending.withValue { list in
+            defer { list = [] }
+            return list
+        }
+        if !moves.isEmpty { onMoves?(moves) }
+    }
+
     public struct Failure: Equatable {
         public var url: URL
         public var reason: String
@@ -391,7 +455,7 @@ public enum FilesFileActions {
     /// its own copy.
     public static func transfer(_ urls: [URL], to folder: URL, move: Bool,
                                 isCancelled: @escaping @Sendable () -> Bool = { false }) async -> FilesTransfer {
-        await Task.detached(priority: .userInitiated) {
+        let completed = await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
             for url in urls {
                 if isCancelled() { result.isStopped = true }
@@ -422,6 +486,8 @@ public enum FilesFileActions {
             }
             return result
         }.value
+        await FilesTransfer.deliverMoves()
+        return completed
     }
 
     /// Moves files back to where they came from (Undo Move To, Put Back).
@@ -429,7 +495,7 @@ public enum FilesFileActions {
     /// a different file that took its name since stays where it is
     /// (7.2.3, audit B01; Folder Rules has checked the same since 6.4.0).
     public static func moveBack(_ moves: [FilesTransfer.Move]) async -> FilesTransfer {
-        await Task.detached(priority: .userInitiated) {
+        let completed = await Task.detached(priority: .userInitiated) {
             var result = FilesTransfer()
             // A child moved out before its parent must go back after it.
             // If the parent couldn't return, never put the child into a
@@ -462,7 +528,9 @@ public enum FilesFileActions {
                     continue
                 }
                 do {
+                    let identity = FolderRulesSafety.identity(move.to)
                     try FileManager.default.moveItem(at: move.to, to: move.from)
+                    FilesTransfer.Move.report(from: move.to, to: move.from, sourceIdentity: identity)
                     blocked.remove(original)
                     result.done.append(.init(from: move.to, to: move.from, identity: FolderRulesSafety.identity(move.from)))
                 } catch {
@@ -473,6 +541,8 @@ public enum FilesFileActions {
             result.failures.reverse()
             return result
         }.value
+        await FilesTransfer.deliverMoves()
+        return completed
     }
 
     /// A ZIP of the items next to the first one, made by ditto like the
