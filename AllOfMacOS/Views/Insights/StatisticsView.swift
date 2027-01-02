@@ -31,12 +31,14 @@ struct StatisticsView: View {
     @AppStorage("AOMInsightsShowsHours") private var showsHours = false
     /// 7.36 (spec §08): the totals and most-used inputs fold under the log.
     @AppStorage("AOMInsightsShowsTotals") private var showsTotals = false
+    @State private var showsSuggestions = false
     @StateObject private var toast = AOMToastModel()
     /// 7.25: gestures (the page until now) or where the time went.
     @AppStorage("AOMInsightsMode") private var mode: Mode = .gestures
 
     enum Mode: String, CaseIterable, Identifiable {
         case gestures = "Gestures", time = "Time"
+        var title: String { self == .gestures ? "Activity" : "App Time" }
     }
 
     init(appState: AppState) {
@@ -46,6 +48,16 @@ struct StatisticsView: View {
     /// The question each figure answers is scoped to one period.
     enum Period: String, CaseIterable, Identifiable {
         case day = "Last 24 Hours", week = "Last 7 Days", all = "All Time"
+        /// Keep saved raw values stable. App time is calendar-day/90-day
+        /// based, unlike the rolling automation event log.
+        func title(for mode: Mode) -> String {
+            guard mode == .time else { return rawValue }
+            return switch self {
+            case .day: "Today"
+            case .week: "Last 7 Days"
+            case .all: "Last 90 Days"
+            }
+        }
         var interval: TimeInterval? {
             switch self {
             case .day: return 86_400
@@ -210,12 +222,32 @@ struct StatisticsView: View {
         }
     }
 
+    private var modeControl: some View {
+        AOMScopeBar(items: Mode.allCases.map { AOMScopeItem(id: $0, title: $0.title,
+                    symbol: $0 == .gestures ? "chart.bar" : "clock") },
+                    selection: $mode, accessibilityLabel: "Recap report", wrapsLabels: true)
+    }
+
+    private var periodControl: some View {
+        AOMScopeBar(items: Period.allCases.map { AOMScopeItem(id: $0, title: $0.title(for: mode)) },
+                    selection: $period, accessibilityLabel: "Report period", wrapsLabels: true)
+    }
+
     var body: some View {
-        Group {
-            if mode == .time {
-                TimeReportView(period: period)
-            } else {
-                gesturesPage
+        VStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AOMSpace.x4) { modeControl; Spacer(minLength: 0); periodControl }
+                VStack(alignment: .leading, spacing: AOMSpace.x2) { modeControl; periodControl }
+            }
+            .padding(.horizontal, AOMSpace.pageMargin)
+            .padding(.vertical, AOMSpace.x2)
+            AOMDivider()
+            Group {
+                if mode == .time {
+                    TimeReportView(period: period)
+                } else {
+                    gesturesPage
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -224,20 +256,6 @@ struct StatisticsView: View {
         .onChange(of: period) { _, _ in selectedBucket = nil; heatHour = nil }
         .onChange(of: heatHour) { _, hour in if hour != nil { selectedBucket = nil } }
         .onChange(of: selectedBucket) { _, bucket in if bucket != nil { heatHour = nil } }
-        .aomPageToolbar {
-            ToolbarItemGroup(placement: .automatic) {
-                AOMPicker("Show", selection: $mode, Mode.allCases) { Text($0.rawValue).tag($0) }
-                .aomToolbarSegments()
-                .help("Gesture statistics, or the time spent in each app")
-                AOMPicker("Period", selection: $period, Period.allCases) { Text($0.rawValue).tag($0) }
-                .aomToolbarSegments()
-                .help("The period every figure on this page covers")
-                // 7.38 (review): Reset Statistics is under Totals; in the
-                // toolbar it sent the toolbar into its overflow menu at
-                // 980 pt. The two choices stay, and the header and section
-                // titles name the period again if the toolbar is cut.
-            }
-        }
         .confirmationDialog("Reset gesture statistics?", isPresented: $confirmingReset) {
             Button("Reset Statistics", role: .destructive) {
                 selectedBucket = nil
@@ -264,7 +282,8 @@ struct StatisticsView: View {
             let hasLog = !series.buckets.isEmpty || (hasInputs && !logRunsOnly) || heatHour != nil
             ScrollViewReader { reader in
                 gesturesContent(snapshot, layout: layout, now: now, width: geometry.size.width,
-                                isLow: geometry.size.height < AOMSize.lowPage, hasInputs: hasInputs, hasLog: hasLog) {
+                                isLow: geometry.size.height < AOMSize.lowPage, hasInputs: hasInputs, hasLog: hasLog,
+                                jumpToLog: { reader.scrollTo(Anchor.log, anchor: .top) }) {
                     // 9.3.1: they open at the foot of the page, out of sight
                     // of the button that asks for them.
                     showsTotals = true
@@ -289,16 +308,17 @@ struct StatisticsView: View {
     }
 
     private func gesturesContent(_ snapshot: ActivityProjection.Snapshot, layout: Layout, now: Date,
-                                 width: CGFloat, isLow: Bool, hasInputs: Bool, hasLog: Bool, showNumbers: @escaping () -> Void) -> some View {
+                                 width: CGFloat, isLow: Bool, hasInputs: Bool, hasLog: Bool,
+                                 jumpToLog: @escaping () -> Void, showNumbers: @escaping () -> Void) -> some View {
         let figures = snapshot.figures
         let series = snapshot.series
         let week = recapSource.week(period.span, now: now)
         let recap = week.recap
         return AOMPage {
-            AOMRecapPoster(recap: recap, isLow: isLow, selectedDay: selectedBucket,
-                           chooseDay: recap.span == .week && hasLog ? { day in
+            AOMRecapPoster(recap: recap, isLow: isLow, selectedDay: bucket(at: selectedBucket, in: series)?.start,
+                           chooseDay: recap.span == .week && !series.buckets.isEmpty ? { day in
                 selectedBucket = selectedBucket == day ? nil : day
-            } : nil, showsHours: $showsHours) {
+            } : nil, showsHours: $showsHours, jumpToLog: hasLog ? jumpToLog : nil) {
                 AOMRecapPoster.saveImage(recap, scheme: colorScheme) { saved in
                     toast.show(saved ? "Saved the poster" : "Couldn't save the poster")
                 }
@@ -351,14 +371,19 @@ struct StatisticsView: View {
                     }
                 }
             } label: {
-                Text("More Numbers")
+                Text("Automation Details")
             }
             .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Run chart, totals and most-used inputs"))
             .id(Anchor.numbers)
-            // 8.18 (§5): what AOM has that is still off. The 8.18 week card
-            // is the poster now.
-            ReadyToTurnOnSection()
-                .id("insights.ready")
+            // Recommendations are not the report. Keep them available in
+            // their own named section rather than a promotional card wall.
+            DisclosureGroup(isExpanded: $showsSuggestions) {
+                if showsSuggestions { ReadyToTurnOnSection() }
+            } label: {
+                Text("Explore Other Tools")
+            }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Features you can set up or turn on"))
+            .id("insights.ready")
         }
     }
 
@@ -515,7 +540,7 @@ struct StatisticsView: View {
 
     private func noRuns(_ figures: Figures, hasInputs: Bool, showNumbers: @escaping () -> Void) -> some View {
         let olderRuns = period == .all && figures.fired > 0
-        let message = olderRuns ? "The recent log has no runs. More Numbers counts all \(figures.fired.formatted())."
+        let message = olderRuns ? "The recent log has no runs. Automation Details counts all \(figures.fired.formatted())."
             : hasInputs ? "Review the inputs AOM detected in this period."
             : "Run a shortcut or gesture to see it on the chart."
         return AOMEmptyState(olderRuns ? "No Recent Runs" : hasInputs ? "Inputs Detected" : "Try an Automation",
@@ -524,7 +549,7 @@ struct StatisticsView: View {
             case .inputs:
                 Button("Show Inputs") { logRunsOnly = false }.aomPrimaryButton()
             case .totals:
-                Button("Show More Numbers", action: showNumbers).aomPrimaryButton()
+                Button("Show Automation Details", action: showNumbers).aomPrimaryButton()
             case .automation:
                 Button("Open Automation") { AOMSetupRoute.automation.open() }
                     .aomPrimaryButton()
@@ -672,7 +697,8 @@ struct StatisticsView: View {
             ?? bucketStart.map(series.detailLabel(for:)) ?? (period == .all ? "Recent log" : period.rawValue)
         let hour = heatHour
         return EventLog(query: $eventQuery, requestFind: $requestEventFind, runsOnly: eventFilter,
-                        scope: scope, now: now, narrow: narrow, focused: bucketStart != nil || hour != nil) { runs, query in
+                        scope: scope, now: now, narrow: narrow, focused: bucketStart != nil || hour != nil,
+                        clearFilter: { selectedBucket = nil; heatHour = nil }) { runs, query in
             if let hour {
                 return AOMActivityLog.events(stats.events.filter { heat.holds($0.timestamp, in: hour) }, now: now, within: nil,
                                              bucketStart: nil, hourly: true, runsOnly: runs, query: query)
@@ -697,6 +723,7 @@ struct StatisticsView: View {
         let now: Date
         let narrow: Bool
         let focused: Bool
+        let clearFilter: () -> Void
         let events: (Bool, String) -> [GestureEvent]
         /// 9.0-h: days folded shut in the log.
         @State private var folded: Set<Date> = []
@@ -733,6 +760,12 @@ struct StatisticsView: View {
 #endif
                 }
             } content: {
+                if focused {
+                    AOMFlowLayout(spacing: AOMSpace.x2) {
+                        Text("Showing \(scope)").aomText(AOMFont.callout, AOMColor.text)
+                        Button("Clear Date / Hour Filter", action: clearFilter).buttonStyle(AOMSoftButtonStyle())
+                    }
+                }
                 if shown.isEmpty, !term.isEmpty {
                     AOMInlineEmpty(symbol: "magnifyingglass",
                                    message: runsOnly ? "No matching runs in this range." : "No matching events in this range.",

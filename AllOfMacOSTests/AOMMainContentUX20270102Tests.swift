@@ -31,4 +31,13 @@ final class AOMMainContentUX20270102Tests: XCTestCase {
         XCTAssertTrue(FilesToolDirectory.matching("unmatchable-test-term").isEmpty)
         XCTAssertEqual(FilesPage.Area.allCases, [.workspace, .tools, .setup, .activity])
     }
+    func testRecapScopeNamesRespectCalendarDayAndRetainedHistory() {
+        XCTAssertEqual(StatisticsView.Mode.gestures.rawValue, "Gestures")
+        XCTAssertEqual(StatisticsView.Mode.gestures.title, "Activity")
+        XCTAssertEqual(StatisticsView.Period.day.title(for: .gestures), "Last 24 Hours")
+        XCTAssertEqual(StatisticsView.Period.day.title(for: .time), "Today")
+        XCTAssertEqual(StatisticsView.Period.all.title(for: .time), "Last 90 Days")
+        XCTAssertEqual(AOMRecapPoster.periodTitle(.week), "Today and the previous 6 days")
+        XCTAssertEqual(AOMRecapPoster.chartTitle(.all), "Recent weeks of activity")
+    }
 }

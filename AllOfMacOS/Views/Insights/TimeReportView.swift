@@ -57,6 +57,7 @@ struct TimeReportView: View {
     @AppStorage(TimeTracker.Key.idleMinutes) private var idleMinutes = 5.0
     @State private var confirmingErase = false
     @State private var showsAllApps = false
+    @State private var showsDataManagement = false
     static let topApps = 15
     @Environment(\.undoManager) private var undoManager
 
@@ -92,6 +93,7 @@ struct TimeReportView: View {
                                   : total > 0 ? "\(TimeReport.duration(total)) tracked" : "Nothing tracked yet",
                           subtitle: enabled ? "\(span) · idle after \(Int(idleMinutes)) min is left out"
                                             : "Turn it on to see which apps your time goes to. It stays on this Mac.",
+                          status: enabled && tracker.isPaused ? AOMStatus("Paused", tone: .neutral) : nil,
                           help: "AOM notes which app is in front (and its window title every 10 seconds, if you allow it). Idle time, the lock screen and apps you exclude are left out. Files live in Application Support › All of MacOS › TimeTracking; 90 days are kept.") {
                 if enabled {
                     Button { tracker.isPaused.toggle() } label: {
@@ -108,8 +110,12 @@ struct TimeReportView: View {
                             : "Tracking saves app names on this Mac for up to 90 days.")
                     .aomText(AOMFont.body, AOMColor.textGuide)
             }
+            if enabled && tracker.isPaused {
+                AOMNotice(.info, "Tracking is paused", detail: "Previously recorded app time remains visible. Resume to record new activity.")
+            }
             if let sums, total > 0 {
                 let apps = TimeReport.byApp(sums)
+                AOMSectionTitle("Time by Category", detail: span)
                 categoryBar(TimeReport.byCategory(sums, categories: tracker.categories), total: total)
                 AOMSection("Apps", detail: "\(apps.count)", accessory: {
                     // 9.5.9: the sixteenth and on were counted, and out of reach.
@@ -156,22 +162,32 @@ struct TimeReportView: View {
                 }
                 TimeProjectAddRow { tracker.projects.append($0) }
             }
-            AOMSection("Data") {
-                HStack {
-                    Menu("Export CSV") {
-                        ForEach(TimeReport.Export.allCases, id: \.self) { kind in Button(kind.title) { export(kind) } }
-                    }
-                    .menuStyle(.aomSoft).fixedSize().disabled(total <= 0)
-                        .help(total > 0 ? "Saves what the figures above cover" : "Nothing is tracked in this period")
-                    Button("Show Files") {
-                        // Gone after Erase All, and before the first day (9.3.1: nothing happened).
-                        try? AOMAtomicFileStore.prepare(TimeTracker.directory)
-                        NSWorkspace.shared.open(TimeTracker.directory)
-                    }
-                    Spacer()
-                    Button("Erase All…", role: .destructive) { confirmingErase = true }
+            AOMSection("Export Report", detail: span) {
+                Menu("Export CSV") {
+                    ForEach(TimeReport.Export.allCases, id: \.self) { kind in Button(kind.title) { export(kind) } }
                 }
+                .menuStyle(.aomSoft).fixedSize().disabled(total <= 0)
+                .help(total > 0 ? "Saves what the figures above cover" : "Nothing is tracked in this period")
+            } content: {
+                Text("Exports use the chosen period. Tracking data stays on this Mac until you export it.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            DisclosureGroup(isExpanded: $showsDataManagement) {
+                AOMSection("Stored Tracking Data") {
+                    AOMFlowLayout(spacing: AOMSpace.x2) {
+                        Button("Show Files") {
+                            // Gone after Erase All, and before the first day.
+                            try? AOMAtomicFileStore.prepare(TimeTracker.directory)
+                            NSWorkspace.shared.open(TimeTracker.directory)
+                        }
+                        Button("Erase All…", role: .destructive) { confirmingErase = true }
+                    }
+                }
+            } label: {
+                Text("Manage Tracking Data")
+            }
+            .disclosureGroupStyle(AOMDisclosureCardStyle(detail: "Open the records folder or erase recorded time"))
         }
         .aomVisibleTask(id: question) { await figures.follow(question, in: tracker) }
         .aomOnPageVisibilityChange { tracker.reportShows($0) }
@@ -210,8 +226,7 @@ struct TimeReportView: View {
                 }
             }
         }
-        .padding(AOMSpace.x4)
-        .aomObjectCard()
+        .padding(.vertical, AOMSpace.x2)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Time by category")
     }
