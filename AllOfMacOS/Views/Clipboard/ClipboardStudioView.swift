@@ -206,7 +206,7 @@ struct ClipboardStudioView: View {
     /// Use one persistent view hierarchy for search and pinboards; adapting
     /// its layout must not replace a focused text field or a drag target.
     static func wideSearchHeader(_ width: CGFloat) -> Bool { width >= 660 }
-    static func wideBoardHeader(_ width: CGFloat) -> Bool { width >= 1040 }
+    static func wideBoardHeader(_ width: CGFloat) -> Bool { width >= 940 }
     @State private var pinnedCount = 0
     @State private var sources: [ClipboardStore.AppSource] = []
     @Environment(\.layoutDirection) private var layoutDirection

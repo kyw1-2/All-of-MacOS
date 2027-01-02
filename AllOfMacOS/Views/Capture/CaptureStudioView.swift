@@ -807,18 +807,44 @@ struct CaptureStudioView: View {
             AOMScopeItem(id: filter, title: filter.rawValue, symbol: filter.symbol, count: frame.results.count(filter))
         }
         let preview = CaptureLibraryPreview(in: frame.entries, selection: selection)
+        let unsaved = frame.results.count(.unsaved)
+        let choosing = selection.isPicking || selection.chosen.count > 1
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: AOMSpace.x3) {
                 AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures")
                     .layoutPriority(1)
+                if unsaved > 0, !choosing { unsavedButton(unsaved) }
                 libraryActions(preview, compact: false)
             }
             VStack(alignment: .leading, spacing: AOMSpace.x2) {
                 AOMScopeBar(items: items, selection: $selectedFilter, accessibilityLabel: "Filter captures", wrapsLabels: true)
-                HStack { Spacer(); libraryActions(preview, compact: true) }
+                HStack {
+                    Spacer()
+                    if unsaved > 0, !choosing { unsavedButton(unsaved) }
+                    libraryActions(preview, compact: true)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The unsaved count stays in the filter row instead of adding another
+    /// line above the pictures. Selecting them is still one press.
+    private func unsavedButton(_ count: Int) -> some View {
+        Button {
+            selectedFilter = .unsaved
+            let ids = searchResults.entries(in: .unsaved).map(\.id)
+            selection.startPicking(with: nil)
+            selection.chooseAll(in: ids)
+            galleryFocused = true
+        } label: {
+            Label("\(count) unsaved", systemImage: "tray")
+        }
+        .buttonStyle(AOMSoftButtonStyle())
+        .controlSize(.small)
+        .fixedSize()
+        .help("Choose the captures that have no saved file yet")
+        .accessibilityLabel("Select \(count) unsaved captures")
     }
 
     private func libraryActions(_ preview: CaptureLibraryPreview?, compact: Bool) -> some View {
@@ -839,11 +865,10 @@ struct CaptureStudioView: View {
     /// 9.16.0: from "N captures have no file" straight to choosing them, and
     /// from the chosen ones to saving or removing them, beside the captures.
     @ViewBuilder private func keepingLine(_ frame: CaptureGallerySearch.Library) -> some View {
-        let unsaved = frame.results.count(.unsaved)
         let isChoosing = selection.isPicking || selection.chosen.count > 1
-        if unsaved > 0 || isChoosing {
+        if isChoosing {
             CaptureKeepingLine(
-                keeping: CaptureKeeping(unsaved: unsaved), chosen: CaptureSelectionSnapshot(chosenEntries),
+                keeping: CaptureKeeping(unsaved: frame.results.count(.unsaved)), chosen: CaptureSelectionSnapshot(chosenEntries),
                 isPicking: isChoosing, isSaving: savingSelection,
                 select: {
                     selectedFilter = .unsaved
