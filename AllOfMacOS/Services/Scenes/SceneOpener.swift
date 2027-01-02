@@ -10,16 +10,19 @@ enum SceneOpener {
     // MARK: Pages
 
     static func pages(_ browser: SceneContents.Browser, launch: (SceneApp) async -> Outcome) async -> Outcome {
+        guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         guard let known = PaletteBrowserTabs.browsers.first(where: { $0.bundleID == browser.bundleID }) else {
             return .skipped("AOM can't open tabs in \(browser.name)")
         }
         let started = await launch(SceneApp(bundleID: browser.bundleID, name: browser.name))
         if case .failed = started { return started }
+        guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         let open: [String]
         switch await PaletteBrowserTabs.read(known) {
-        case .success(let read): open = read.tabs.map { SceneContents.key($0.url) }
+        case .success(let read): open = openPageKeys(read.tabs)
         case .failure(let problem): return .failed(problem.message)
         }
+        guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         let missing = missing(browser.tabs, open: open)
         guard let script = SceneContents.openScript(missing, in: browser.bundleID) else { return .already }
         let result = await AOMProcessRunner.run("/usr/bin/osascript", ["-e", script], timeout: 30)
@@ -29,6 +32,12 @@ enum SceneOpener {
                                            : result.stderrText.split(separator: "\n").last.map(String.init) ?? "\(browser.name) refused")
         }
         return .done(missing.count == browser.tabs.count ? nil : "\(missing.count) opened, the rest were open")
+    }
+
+    /// A private browsing window is not evidence a regular saved page was
+    /// restored. Do not count private URLs towards a scene.
+    nonisolated static func openPageKeys(_ tabs: [PaletteBrowserTabs.Tab]) -> [String] {
+        tabs.filter { !$0.isPrivate && SceneContents.isPage($0.url) }.map { SceneContents.key($0.url) }
     }
 
     /// Pure: the tabs not open yet; the same page twice is two tabs.
@@ -71,6 +80,7 @@ enum SceneOpener {
 
     /// The back one first, so that the front one is in front again.
     private static func openAgain(_ paths: [String], open: [String], _ body: (String) async -> Bool) async -> Outcome {
+        guard !Task.isCancelled else { return .skipped("the scene was stopped") }
         let there = paths.filter { FileManager.default.fileExists(atPath: $0) }
         guard !there.isEmpty else { return .skipped(paths.count == 1 ? "it isn't there any more" : "none of them is there any more") }
         let missing = SceneContents.missing(there, present: open)
@@ -105,17 +115,22 @@ enum SceneOpener {
     /// puts them where they were.
     static func place(_ saved: [SavedWindowPlacement]) async -> Outcome {
         guard AXIsProcessTrusted() else { return .failed("allow AOM in System Settings › Privacy & Security › Accessibility") }
-        let start = Date()
-        var windows: [WindowManager.OpenWindow] = []
+        let deadline = ProcessInfo.processInfo.systemUptime + 8
+        var windows: [WindowManager.OpenWindow]? = nil
         let wanted = Dictionary(grouping: saved, by: \.bundleID).mapValues(\.count)
         while true {
-            windows = await SceneReader.windows() ?? windows
-            let there = Dictionary(grouping: windows, by: \.bundleID).mapValues(\.count)
-            if wanted.allSatisfy({ (there[$0.key] ?? 0) >= $0.value }) || Date().timeIntervalSince(start) > 8 || Task.isCancelled { break }
+            // A busy/error reply is not a fresh observation. Do not apply an
+            // earlier list after later reads failed.
+            windows = await SceneReader.windows()
+            let there = Dictionary(grouping: windows ?? [], by: \.bundleID).mapValues(\.count)
+            if (windows != nil && wanted.allSatisfy({ (there[$0.key] ?? 0) >= $0.value }))
+                || ProcessInfo.processInfo.systemUptime >= deadline || Task.isCancelled { break }
             try? await Task.sleep(for: .milliseconds(300))
         }
         // 9.6.2: stopped while it waited, it went on to move the windows.
         guard !Task.isCancelled else { return .skipped("the scene was stopped") }
+        guard AXIsProcessTrusted() else { return .failed("allow AOM in System Settings › Privacy & Security › Accessibility") }
+        guard let windows else { return .failed("The current windows couldn't be checked; try again") }
         let screens = WindowManager.shared.screens(), ids = NSScreen.screens.map { DisplayTopology.identifier($0) ?? "" }
         let candidates = windows.map { window in
             window.placement(screens: screens, displayIDs: ids)
@@ -128,7 +143,7 @@ enum SceneOpener {
             moves.append((windows[match.candidate].target, frame))
         }
         guard !moves.isEmpty else {
-            return noDisplay > 0 ? .skipped("the display they were on isn't connected") : .failed("none of the windows is open")
+            return noDisplay > 0 ? .failed("the display they were on isn't connected") : .failed("none of the windows is open")
         }
         let failed: Int = await withCheckedContinuation { continuation in
             WindowManager.shared.applyPlacements(moves) { _, failed in continuation.resume(returning: failed) }
@@ -144,6 +159,6 @@ enum SceneOpener {
         if failed > 0 { notes.append(failed == 1 ? "1 didn't move" : "\(failed) didn't move") }
         if missing > 0 { notes.append(missing == 1 ? "1 isn't open" : "\(missing) aren't open") }
         let text = notes.isEmpty ? nil : notes.joined(separator: "; ")
-        return failed + missing > 0 ? .failed(text ?? "") : .done(text)
+        return failed + missing + noDisplay > 0 ? .failed(text ?? "") : .done(text)
     }
 }
