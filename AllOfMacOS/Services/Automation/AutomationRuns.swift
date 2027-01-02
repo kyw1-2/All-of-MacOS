@@ -73,7 +73,7 @@ struct AutomationRun: Codable, Equatable, Identifiable {
         case .noMatch: return steps.count == 1 ? "Its step's conditions weren't met." : "No step's conditions were met."
         case .otherApp: return "This automation runs only in \(note ?? "other apps")."
         case .stopped: return note.map { "Stopped at \($0)." } ?? "Stopped before it was done."
-        case .busy: return "It was still running from the time before."
+        case .busy: return note.map { "\($0)." } ?? "It was still running from the time before."
         case .paused: return note.map { "\($0)." } ?? "AOM was paused."
         case .noPermission: return "\(note ?? "A step") needs Accessibility, which AOM doesn't have."
         case .failed: return "\(note ?? "A step") failed."
@@ -179,7 +179,7 @@ final class AutomationRuns {
         return (runs[trigger] ?? []).reversed()
     }
 
-    func add(_ run: AutomationRun, steps: [TriggerAction] = []) {
+    func add(_ run: AutomationRun, steps: [TriggerAction] = [], countedAtInput: Bool = false) {
         load()
         var list = runs[run.trigger] ?? []
         // Keys that are held run it many times in a second.
@@ -211,15 +211,14 @@ final class AutomationRuns {
             lastRecorded[run.trigger] = nil
             recordedOrder[run.trigger] = nil
         }
-        // Named triggers have no physical input to count at dispatch. MCP,
-        // links, Run Now and nested calls all finish here. A miss is not a run.
-        if self === Self.shared, !run.isMiss, let trigger = ActionExecutor.triggersByID[run.trigger],
-           case .namedTrigger = trigger.input {
+        // Direct runs (including Run Now for a keyboard or trackpad binding)
+        // and nested calls have no input event of their own.
+        if self === Self.shared, !countedAtInput, !run.isMiss, let trigger = ActionExecutor.triggersByID[run.trigger] {
             GestureStatistics.shared.recordFire(trigger.input.displayName, triggerID: run.trigger)
         }
         changed.send(run.trigger)
         // An app where it doesn't run isn't worth a write of its own.
-        if !run.isMiss { save(after: 30) }
+        if !run.isMiss || run.outcome == .busy { save(after: 30) }
     }
 
     /// Something outside the automation kept it from running. After the event
@@ -398,11 +397,18 @@ final class AutomationRuns {
     }
 
     nonisolated static func pending(in runs: [UUID: [AutomationRun]], ids: Set<UUID>, triggers: Set<UUID>) -> [AutomationRun] {
-        var result: [AutomationRun] = []
+        // Each trigger's array is already in completion order. Interleave
+        // triggers by estimated finish, keeping that order even when the
+        // wall clock moved backwards. Swift's sort preserves equal keys.
+        var result: [(finish: Date, run: AutomationRun)] = []
         for trigger in triggers {
-            for run in runs[trigger] ?? [] where ids.contains(run.id) { result.append(run) }
+            var finish = Date.distantPast
+            for run in runs[trigger] ?? [] where ids.contains(run.id) {
+                finish = max(finish, run.at.addingTimeInterval(run.seconds))
+                result.append((finish, run))
+            }
         }
-        return result.sorted { $0.at < $1.at }
+        return result.sorted { $0.finish < $1.finish }.map(\.run)
     }
 
     /// `waits` at quit: the write is done when this returns.
