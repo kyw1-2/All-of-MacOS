@@ -40,10 +40,13 @@ final class AOM729Tests: XCTestCase {
 
     func testVaultNeverKeepsLockedImportsOrServesRemovedCodes() async throws {
         let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"), keychain: OneSecret())
-        let account = try vault.add(link: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", fallbackName: "Fixture")
+        XCTAssertThrowsError(try vault.add(link: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", fallbackName: "Fixture")) {
+            XCTAssertEqual($0 as? TwoFactorVault.AddError, .locked)
+        }
         XCTAssertEqual(vault.cachedSecretCount, 0)
         let unlocked = await vault.unlock()
         XCTAssertTrue(unlocked)
+        let account = try vault.add(link: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", fallbackName: "Fixture")
         let date = Date()
         XCTAssertNotNil(vault.code(for: account, at: date))
         XCTAssertTrue(vault.remove(account))
