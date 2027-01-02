@@ -174,7 +174,7 @@ enum RemoteSync {
 
     enum RemoteChange: LocalizedError, Equatable {
         case changed
-        var errorDescription: String? { "It changed on the server since the preview, so it was left as it is. Compare again." }
+        var errorDescription: String? { "The server item changed or its version couldn't be confirmed. Nothing was replaced or deleted. Compare again." }
     }
 
     /// Each attempt needs a fresh observation. A previous request might have
@@ -199,9 +199,9 @@ enum RemoteSync {
     /// Pure: the server's file is the one of the comparison.
     static func isAsCompared(_ now: Entry?, _ then: Entry?) -> Bool {
         guard let now, let then else { return now == nil && then == nil }
-        guard now.size == then.size else { return false }
-        guard let new = now.modified, let old = then.modified else { return true }
-        return abs(new.timeIntervalSince(old)) < 1
+        // Compare the same server's two observations: there is no cross-device
+        // clock skew to tolerate. A missing version cannot authorize replacement.
+        return !FileSyncPlanner.changed(now, since: then)
     }
 
     /// The local file is looked at again right before it is read, replaced or

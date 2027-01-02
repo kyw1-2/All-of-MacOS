@@ -118,11 +118,29 @@ struct BackupSet: Codable, Identifiable, Equatable {
     }
 }
 
+extension BackupSet {
+    /// Scheduling and the result shown to the person must agree. A missing entry
+    /// in a partial scan is not evidence that a previously suspect copy was repaired.
+    mutating func record(_ result: BackupResult, at now: Date) {
+        lastFailed = result.failed || result.partial
+        ended(result.cancelled ? .stopped : lastFailed ? .failed : .finished, at: now)
+        let uncopied = Set(result.failures.map(\.item))
+        let stillSuspect = (suspects ?? []).filter {
+            !result.repairedSuspects.contains($0) && (result.cancelled || result.partial || uncopied.contains($0))
+        }
+        let next = Set(stillSuspect).union(result.verifyFailures).sorted()
+        suspects = next.isEmpty ? nil : Array(next.prefix(2_000))
+        lastSummary = result.summary
+    }
+}
+
 /// One file in a scan, by path relative to the set's root.
 struct BackupEntry: Equatable {
     var size: Int64
     var modified: Date
     var leaf: BackupEngine.CopyLeaf? = nil
+    /// Links are backed up as links; the target text, not its destination, is the payload.
+    var linkTarget: String? = nil
 }
 
 struct BackupPlan: Equatable {
@@ -158,6 +176,7 @@ enum BackupPlanner {
         // no sort has to move the metadata or compare across the lists.
         for (path, entry) in source {
             if let existing = destination[path], existing.size == entry.size,
+               existing.leaf?.kind == entry.leaf?.kind, existing.linkTarget == entry.linkTarget,
                abs(existing.modified.timeIntervalSince(entry.modified)) <= timeTolerance {
                 plan.unchanged.append(path)
             } else {
@@ -295,6 +314,8 @@ struct BackupResult: Equatable {
     /// 7.35 (P0-01): what couldn't be read, and the removals held for it.
     var unreadable: [String] = []
     var heldDeletions = 0
+    /// Only previously suspect names actually compared in full during this run.
+    var repairedSuspects: Set<String> = []
 
     var summary: String {
         if cancelled, copied + movedToSafetyNet + verified == 0 { return "Stopped before anything was copied" }
@@ -410,6 +431,9 @@ enum BackupEngine {
                             // Gone since it was listed: no longer part of this folder.
                             guard let leaf = try CopyLeaf(url) else { continue }
                             entry.leaf = leaf
+                            if leaf.kind == S_IFLNK {
+                                entry.linkTarget = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+                            }
                         } catch {
                             problems.paths.append("\(path): could not verify this item")
                             continue
@@ -468,7 +492,8 @@ enum BackupEngine {
         try checkRoots()
         respell(&destinationScan.entries, like: sourceScan.entries, in: destination)
         // Taken for missing, so they are copied again and read back.
-        for path in set.suspects ?? [] where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }
+        let suspects = Set(set.suspects ?? [])
+        for path in suspects where sourceScan.entries[path] != nil { destinationScan.entries[path]?.modified = .distantPast }
         let plan = BackupPlanner.plan(source: sourceScan, destination: destinationScan, mode: set.mode)
         let available = freeSpace(at: destination)
         guard BackupPlanner.hasRoom(needed: plan.bytesToCopy, available: available) else {
@@ -556,7 +581,10 @@ enum BackupEngine {
             }
             // A file read half-way says nothing.
             if isCancelled() { result.cancelled = true; break }
-            if isSame { result.verified += 1 } else { result.verifyFailures.append(path) }
+            if isSame {
+                result.verified += 1
+                if suspects.contains(path) { result.repairedSuspects.insert(path) }
+            } else { result.verifyFailures.append(path) }
         }
         // 7.35 (P0-01): old SafetyNet copies expire only after a run that
         // finished, verified and read both sides in full.
@@ -728,16 +756,22 @@ enum BackupEngine {
 
     /// `read` hears the bytes of both files as they are read.
     static func sameContents(_ a: URL, _ b: URL, isCancelled: () -> Bool = { false }, read: (Int64) -> Void = { _ in }) -> Bool {
-        if let linkA = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path) {
-            return (try? FileManager.default.destinationOfSymbolicLink(atPath: b.path)) == linkA
+        guard !isCancelled(), let first = try? CopyLeaf(a), let second = try? CopyLeaf(b),
+              first.kind == second.kind, first.size == second.size else { return false }
+        let same: Bool
+        if first.kind == S_IFLNK {
+            guard let left = try? FileManager.default.destinationOfSymbolicLink(atPath: a.path),
+                  let right = try? FileManager.default.destinationOfSymbolicLink(atPath: b.path) else { return false }
+            same = left.utf8.elementsEqual(right.utf8)
+        } else if FolderCompare.areClones(a, b) {
+            same = true
+        } else {
+            guard let hashA = sha256(a, isCancelled: isCancelled, read: read),
+                  let hashB = sha256(b, fromDisk: true, isCancelled: isCancelled, read: read) else { return false }
+            same = hashA == hashB
         }
-        // A copy within one APFS disk is the same blocks: nothing to compare.
-        if FolderCompare.areClones(a, b) { return true }
-        var first = stat(), second = stat()
-        guard stat(a.path, &first) == 0, stat(b.path, &second) == 0, first.st_size == second.st_size,
-              let hashA = sha256(a, isCancelled: isCancelled, read: read),
-              let hashB = sha256(b, fromDisk: true, isCancelled: isCancelled, read: read) else { return false }
-        return hashA == hashB
+        // A replacement while checking must not be reported as verified.
+        return same && !isCancelled() && (try? CopyLeaf(a)) == first && (try? CopyLeaf(b)) == second
     }
 
     /// `fromDisk`: what the copy left in memory is written and let go first.
@@ -963,13 +997,7 @@ final class BackupModel: ObservableObject {
             // 7.35 (P0-01): a partial read is a problem to see, not a success.
             // 9.6.2: one that didn't copy or keep everything is no good backup
             // to count a week from; it is tried again like one that failed.
-            set.ended(result.cancelled ? .stopped : result.failed ? .failed : .finished, at: Date())
-            let uncopied = Set(result.failures.map(\.item))
-            let left = (set.suspects ?? []).filter { result.cancelled || uncopied.contains($0) }
-            let bad = Set(left).union(result.verifyFailures).sorted()
-            set.suspects = bad.isEmpty ? nil : Array(bad.prefix(2_000))
-            set.lastSummary = result.summary
-            set.lastFailed = result.failed || result.partial
+            set.record(result, at: Date())
             if !result.verifyFailures.isEmpty {
                 GestureLog.shared.logFromAnyThread("Backup \(set.name): verification failed for \(result.verifyFailures.prefix(20).joined(separator: ", "))", level: .error)
             }

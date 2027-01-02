@@ -71,3 +71,20 @@ extension AOM920SyncTests {
         meter.moved(.max)
     }
 }
+
+extension AOM920SyncTests {
+    func testRecheckRequiresTheSameVersionBeforeReplacingOrDeleting() {
+        let t = Date(timeIntervalSince1970: 10_000)
+        let original = FileSyncPlanner.Entry(size: 10, modified: t)
+        let later = FileSyncPlanner.Entry(size: 10, modified: t.addingTimeInterval(0.125))
+        let unknown = FileSyncPlanner.Entry(size: 10, modified: nil)
+        XCTAssertTrue(RemoteSync.isAsCompared(original, original))
+        XCTAssertTrue(RemoteSync.isAsCompared(nil, nil))
+        XCTAssertFalse(RemoteSync.isAsCompared(nil, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(original, nil))
+        XCTAssertFalse(RemoteSync.isAsCompared(later, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(unknown, original))
+        XCTAssertFalse(RemoteSync.isAsCompared(original, unknown))
+        XCTAssertFalse(RemoteSync.isAsCompared(unknown, unknown))
+    }
+}
