@@ -55,7 +55,7 @@ enum SettingsCatalog {
                         ["instructions", "prompt", "tone", "language", "지시", "프롬프트"], "text.quote"),
             destination("ai-records", .ai, "AI Records Access", "What a question may read (@mentions)",
                         ["records", "mentions", "@mac", "wiki", "privacy", "기록", "개인정보"], "lock.doc"),
-            destination("ai-agents", .ai, "Agents", "Claude Code and Codex in the launcher",
+            destination("ai-agents", .ai, "Agents in the Launcher", "How Claude Code and Codex work in Ask AI",
                         ["agent", "claude code", "codex", "cli", "에이전트"], "terminal"),
         ]
     }
@@ -127,7 +127,7 @@ enum SettingsCatalog {
         "launcherShortcut": "From Any App", "quickEntryShortcut": "From Any App",
         "launcherRows": "Launcher", "launcherHotkeys": "Launcher", "shortcutRecorder": "Screen Capture",
         "permissions": "Access", "privacySettings": "Access",
-        "backups": "Your Data", "reset": "Your Data", "tutorial": "Help",
+        "backups": "Backup & Restore", "reset": "Reset", "tutorial": "Help",
     ]
 
     private static func feedbackItems() -> [SettingItem] {
@@ -355,13 +355,13 @@ enum SettingsCatalog {
 
     private static func dataItems(sheet: Binding<AdvancedSheet?>) -> [SettingItem] {
         [
-            item("backups", .data, "Backups", "Automatic backups, retention and restore", ["백업", "복원", "스냅샷"], made(HubActionRow(icon: "clock.arrow.circlepath", tint: .orange, title: "Backups", subtitle: "Automatic backups, retention and restore") {
+            item("backups", .data, "Backups", "Automatic backups, retention and restore", ["advanced", "data", "backup settings", "백업", "복원", "스냅샷"], made(HubActionRow(icon: "clock.arrow.circlepath", tint: .orange, title: "Backups", subtitle: "Automatic backups, retention and restore") {
                 Button("Manage Backups…") { sheet.wrappedValue = .backups }
             })),
             item("tutorial", .data, "Show Welcome Again", "The first-run welcome, its access and its shortcuts", ["welcome", "환영", "튜토리얼", "안내", "온보딩", "onboarding", "tour", "단축키"], made(HubActionRow(icon: "hand.wave", tint: .pink, title: "Show Welcome Again", subtitle: "The first-run welcome, its access and its shortcuts") {
                 Button("Show") { NotificationCenter.default.post(name: .aomRestartTutorial, object: nil) }
             })),
-            item("reset", .data, "Reset Preferences", "Restore default preferences", ["Reset", "리셋"], made(HubActionRow(icon: "arrow.counterclockwise", tint: .red, title: "Reset Preferences", subtitle: "Restore default preferences; keep automations and data") {
+            item("reset", .data, "Reset Preferences", "Restore defaults; keep automations and data", ["Reset", "factory settings", "restore defaults", "리셋", "초기화"], made(HubActionRow(icon: "arrow.counterclockwise", tint: .red, title: "Reset Preferences", subtitle: "Restore default preferences; keep automations and data") {
                 Button("Restore Defaults…", role: .destructive) { NotificationCenter.default.post(name: .aomResetPreferences, object: nil) }
             })),
         ]

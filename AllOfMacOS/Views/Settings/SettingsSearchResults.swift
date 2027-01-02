@@ -29,7 +29,10 @@ extension SettingsSearch {
         private static let controlNames: [String: Set<String>] = [
             "launcherShortcut": SettingsSearch.launcherNames,
             "quickEntryShortcut": ["빠른 입력", "빠른입력", "빠른 메모", "퀵엔트리"],
-            "shortcutRecorder": ["캡처 단축키", "캡쳐 단축키", "스크린샷 단축키"]
+            "shortcutRecorder": ["캡처 단축키", "캡쳐 단축키", "스크린샷 단축키"],
+            "agentLimitsNow": ["manage accounts", "manage codex accounts", "codex accounts", "codex account",
+                               "switch codex account", "change codex account", "코덱스 계정", "코덱스 계정 변경", "코덱스 계정 전환", "계정 변경", "계정 전환", "계정 관리"],
+            "agentLimits": ["agent usage", "agent limits", "usage limits", "코덱스 사용량", "클로드 사용량", "사용량 한도"]
         ]
 
         init(_ item: SettingItem) {
@@ -190,7 +193,7 @@ private extension SettingsCategory {
         case .ai: "인공지능"
         case .shortcuts: "단축키"
         case .permissions: "권한 개인정보"
-        case .data: "데이터 고급"
+        case .data: "데이터 고급 advanced backup"
         case .about: "앱 정보"
         }
     }

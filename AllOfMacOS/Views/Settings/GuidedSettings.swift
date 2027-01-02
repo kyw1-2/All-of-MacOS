@@ -15,10 +15,10 @@ extension SettingsCategory {
         case .capture: "Set up screenshots and recordings"
         case .clipboard: "Control what stays in your history"
         case .automation: "Set up triggers, keys and mouse controls"
-        case .ai: "Choose a provider and model"
+        case .ai: "Ask AI, view agent usage and manage accounts"
         case .shortcuts: "Record keyboard shortcuts"
         case .permissions: "Check which features need access"
-        case .data: "Backups, setup and resetting AOM"
+        case .data: "Manage backups and restore preferences"
         case .about: "Check the version and release notes"
         }
     }
@@ -27,7 +27,7 @@ extension SettingsCategory {
 extension SettingsSearch {
     static let suggestions = [
         "Show CPU and RAM", "Hide icons", "Launch at login", "Save screenshots",
-        "Clipboard history", "Keyboard shortcuts", "Permissions"
+        "Clipboard history", "Keyboard shortcuts", "Manage Codex accounts", "Backups", "Permissions"
     ]
 
     /// Phrases people use before they know the names in the sidebar.
@@ -39,7 +39,10 @@ extension SettingsSearch {
         "clipboardStorage": "how long to keep clipboard history copied items exclude apps 클립보드 기록 보관 기간 제외 앱",
         "shortcutRecorder": "change keyboard shortcuts keys 변경 단축키 설정",
         "permissions": "grant allow access screen recording input monitoring 화면 기록 녹화 입력 모니터링 권한 허용",
-        "backups": "move to a new mac export import settings 설정 내보내기 가져오기 이전",
+        "backups": "move to a new mac export import settings advanced backup restore data 설정 내보내기 가져오기 이전",
+        "agentLimitsNow": "manage accounts codex account switch change active current saved add rename remove claude account profiles agent usage accounts 코덱스 계정 변경 전환 추가 관리 메인계정 메인 계정 클로드 계정",
+        "agentLimits": "agent usage limits quota tracker usage monitor codex claude usage limits 사용량 한도 모니터링 코덱스 사용량 클로드 사용량",
+        "agentLimitsAlerts": "usage alert remaining reset notification 사용량 알림 한도 초기화",
         "tutorial": "first time setup getting started start here 처음 시작 사용법 설정",
         "titleBarSnap": "arrange windows split screen 화면 분할 창 정렬",
         "inputSourcesSwitch": "switch keyboard language per app 앱별 언어 전환"

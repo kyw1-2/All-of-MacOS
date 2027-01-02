@@ -8,9 +8,13 @@ struct AOMAISettingsView: View {
     /// 9.3.1: the section a search result was opened for.
     /// The section, or the row of a helper, that search leads to.
     var visit: String?
-    /// 9.4: the rows of the helpers that live here (Agent Limits, the command
-    /// in Terminal). They answered search and were on no page.
-    var helpers = AnyView(EmptyView())
+    var visitToken = 0
+    var agentHelpers = AnyView(EmptyView())
+    var toolHelpers = AnyView(EmptyView())
+    @State private var area: AOMAISettingsArea = .askAI
+    @State private var showProviderImport = false
+    @State private var showRecordDetails = false
+    @State private var pendingReveal: UUID?
     @ObservedObject private var chat = PaletteAIChat.shared
     @State private var effort = AOMAIConfig.effort
     @State private var instructions = AOMAIConfig.customInstructions
@@ -22,100 +26,178 @@ struct AOMAISettingsView: View {
     @State private var savingInstructions: Task<Void, Never>?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            sections
-                .onAppear {
-                    guard let visit else { return }
-                    DispatchQueue.main.async { proxy.scrollTo(visit, anchor: .top) }
-                }
-        }
-    }
-
-    private var sections: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
-                defaults.aiSection(.model, visit: visit)
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    HStack {
-                        AOMSectionTitle("Providers", detail: "Ready providers appear in the launcher's model menu (⌘P).")
-                        Spacer()
-                        Button {
-                            importing = true
-                            Task {
-                                let found = await AOMAIConfig.importFromShell()
-                                importing = false
-                                importResult = found.isEmpty ? "No AI keys found in your shell environment."
-                                    : "Imported: " + found.joined(separator: ", ")
-                                refresh &+= 1
-                            }
-                        } label: {
-                            if importing { ProgressView().controlSize(.small) } else { Text("Import from Shell…") }
-                        }
-                        .help("Copy the API keys your login shell exports into the Keychain")
-                        .disabled(importing)
-                    }
-                    if let importResult {
-                        Text(importResult).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(AOMAIProvider.allCases) { provider in
-                            AOMAIProviderSettingsRow(provider: provider, refresh: refresh)
-                            if provider != AOMAIProvider.allCases.last { AOMRowDivider(inset: 52) }
-                        }
-                    }
-                    .aomCard(padding: 0)
-                }
-                .aiSection(.providers, visit: visit)
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Your Instructions", detail: "Added to every question (tone, language, what you do).")
-                    TextEditor(text: $instructions)
-                        .font(AOMFont.body)
-                        .frame(minHeight: 70)
-                        .scrollContentBackground(.hidden)
-                        .padding(8)
-                        .aomCard(padding: 0)
-                        .onChange(of: instructions) { _, _ in saveInstructionsSoon() }
-                }
-                .aiSection(.instructions, visit: visit)
-                VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
-                    AOMSectionTitle("Your Mac's Records", detail: "What a question may read — only what it names.")
-                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
-                        Picker("Records", selection: $recordsMode) {
-                            Text("Only what a question mentions").tag(AOMAIRecordsMode.mentions)
-                            Text("Never").tag(AOMAIRecordsMode.never)
-                        }
-                        .pickerStyle(.radioGroup)
-                        .onChange(of: recordsMode) { _, value in AOMAIRecordsMode.current = value }
-                        AOMFootnote("Mention sources with @ in a question", detail: "Write @wiki, @memories, @docs (@mac is all three), @claude, @codex, @chats, @shell, @ssh, @files (a folder you choose, or @~/path) or @clip in a question, or press ⌘⇧M in Ask AI to choose them on the Records screen (there ⌘⇧M adds the last question's records again). A question without one reads nothing. What it reads goes to the model you chose; the line under each answer says where it went and what was read. Private keys, keychains and credential files are never opened, and tokens and passwords in results are hidden.")
-                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Toggle(isOn: $onDeviceReadsMac) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("On-device models may read @mac without a mention")
-                                AOMFootnote("Only a local Ollama model counts as on-device", detail: "Only a local Ollama model on 127.0.0.1. The Local Proxy forwards to other services (its Haiku route goes to DeepSeek), so it always counts as outside this Mac.")
-                                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .toggleStyle(.switch)
-                        .disabled(recordsMode == .never)
-                        .onChange(of: onDeviceReadsMac) { _, value in AOMAIRecordsMode.onDeviceReadsMac = value }
-                    }
-                    .padding(AOMSpace.x3)
-                    .aomCard(padding: 0)
-                }
-                .aiSection(.records, visit: visit)
-                AOMFootnote("Agents use your own subscription, read-only here", detail: "Agents (Claude Code, Codex) use your own subscription through their CLI and stay read-only in the launcher; ⌘J continues the conversation in Terminal, where they can edit and run with your permission. AOM never reads their sign-in.")
-                    .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .aiSection(.agents, visit: visit)
-                helpers
+        VStack(spacing: 0) {
+            Picker("AI Settings", selection: $area) {
+                ForEach(AOMAISettingsArea.allCases) { pane in Text(pane.title).tag(pane) }
             }
-            .aomSettingsSheetContent()
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel("AI settings area")
+            .frame(maxWidth: AOMSize.settingsColumn)
+            .padding(.horizontal, AOMSpace.pageMargin)
+            .padding(.vertical, AOMSpace.x2)
+            AOMRowDivider(inset: 0)
+            // Keep the two scroll positions and unsaved fields alive while
+            // moving between the existing AI and account controls. The
+            // inactive pane is neither clickable nor exposed to VoiceOver.
+            ZStack {
+                pane(.askAI) { questions }
+                pane(.agents) { agents }
+            }
+        }
+        .onAppear {
+            if let destination = AOMAISettingsArea.destination(for: visit) { area = destination }
+        }
+        .onChange(of: visitToken) { _, _ in
+            if let destination = AOMAISettingsArea.destination(for: visit) { area = destination }
         }
         .task { await AOMAIConfig.probeLocalProxy(); refresh &+= 1 }
         .onReceive(NotificationCenter.default.publisher(for: AOMAIConfig.didChange)) { _ in refresh &+= 1 }
         .onDisappear(perform: saveInstructions)
+    }
+
+    private func pane<Content: View>(_ kind: AOMAISettingsArea, @ViewBuilder content: @escaping () -> Content) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                content().aomSettingsSheetContent()
+            }
+            .scrollIndicators(.aomQuiet)
+            .onAppear { reveal(in: kind, using: proxy) }
+            .onChange(of: visitToken) { _, _ in reveal(in: kind, using: proxy) }
+            .onChange(of: area) { _, _ in reveal(in: kind, using: proxy) }
+        }
+        .opacity(area == kind ? 1 : 0)
+        .allowsHitTesting(area == kind)
+        .accessibilityHidden(area != kind)
+        .disabled(area != kind)
+    }
+
+    private func reveal(in kind: AOMAISettingsArea, using proxy: ScrollViewProxy) {
+        guard area == kind, let visit, AOMAISettingsArea.destination(for: visit) == kind else { return }
+        let request = UUID()
+        pendingReveal = request
+        DispatchQueue.main.async {
+            guard area == kind, pendingReveal == request else { return }
+            proxy.scrollTo(visit, anchor: .top)
+        }
+    }
+
+    private var questions: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            defaults.aiSection(.model, visit: visit)
+            providers.aiSection(.providers, visit: visit)
+            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                AOMSectionTitle("Your Instructions", detail: "Added to questions you ask.")
+                TextEditor(text: $instructions)
+                    .font(AOMFont.body)
+                    .frame(minHeight: 70)
+                    .scrollContentBackground(.hidden)
+                    .padding(AOMSpace.x2)
+                    .aomCard(padding: 0)
+                    .accessibilityLabel("Your instructions for Ask AI")
+                    .onChange(of: instructions) { _, _ in saveInstructionsSoon() }
+            }
+            .aiSection(.instructions, visit: visit)
+            records.aiSection(.records, visit: visit)
+            toolHelpers
+        }
+    }
+
+    private var providers: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            AOMSectionTitle("Providers", detail: "Choose a provider in the launcher with ⌘P.")
+            VStack(spacing: 0) {
+                ForEach(AOMAIProvider.allCases) { provider in
+                    AOMAIProviderSettingsRow(provider: provider, refresh: refresh)
+                    if provider != AOMAIProvider.allCases.last { AOMRowDivider(inset: 52) }
+                }
+            }
+            .aomCard(padding: 0)
+            DisclosureGroup("Import existing API keys", isExpanded: $showProviderImport) {
+                VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                    Text("Copies supported keys from your login shell into the Keychain.")
+                        .aomText(AOMFont.callout, AOMColor.textGuide)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        importing = true
+                        Task {
+                            let found = await AOMAIConfig.importFromShell()
+                            importing = false
+                            importResult = found.isEmpty ? "No AI keys found in your shell environment."
+                                : "Imported: " + found.joined(separator: ", ")
+                            refresh &+= 1
+                        }
+                    } label: {
+                        if importing { ProgressView().controlSize(.small).accessibilityLabel("Importing keys") }
+                        else { Text("Import from Shell…") }
+                    }
+                    .disabled(importing)
+                }
+                .padding(.top, AOMSpace.x2)
+            }
+            if let importResult {
+                Text(importResult).aomText(AOMFont.caption, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if importing {
+                Text("Importing keys…").aomText(AOMFont.caption, AOMColor.textGuide)
+            }
+        }
+    }
+
+    private var records: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+            AOMSectionTitle("Records Access", detail: "Choose what Ask AI may read on this Mac.")
+            VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                Picker("Records", selection: $recordsMode) {
+                    Text("Only what a question mentions").tag(AOMAIRecordsMode.mentions)
+                    Text("Never").tag(AOMAIRecordsMode.never)
+                }
+                .pickerStyle(.radioGroup)
+                .onChange(of: recordsMode) { _, value in AOMAIRecordsMode.current = value }
+                Text(recordsMode == .never ? "Records access is set to Never." :
+                    "Named records go to your chosen model; no mention reads nothing unless the local option below is on.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                AOMRowDivider(inset: 0)
+                Toggle(isOn: $onDeviceReadsMac) {
+                    Text("On-device models may read @mac without a mention")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .toggleStyle(.switch)
+                .disabled(recordsMode == .never)
+                .onChange(of: onDeviceReadsMac) { _, value in AOMAIRecordsMode.onDeviceReadsMac = value }
+                Text(recordsMode == .never ? "Read access is off. Choose mentions above to use this option." :
+                    "Only local Ollama models on 127.0.0.1 qualify. Local Proxy is not on-device.")
+                    .aomText(AOMFont.caption, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup("Supported sources and where data goes", isExpanded: $showRecordDetails) {
+                    VStack(alignment: .leading, spacing: AOMSpace.x2) {
+                        Text("Write @wiki, @memories, @docs (@mac is all three), @claude, @codex, @chats, @shell, @ssh, @files (a folder you choose, or @~/path) or @clip in a question. Press ⌘⇧M in Ask AI to open Records; there, ⌘⇧M adds the last question’s records again.")
+                        Text("Local Proxy forwards to other services (its Haiku route goes to DeepSeek). The line under each answer says where the data went and what was read. Private keys, keychains and credential files are never opened, and tokens and passwords in results are hidden.")
+                    }
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, AOMSpace.x2)
+                }
+            }
+            .padding(AOMSpace.x3)
+            .aomCard(padding: 0)
+        }
+    }
+
+    private var agents: some View {
+        VStack(alignment: .leading, spacing: AOMSpace.sectionGap) {
+            agentHelpers
+            VStack(alignment: .leading, spacing: AOMSpace.titleGap) {
+                AOMSectionTitle("Agents in the Launcher")
+                Text("Claude Code and Codex use your own subscription. In Ask AI they are read-only; ⌘J continues in Terminal, where they can edit and run with your permission. AOM does not read their sign-in.")
+                    .aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open Ask AI Settings") { area = .askAI }
+                    .help("Open Ask AI provider settings")
+            }
+            .aiSection(.agents, visit: visit)
+        }
     }
 
     /// Half a second after the last letter (9.2): each one was written.
@@ -160,6 +242,27 @@ struct AOMAISettingsView: View {
             }
             .aomCard(padding: 14)
         }
+    }
+}
+
+/// Two tasks inside the existing Settings pane, not new saved categories.
+enum AOMAISettingsArea: String, CaseIterable, Identifiable {
+    case askAI, agents
+
+    var id: String { rawValue }
+    var title: String { self == .askAI ? "Ask AI" : "Agents & Usage" }
+
+    static func destination(for rowID: String?) -> Self? {
+        guard let rowID else { return nil }
+        if rowID == AOMAISettingsSection.agents.rawValue || rowID.hasPrefix("agentLimits") { return .agents }
+        if AOMAISettingsSection(rawValue: rowID) != nil || rowID == "terminalCommand" { return .askAI }
+        return nil
+    }
+
+    /// Searching for an account or setup opens its actual settings section;
+    /// never render several account management controls as a search hit.
+    static func showsSearchDestination(_ id: String) -> Bool {
+        ["agentLimitsNow", "agentLimitsClaudeApp", "agentLimitsStatusLine"].contains(id)
     }
 }
 
@@ -216,7 +319,8 @@ private struct AOMAIProviderSettingsRow: View {
                     }
                     Text(status).font(AOMFont.caption)
                         .foregroundStyle(ready ? AOMColor.successText : AOMColor.textGuide)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .help(status)
                 }
                 Spacer()
                 if hasDetails {
