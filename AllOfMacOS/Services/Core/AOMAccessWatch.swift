@@ -49,7 +49,7 @@ final class AOMAccessWatch: ObservableObject {
         followers += 1
         if followers == 1 {
             screenUse = screen.$isInUse.removeDuplicates().sink { [weak self] active in
-                if active { self?.start() } else { self?.stop() }
+                if active { self?.start(active: active) } else { self?.stop() }
             }
         }
         // A cancelled sleep ends at once.
@@ -66,15 +66,17 @@ final class AOMAccessWatch: ObservableObject {
 
     private func finished() {
         clock = nil
-        if followers > 0, screen.isInUse { start() }
+        start(active: screen.isInUse)
     }
 
     private func take(_ found: [Entry]) {
         if entries != found { entries = found }
     }
 
-    private func start() {
-        guard clock == nil, followers > 0, screen.isInUse else { return }
+    private func start(active: Bool) {
+        // @Published emits before assigning its property; use the delivered
+        // value on the notification path, not the old screen.isInUse getter.
+        guard clock == nil, followers > 0, active else { return }
         let interval = interval, ask = ask
         clock = Task { [weak self] in
             defer { self?.finished() }
