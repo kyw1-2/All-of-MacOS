@@ -102,6 +102,7 @@ final class FocusIdleAppsController: ObservableObject {
     private var reliefTicket: UUID?
     private var relieving: Bool { reliefTicket != nil }
     private var reliefQuits = 0
+    private var reliefDidRequest = false
     private var reliefAllowedAfter: Date = .distantPast
 
     var onChange: (() -> Void)?
@@ -132,7 +133,7 @@ final class FocusIdleAppsController: ObservableObject {
     /// Starts or stops observing to match the settings and rules.
     func refresh() {
         if shouldRun { activate() } else { deactivate() }
-        if !settings.settings.memoryPressureEnabled { reliefTicket = nil }
+        if !settings.settings.memoryPressureEnabled { retirePressureEpisode() }
         updatePressureSource()
         if lookedAt != .distantPast { showRows() }
         onChange?()
@@ -410,6 +411,8 @@ final class FocusIdleAppsController: ObservableObject {
                 self.pendingQuits[pid] = nil
                 self.activity.add(FocusActivity(date: now, kind: .failed, appName: decision.app.name,
                                                 bundleID: decision.app.bundleID, note: "macOS refused to quit it"))
+            } else if underPressure {
+                self.reliefDidRequest = true
             }
             // Start the follow-up clock when the quit is sent, not when a
             // potentially slow memory measurement starts.
@@ -532,6 +535,18 @@ final class FocusIdleAppsController: ObservableObject {
         show(level)
         onChange?()
         if level.isHigh { relievePressure() }
+        else if level == .normal { retirePressureEpisode() }
+    }
+
+    /// Pressure returned to normal (or was disabled). A later warning is a
+    /// different episode even when an old footprint reply is still in flight.
+    /// Already requested quits still need to be observed and reported.
+    private func retirePressureEpisode() {
+        if relieving, reliefDidRequest {
+            reliefAllowedAfter = max(reliefAllowedAfter, clock().addingTimeInterval(Self.reliefCooldown))
+        }
+        reliefTicket = nil
+        pendingQuits = pendingQuits.filter { !$0.value.underPressure || $0.value.askedAt != nil }
     }
 
     /// Quits the idlest listed app, waits for memory to come back, looks
@@ -544,6 +559,7 @@ final class FocusIdleAppsController: ObservableObject {
         let ticket = UUID()
         reliefTicket = ticket
         reliefQuits = 0
+        reliefDidRequest = false
         reliefStep(ticket)
     }
 
@@ -557,8 +573,13 @@ final class FocusIdleAppsController: ObservableObject {
         let apps = system.runningApps()
         var context = context(now: now)
         context.waitingToQuit = Set(pendingQuits.keys)
+        let byPID = Dictionary(apps.map { ($0.pid, $0) }, uniquingKeysWith: { first, _ in first })
+        let footprints = memory.filter { pid, _ in
+            guard let current = byPID[pid], let owner = memoryOwners[pid] else { return false }
+            return Self.sameLaunch(current, owner)
+        }
         let candidates = FocusIdlePolicy.pressureCandidates(apps: apps, rules: rules, idle: { self.idleSeconds(for: $0, now: now) },
-                                                            footprints: memory, minimumIdle: minimumIdle, context: context)
+                                                            footprints: footprints, minimumIdle: minimumIdle, context: context)
         guard let first = candidates.first else { finishRelief(); return }
         reliefQuits += 1
         quit(first, underPressure: true) { [weak self] in

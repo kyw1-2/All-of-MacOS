@@ -405,6 +405,31 @@ final class AOM931Read28Tests: XCTestCase {
         XCTAssertEqual(bench.desk.asked, [7])
     }
 
+    func testPressureReturningToNormalRetiresOldMeasurement() {
+        let bench = Bench("pressureRecovery")
+        defer { bench.close() }
+        bench.settings.settings.idleAppsEnabled = true
+        bench.settings.settings.memoryPressureEnabled = true
+        bench.lists.lists.idleRules[0].hideAfterMinutes = nil
+        bench.lists.lists.idleRules[0].quitAfterMinutes = nil
+        bench.desk.level = .warning
+        bench.desk.holdsMeasurements = true
+        var now = t0
+        let idle = FocusIdleAppsController(system: bench.desk, settings: bench.settings, lists: bench.lists,
+                                          activity: bench.activity, clock: { now }, schedules: false)
+        idle.refresh()
+        now = t0.addingTimeInterval(600)
+        idle.pressureChanged(.warning)
+        XCTAssertEqual(bench.desk.measurements.count, 1)
+        idle.pressureChanged(.normal)
+        idle.pressureChanged(.warning)
+        XCTAssertEqual(bench.desk.measurements.count, 2)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertTrue(bench.desk.asked.isEmpty)
+        bench.desk.measurements.removeFirst()()
+        XCTAssertEqual(bench.desk.asked, [7])
+    }
+
     /// One rule that can't be read doesn't take the others along unsaid.
     func testRulesThatCannotBeReadAreKept() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AOM931-rules-\(UUID().uuidString)", isDirectory: true)
