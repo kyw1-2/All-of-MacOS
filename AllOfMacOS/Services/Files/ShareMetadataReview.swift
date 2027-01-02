@@ -108,14 +108,27 @@ enum ShareMetadataReview {
     }
 
     static func read(_ url: URL, expected: Stamp) throws -> Data {
+        try localOnly { try readResident(url, expected: expected) }
+    }
+
+    private static func readResident(_ url: URL, expected: Stamp) throws -> Data {
+        var leaf = stat()
+        guard lstat(url.path, &leaf) == 0, Stamp(leaf) == expected,
+              leaf.st_flags & FolderRuleFileReader.datalessFlag == 0,
+              let values = try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [
+                .volumeIsLocalKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isAliasFileKey
+              ]), values.volumeIsLocal == true, values.isAliasFile != true,
+              values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current else {
+            throw Failure.refused("The selected file isn't confirmed as a resident local file.")
+        }
         guard expected.kind == S_IFREG, expected.size >= 0, expected.size <= maxBytes,
               Stamp.at(url) == expected else { throw Failure.refused("File changed or is larger than the 64 MiB review limit.") }
-        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.refused("Could not read the selected file.") }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
-        guard fstat(fd, &info) == 0, Stamp(info) == expected else { throw Failure.refused("File changed before reading.") }
+        guard fstat(fd, &info) == 0, Stamp(info) == expected, info.st_flags & FolderRuleFileReader.datalessFlag == 0 else { throw Failure.refused("File changed before reading.") }
         var data = Data()
         while true {
             try Task.checkCancellation()
@@ -126,6 +139,7 @@ enum ShareMetadataReview {
             data.append(chunk)
         }
         guard data.count == expected.size, fstat(fd, &info) == 0, Stamp(info) == expected,
+              info.st_flags & FolderRuleFileReader.datalessFlag == 0,
               Stamp.at(url) == expected else { throw Failure.refused("File changed while reading; review it again.") }
         return data
     }
@@ -232,7 +246,8 @@ enum ShareMetadataReview {
     static func publish(_ data: Data, image: CGImage, name: String, folder: URL,
                         destination: Stamp, stillCurrent: () -> Bool = { true }) throws -> Output {
         try Task.checkCancellation()
-        guard destination.sameDirectory(Stamp.at(folder)), !SubmissionInspector.Mounts.now().isRemote(folder.path) else {
+        guard destination.sameDirectory(Stamp.at(folder)), !SubmissionInspector.Mounts.now().isRemote(folder.path),
+              (try? URL(fileURLWithPath: folder.path).resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else {
             throw Failure.refused("The selected destination changed or is not a local folder.")
         }
         let stage = folder.appendingPathComponent(".aom-sharing-\(UUID().uuidString)", isDirectory: true)
@@ -247,14 +262,28 @@ enum ShareMetadataReview {
                 _ = rmdir(stage.path)
             }
         }
-        try data.write(to: temp, options: .withoutOverwriting)
-        guard let tempID = Stamp.at(temp) else { throw Failure.refused("Could not confirm the staged copy.") }
-        defer {
-            if destination.sameDirectory(Stamp.at(folder)), stageID.sameDirectory(Stamp.at(stage)), Stamp.at(temp) == tempID {
-                _ = unlink(temp.path)
-            }
+        guard destination.sameDirectory(Stamp.at(folder)), stageID.sameDirectory(Stamp.at(stage)) else {
+            throw Failure.refused("The destination changed before writing.")
         }
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode_t(0o600))
+        guard fd >= 0 else { throw Failure.refused("Could not exclusively create the staged copy.") }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var wrote: Stamp?
+        defer {
+            var latest = stat()
+            let owned = wrote ?? (fstat(fd, &latest) == 0 ? Stamp(latest) : nil)
+            if let owned, destination.sameDirectory(Stamp.at(folder)),
+               stageID.sameDirectory(Stamp.at(stage)), Stamp.at(temp) == owned { _ = unlink(temp.path) }
+            try? handle.close()
+        }
+        try handle.write(contentsOf: data)
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw Failure.refused("Could not confirm the staged copy.") }
+        let tempID = Stamp(info)
+        wrote = tempID
+        guard Stamp.at(temp) == tempID else { throw Failure.refused("The staged copy changed.") }
         let checked = try read(temp, expected: tempID)
+        guard checked == data else { throw Failure.refused("The staged bytes no longer match the intended copy.") }
         let facts = try verified(checked, width: image.width, height: image.height)
         let base = (name as NSString).deletingPathExtension
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "\\", with: "_")
