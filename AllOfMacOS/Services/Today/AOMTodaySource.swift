@@ -21,20 +21,39 @@ final class AOMTodaySource: ObservableObject {
     /// The one a read under way begins at, and whether to read once more after it.
     private var loadingDay: Date?
     private var again = false
-    private var observers: [NSObjectProtocol] = []
+    private let schedule: PaletteSchedule
+    private var observers: Set<AnyCancellable> = []
+    private var requested = false
 
-    init() {
+    init(schedule: PaletteSchedule? = nil) {
+        self.schedule = schedule ?? .shared
         let center = NotificationCenter.default
         for name in [MeetingAlerts.didUpdate, FocusSession.didChange, AgentAlerts.didChange, AOMCombinedStatus.didChange, FileReturnStore.didChange] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { AOMTodaySource.shared.objectWillChange.send() }
-            })
+            center.publisher(for: name).sink { [weak self] _ in
+                AOMMain.now { self?.objectWillChange.send() }
+            }.store(in: &observers)
         }
         // 9.3.1: read again when a page next asks, not five minutes after the
         // last time: with a context chosen by hand nothing followed the calendar.
-        observers.append(center.addObserver(forName: .EKEventStoreChanged, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AOMTodaySource.shared.loadedAt = nil }
-        })
+        center.publisher(for: .EKEventStoreChanged).sink { [weak self] _ in
+            AOMMain.now {
+                self?.loadedAt = nil
+                if self?.loadingDay != nil { self?.again = true }
+            }
+        }.store(in: &observers)
+        self.schedule.accessChanged.sink { [weak self] access in
+            guard let self else { return }
+            if access != .granted { self.clearCalendar() }
+            else if self.requested { self.refresh(force: true) }
+        }.store(in: &observers)
+    }
+
+    private func clearCalendar() {
+        again = false
+        loadedDay = nil
+        inCalendar = [:]
+        if loadedAt != nil { loadedAt = nil }
+        if !events.isEmpty { events = [] }
     }
 
     /// Pure (9.3.1): whether the calendar is read again. Five minutes after the
@@ -53,10 +72,8 @@ final class AOMTodaySource: ObservableObject {
             loadedAt = now
             return
         }
-        guard PaletteSchedule.shared.access == .granted else {
-            if !events.isEmpty { events = []; inCalendar = [:]; loadedAt = nil }
-            return
-        }
+        requested = true
+        guard schedule.checkAccess() == .granted else { clearCalendar(); return }
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: now)
         guard force || Self.isDue(loadedAt: loadedAt, loadedDay: loadedDay, day: start, now: now) else { return }
@@ -67,20 +84,23 @@ final class AOMTodaySource: ObservableObject {
         }
         loadingDay = start
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
-        Task { [weak self] in
-            let read = await PaletteSchedule.shared.events(from: start, to: end) ?? []
+        Task { [weak self, schedule] in
+            let read = await schedule.events(from: start, to: end)
             guard let self else { return }
             self.loadingDay = nil
+            guard schedule.checkAccess() == .granted else { self.clearCalendar(); return }
+            if self.again {
+                self.again = false
+                self.refresh(force: true)
+                return
+            }
+            guard let read else { return }
             self.loadedAt = Date()
             self.loadedDay = start
             self.inCalendar = Dictionary(read.map { ($0.id, $0) }) { first, _ in first }
             self.events = read.filter { !$0.isFree }.map {
                 AOMDayEvent(id: $0.id, title: $0.title, start: $0.start, end: $0.end,
                             place: $0.location ?? ($0.meetingLink == nil ? $0.calendar : "Online"), allDay: $0.isAllDay)
-            }
-            if self.again {
-                self.again = false
-                self.refresh(force: true)
             }
         }
     }
@@ -97,7 +117,11 @@ final class AOMTodaySource: ObservableObject {
         case .file: return file(of: item).map { kept in { FileReminders.show(kept.id) } }
         case .classwork, .event:
             guard let event = event(of: item) else { return nil }
-            return { MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event) }
+            return { [weak self] in
+                guard let self, self.schedule.checkAccess() == .granted, self.event(of: item) == event else { return }
+                guard self.loadedAt != nil else { self.refresh(); return }
+                MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event)
+            }
         }
     }
 

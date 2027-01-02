@@ -351,7 +351,7 @@ struct AOMHomeView: View {
         if state.micMuted {
             rows.append(AOMTodayNote(id: "mic", symbol: "mic.slash.fill", tint: .red, title: "Microphone muted",
                                      detail: "Apps hear silence until you unmute", button: "Unmute") {
-                if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }
+                if MicMuteController.shared.isMuted { MicMuteController.shared.setMuted(false) }
             })
         }
         if stores.value.history.allowsCollection(true, engineOn: state.engineOn) {

@@ -68,6 +68,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         // @Published has committed the new value. Coalesce a batch of changes.
         var sources: [AnyPublisher<Void, Never>] = [
             MicMuteController.shared.$isMuted.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            MicMuteController.shared.$canMute.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isRecording.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             ScreenRecordingService.shared.$isPaused.removeDuplicates().dropFirst().map { _ in () }.eraseToAnyPublisher(),
             KeepAwakeService.shared.$current.dropFirst().map { _ in () }.eraseToAnyPublisher(),
@@ -172,7 +173,7 @@ final class AOMMenuBarPanelModel: ObservableObject {
         change.run()
         refresh()
     }
-    func unmuteMic() { if MicMuteController.shared.isMuted { MicMuteModule.toggleMute() }; refresh() }
+    func unmuteMic() { if MicMuteController.shared.isMuted { MicMuteController.shared.setMuted(false) }; refresh() }
     func stopAwake() { KeepAwakeService.shared.stop(); refresh() }
 }
 

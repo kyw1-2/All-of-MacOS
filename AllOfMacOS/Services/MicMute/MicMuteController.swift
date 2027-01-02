@@ -46,8 +46,8 @@ protocol MicMuteHUDPresenting: AnyObject {
 /// SoundSource-style meeting helpers for the default microphone: the
 /// toggle hotkey (a "cough button"), push-to-talk, a HUD on every change,
 /// an optional menu bar indicator while muted, and auto-mute when chosen
-/// apps open. Idle costs nothing: listeners and the key monitor exist only
-/// while a setting that needs them is on.
+/// apps open. Today and the menu read the shared input even without a
+/// separate indicator. Only the optional helpers carry mute to a new device.
 @MainActor
 final class MicMuteController: ObservableObject {
     static let shared = MicMuteController(hardware: CoreAudioMicHardware(), defaults: .standard, hud: nil, usesSystemHUD: true)
@@ -108,10 +108,8 @@ final class MicMuteController: ObservableObject {
     private let sessionCenter: NotificationCenter
     private var holdObservers: [(NotificationCenter, NSObjectProtocol)] = []
     private var launchObserver: NSObjectProtocol?
-    private var systemListener: AOMPropertyListener?
-    private var deviceListeners: [AOMPropertyListener] = []
+    private var inputListener: AudioLevelListener?
     private var listenedDevice: AudioDeviceID?
-    private var followsAudioService = false
     private var recoveryObserver: NSObjectProtocol?
     private var statusItem: NSStatusItem?
 
@@ -144,7 +142,6 @@ final class MicMuteController: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        refreshFromHardware()
         configure()
     }
 
@@ -173,16 +170,22 @@ final class MicMuteController: ObservableObject {
     /// change it too) before AOM acts on what it believes.
     func refreshFromHardware() {
         reconcile()
-        canMute = hardware.canMute()
-        deviceName = hardware.deviceName()
+        refreshDevice()
         updateIndicator()
+    }
+
+    private func refreshDevice() {
+        let available = hardware.canMute(), name = hardware.deviceName()
+        if available != canMute { canMute = available }
+        if name != deviceName { deviceName = name }
     }
 
     private func reconcile() {
         // The no-device readback is false, not evidence of an unmute. A
         // callback for the outgoing device can precede the default change.
-        guard let device = hardware.deviceID() else { return }
-        if systemListener != nil, device != listenedDevice { defaultInputChanged(); return }
+        let device = hardware.deviceID()
+        if inputListener != nil, device != listenedDevice { defaultInputChanged(device); return }
+        guard device != nil else { return }
         let effect = machine.observe(hardwareMuted: hardware.isMuted())
         if case .adopt(let muted) = effect {
             isMuted = muted
@@ -194,7 +197,7 @@ final class MicMuteController: ObservableObject {
     private func perform(_ effect: MicMuteMachine.Effect, quietly: Bool = false) {
         switch effect {
         case .none:
-            break
+            if isTalking != machine.talking { isTalking = machine.talking }
         case .adopt(let muted):
             isMuted = muted
             isTalking = machine.talking
@@ -371,7 +374,21 @@ final class MicMuteController: ObservableObject {
             removeKeyMonitors()
         }
         if moduleOn && autoMuteEnabled && !autoMuteApps.isEmpty { installLaunchObserver() } else { removeLaunchObserver() }
-        if moduleOn && (showsMenuBarIndicator || pushToTalkEnabled || autoMuteEnabled) { installAudioListeners() } else { removeAudioListeners() }
+        if moduleOn {
+            if inputListener == nil {
+                let listener = AudioLevelListener(.input)
+                inputListener = listener
+                listener.track { [weak self] change in self?.inputChanged(change) }
+                // Turning the module back on adopts the current input, never
+                // a mute choice from before it was switched off.
+                listenedDevice = hardware.deviceID()
+                refreshFromHardware()
+            }
+        } else {
+            inputListener?.stop()
+            inputListener = nil
+            listenedDevice = nil
+        }
         updateIndicator()
     }
 
@@ -426,60 +443,22 @@ final class MicMuteController: ObservableObject {
         launchObserver = nil
     }
 
-    private func installAudioListeners() {
-        if systemListener == nil {
-            systemListener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject),
-                                                 AudioOutputService.address(kAudioHardwarePropertyDefaultInputDevice)) { [weak self] in
-                MainActor.assumeIsolated { self?.defaultInputChanged() }
-            }
-        }
-        listenToDevice(hardware.deviceID())
-        guard !followsAudioService else { return }
-        followsAudioService = true
-        // 9.3.1: the menu bar's crossed-out microphone and the mute kept over
-        // a change of microphone go by these listeners.
-        AudioServiceRestart.onRestart { [weak self] in
-            guard let self, self.systemListener != nil else { return }
-            self.removeAudioListeners()
-            self.installAudioListeners()
-            self.defaultInputChanged()
+    func inputChanged(_ change: AudioLevelListener.Change) {
+        guard moduleOn else { return }
+        switch change {
+        case .level: reconcile()
+        case .route: refreshFromHardware()
+        case .restart: defaultInputChanged(hardware.deviceID())
         }
     }
 
-    private func removeAudioListeners() {
-        systemListener?.remove()
-        systemListener = nil
-        listenToDevice(nil)
-    }
-
-    /// Mute and volume of the default input, on every element that has them.
-    private func listenToDevice(_ device: AudioDeviceID?) {
-        guard device != listenedDevice else { return }
-        deviceListeners.forEach { $0.remove() }
-        deviceListeners.removeAll()
+    private func defaultInputChanged(_ device: AudioDeviceID?) {
         listenedDevice = device
-        guard let device else { return }
-        for selector in [kAudioDevicePropertyMute, kAudioDevicePropertyVolumeScalar] {
-            for element: AudioObjectPropertyElement in [kAudioObjectPropertyElementMain, 1, 2] {
-                var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeInput, mElement: element)
-                guard AudioObjectHasProperty(device, &address) else { continue }
-                let listener = AOMPropertyListener(device, address) { [weak self] in MainActor.assumeIsolated { self?.hardwareChanged() } }
-                if let listener { deviceListeners.append(listener) }
-            }
-        }
-    }
-
-    private func hardwareChanged() {
-        reconcile()
-    }
-
-    private func defaultInputChanged() {
-        let device = hardware.deviceID()
-        listenToDevice(device)
-        deviceName = hardware.deviceName()
-        canMute = hardware.canMute()
+        refreshDevice()
         guard let device else { updateIndicator(); return }
-        let effect = machine.deviceChanged(newDeviceMuted: hardware.isMuted())
+        let muted = hardware.isMuted()
+        let effect = showsMenuBarIndicator || pushToTalkEnabled || autoMuteEnabled
+            ? machine.deviceChanged(newDeviceMuted: muted) : machine.observe(hardwareMuted: muted)
         // 7.28.1 (check 6): a headset the microphone pin is about to switch
         // away from is still muted, but without a HUD of its own (the pin
         // shows one), so connecting AirPods shows one notice, not two.

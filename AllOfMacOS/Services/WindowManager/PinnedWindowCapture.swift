@@ -325,10 +325,17 @@ final class LivePinnedWindow: ObservableObject, Identifiable {
     @discardableResult
     func restoreSource(defaults: UserDefaults) -> Bool {
         guard let restoreFrame else { return true }
+        // A scene or the user can move the source between the last snapshot
+        // and unpin, sleep or hover. Only the position was ours to restore.
+        if let parkedFrame {
+            guard let live = WindowManager.shared.frame(of: target) ?? WindowPinRestoration.positionOfSource(id, pid: target.pid) else { return false }
+            if !WindowPinRestoration.stillParked(parkedFrame, current: live) {
+                sourceMoved(defaults: defaults)
+                return true
+            }
+        }
         guard WindowPinRestoration.restore(target, frame: restoreFrame) else { return false }
-        self.restoreFrame = nil
-        parkedFrame = nil
-        WindowPinRestoration.forget(id, defaults: defaults)
+        sourceMoved(defaults: defaults)
         return true
     }
 

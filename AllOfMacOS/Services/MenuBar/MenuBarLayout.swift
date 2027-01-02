@@ -818,6 +818,7 @@ final class MenuBarLayoutModel: ObservableObject {
         assignmentRevision &+= 1
         let ticket = assignmentRevision
         let arrangement = MenuBarTriggers.shared.arrangementRevision
+        MenuBarSceneMonitor.shared.manualChoice()
         MenuBarSectionStore.set(section, for: bundle)
         positionReview = positionReview?.invalidated()
         for index in items.indices where items[index].item.ownerBundleID == bundle && items[index].lockedReason == nil {

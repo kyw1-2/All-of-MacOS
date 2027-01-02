@@ -183,8 +183,9 @@ final class AutomationRuns {
         load()
         var list = runs[run.trigger] ?? []
         // Keys that are held run it many times in a second.
-        if let last = list.last, last.outcome == run.outcome, last.app == run.app, last.note == run.note, last.steps == run.steps,
-           run.isMiss || run.at.timeIntervalSince(last.at) < 1 {
+        if let last = list.last, last.outcome == run.outcome, last.app == run.app, last.power == run.power,
+           last.note == run.note, last.steps == run.steps,
+           run.isMiss || (0..<1).contains(run.at.timeIntervalSince(last.at)) {
             list[list.count - 1].times += 1
             list[list.count - 1].at = run.at
             unsaved.insert(last.id)
@@ -209,6 +210,12 @@ final class AutomationRuns {
             lastSteps[run.trigger] = nil
             lastRecorded[run.trigger] = nil
             recordedOrder[run.trigger] = nil
+        }
+        // Named triggers have no physical input to count at dispatch. MCP,
+        // links, Run Now and nested calls all finish here. A miss is not a run.
+        if self === Self.shared, !run.isMiss, let trigger = ActionExecutor.triggersByID[run.trigger],
+           case .namedTrigger = trigger.input {
+            GestureStatistics.shared.recordFire(trigger.input.displayName, triggerID: run.trigger)
         }
         changed.send(run.trigger)
         // An app where it doesn't run isn't worth a write of its own.
