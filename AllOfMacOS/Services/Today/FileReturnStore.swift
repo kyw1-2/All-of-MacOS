@@ -41,7 +41,11 @@ final class FileReturnStore: ObservableObject {
     private let save: ([FileReturn]) throws -> Void
     private var started = false
     private var busy = false
-    private var queue: [CheckedContinuation<Void, Never>] = []
+    private struct Waiter {
+        let id: UUID
+        let ready: CheckedContinuation<Bool, Never>
+    }
+    private var queue: [Waiter] = []
     private var observer: NSObjectProtocol?
 
     convenience init(items: [FileReturn] = []) {
@@ -127,14 +131,30 @@ final class FileReturnStore: ObservableObject {
 
     // Awaiting permission or adding a request releases the main actor. Serialize writers
     // across those suspension points; finish() can still cancel one immediately.
-    private func acquire() async {
-        if busy { await withCheckedContinuation { queue.append($0) } }
-        else { busy = true }
+    private func acquire() async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if !busy { busy = true; return true }
+        let id = UUID()
+        let granted = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { continuation.resume(returning: false) }
+                else { queue.append(Waiter(id: id, ready: continuation)) }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                guard let self, let index = self.queue.firstIndex(where: { $0.id == id }) else { return }
+                self.queue.remove(at: index).ready.resume(returning: false)
+            }
+        }
+        guard granted else { return false }
+        // Release if cancellation arrived between a grant and resumption.
+        if Task.isCancelled { release(); return false }
+        return true
     }
 
     private func release() {
         if queue.isEmpty { busy = false }
-        else { queue.removeFirst().resume() }
+        else { queue.removeFirst().ready.resume(returning: true) }
     }
 
     func existing(for url: URL) -> FileReturn? {
@@ -179,12 +199,13 @@ final class FileReturnStore: ObservableObject {
     }
 
     func remind(_ url: URL, at date: Date) async -> Kept {
-        await acquire()
+        guard await acquire() else { return .failed("Cancelled.") }
         defer { release() }
         guard date > now(), date.timeIntervalSinceReferenceDate.isFinite else { return .failed("Choose a later time.") }
         let adapter = files
-        guard let bookmark = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
-              let key = files.key(bookmark) else { return .failed("Choose a local file.") }
+        let booked = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value
+        guard !Task.isCancelled else { return .failed("Cancelled.") }
+        guard let bookmark = booked, let key = files.key(bookmark) else { return .failed("Choose a local file.") }
         let previous = kept(key, at: FileReturnFiles.place(url))
         var next = previous ?? FileReturn(name: url.lastPathComponent, due: date, created: now())
         next.name = url.lastPathComponent
@@ -193,13 +214,14 @@ final class FileReturnStore: ObservableObject {
     }
 
     func move(_ id: UUID, to date: Date) async -> Kept {
-        await acquire()
+        guard await acquire() else { return .failed("Cancelled.") }
         defer { release() }
         guard let row = items.first(where: { $0.id == id }) else { return .failed("Reminder not found.") }
         return await keep(row, previous: row, at: date)
     }
 
     private func keep(_ item: FileReturn, previous: FileReturn?, at date: Date) async -> Kept {
+        guard !Task.isCancelled else { return .failed("Cancelled.") }
         guard date > now(), date.timeIntervalSinceReferenceDate.isFinite, item.version < Int.max else {
             return .failed("Choose a later time.")
         }
@@ -247,13 +269,14 @@ final class FileReturnStore: ObservableObject {
     }
 
     func find(_ id: UUID) async -> Place {
-        await acquire()
+        guard await acquire() else { return .missing("Cancelled.") }
         defer { release() }
         let missing = Place.missing("Can't find this file. Reconnect it or choose it again.")
         guard var item = items.first(where: { $0.id == id }) else { return missing }
         let adapter = files, data = item.bookmark
-        guard let result = await Task.detached(priority: .userInitiated, operation: { adapter.resolve(data) }).value,
-              items.contains(item), let key = files.key(data),
+        let resolved = await Task.detached(priority: .userInitiated, operation: { adapter.resolve(data) }).value
+        guard !Task.isCancelled else { return .missing("Cancelled.") }
+        guard let result = resolved, items.contains(item), let key = files.key(data),
               result.isSavedAgain || key == files.key(result.bookmark) else { return missing }
         if result.bookmark != data || item.name != result.url.lastPathComponent {
             item.bookmark = result.bookmark
@@ -264,12 +287,12 @@ final class FileReturnStore: ObservableObject {
     }
 
     func relink(_ id: UUID, to url: URL) async -> Bool {
-        await acquire()
+        guard await acquire() else { return false }
         defer { release() }
         let adapter = files
         guard var item = items.first(where: { $0.id == id }),
               let data = await Task.detached(priority: .userInitiated, operation: { adapter.make(url) }).value,
-              let key = files.key(data), items.contains(item),
+              !Task.isCancelled, let key = files.key(data), items.contains(item),
               !items.contains(where: { $0.id != id && files.key($0.bookmark) == key }) else { return false }
         item.name = url.lastPathComponent
         item.bookmark = data
@@ -277,23 +300,29 @@ final class FileReturnStore: ObservableObject {
     }
 
     func reconcile() async {
-        await acquire()
+        guard await acquire() else { return }
         defer { release() }
         let pending = await alerts.pending()
+        guard !Task.isCancelled else { return }
         for id in pending.keys where !items.contains(where: { $0.id == id && $0.notifies && $0.due > now() }) {
             alerts.remove(id)
         }
         guard items.contains(where: { $0.notifies && $0.due > now() }) else { return }
         let allowed = await alerts.permitted(ask: false)
         for var row in items where row.notifies && row.due > now() && valid(row.id, row.version) {
+            guard !Task.isCancelled else { return }
             if allowed && pending[row.id] == row.version { continue }
             if allowed {
                 do {
                     try await alerts.put(row)
                     if !valid(row.id, row.version) { alerts.remove(row.id) }
                     continue
-                } catch { }
+                } catch {
+                    // A cancelled repair is not evidence notifications are off.
+                    if Task.isCancelled || error is CancellationError { return }
+                }
             }
+            guard !Task.isCancelled else { return }
             guard valid(row.id, row.version) else { continue }
             row.notifies = false
             if commit(items.filter { $0.id != row.id } + [row]) { alerts.remove(row.id) }
