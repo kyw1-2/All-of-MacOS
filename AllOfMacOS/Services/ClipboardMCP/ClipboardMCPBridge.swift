@@ -18,7 +18,7 @@ enum ClipboardMCPBridge {
         var authed = false
         if fd >= 0, !token.isEmpty {
             writeLine(fd, "{\"aom_mcp_auth\":\(jsonString(token))}")
-            if let reply = readLine(fd) { authed = accepted(reply) }
+            if let reply = replies.next(fd) { authed = accepted(reply) }
         }
         guard authed else {
             if fd >= 0 { close(fd) }
@@ -30,7 +30,7 @@ enum ClipboardMCPBridge {
         let closed = "All of MacOS closed the connection. Reopen it, then restart this MCP server."
         // socket → stdout
         let reader = Thread {
-            while let line = readLine(fd) {
+            while let line = replies.next(fd) {
                 unanswered.resolve(reply: line)
                 writeOutput(line)
             }
@@ -42,7 +42,7 @@ enum ClipboardMCPBridge {
         }
         reader.start()
         // stdin → socket
-        while let line = Swift.readLine(strippingNewline: true) {
+        while let line = input.next() {
             guard !line.isEmpty else { continue }
             unanswered.add(line)
             // All of MacOS quit or dropped the connection: answer this and
@@ -103,7 +103,7 @@ enum ClipboardMCPBridge {
 
     private static func failAll(_ reason: String, pending: [String] = []) -> Never {
         for line in pending { answer(line, reason) }
-        while let line = Swift.readLine(strippingNewline: true) { answer(line, reason) }
+        while let line = input.next() { answer(line, reason) }
         exit(1)
     }
 
@@ -150,23 +150,32 @@ enum ClipboardMCPBridge {
         return true
     }
 
-    private static var pending = [UInt8]()
-    private static func readLine(_ fd: Int32) -> String? {
-        while true {
-            if let newline = pending.firstIndex(of: 0x0A) {
-                let line = String(decoding: pending[..<newline], as: UTF8.self)
-                pending.removeSubrange(...newline)
-                return line
+    private static var input = Reader(lines: ClipboardMCPLines(limit: ClipboardMCPServer.Connection.maximumLineBytes))
+    private static var replies = Reader(lines: ClipboardMCPLines(limit: maximumLineBytes))
+
+    private struct Reader {
+        var lines: ClipboardMCPLines
+        var ready = ArraySlice<String>()
+        var ended = false
+
+        mutating func next(_ fd: Int32 = STDIN_FILENO) -> String? {
+            while ready.isEmpty {
+                guard !ended else { return nil }
+                var chunk = [UInt8](repeating: 0, count: 65_536)
+                let count = read(fd, &chunk, chunk.count)
+                if count < 0, errno == EINTR { continue }
+                if count <= 0 {
+                    ended = true
+                    // Preserve readLine's final unterminated stdin line only.
+                    guard count == 0, fd == STDIN_FILENO, !lines.pending.isEmpty else { return nil }
+                    return String(decoding: lines.pending, as: UTF8.self)
+                }
+                guard let batch = lines.append(chunk[..<count]) else { ended = true; return nil }
+                ready = batch[...]
             }
-            var chunk = [UInt8](repeating: 0, count: 65_536)
-            let count = read(fd, &chunk, chunk.count)
-            if count < 0, errno == EINTR { continue }
-            if count <= 0 { return nil }
-            pending.append(contentsOf: chunk[0..<count])
-            // 7.27: bounded like the app's side (whose outbox stops at 64 MB),
-            // so a broken peer cannot grow the bridge without limit.
-            if pending.count > maximumLineBytes, !pending.contains(0x0A) { pending.removeAll(); return nil }
+            return ready.popFirst()
         }
     }
+
     static let maximumLineBytes = 64 * 1_024 * 1_024
 }

@@ -18,6 +18,29 @@ private let mcpLog = AOMApp.log("mcp")
 // on and connects a tool; secrets detected by Intelligent Clipboard are never
 // returned.
 
+/// A read can finish one request and start another. Only the unfinished
+/// line is kept between reads, and each new byte is scanned just once.
+struct ClipboardMCPLines {
+    let limit: Int
+    private(set) var pending = Data()
+    init(limit: Int) { self.limit = limit }
+
+    mutating func append(_ chunk: ArraySlice<UInt8>) -> [String]? {
+        var lines: [String] = []
+        var start = chunk.startIndex
+        for end in chunk.indices where chunk[end] == 10 {
+            guard pending.count + (end - start) <= limit else { return nil }
+            pending.append(contentsOf: chunk[start..<end])
+            if !pending.isEmpty { lines.append(String(decoding: pending, as: UTF8.self)) }
+            pending.removeAll(keepingCapacity: pending.count <= 65536)
+            start = end + 1
+        }
+        guard pending.count + (chunk.endIndex - start) <= limit else { return nil }
+        pending.append(contentsOf: chunk[start...])
+        return lines
+    }
+}
+
 @MainActor
 final class ClipboardMCPServer {
     static let shared = ClipboardMCPServer()
@@ -152,13 +175,13 @@ final class ClipboardMCPServer {
         }
         connection.onLine = { [weak self, weak connection] line in
             guard let self, let connection else { return }
-            self.handle(line, on: connection)
+            await self.handle(line, on: connection)
         }
         connection.onClose = { [weak self] in self?.connections[key] = nil }
         connection.start()
     }
 
-    private func handle(_ line: String, on connection: Connection) {
+    private func handle(_ line: String, on connection: Connection) async {
         guard let data = line.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             // JSON-RPC 2.0: an unparseable request still gets an answer (with a
@@ -181,17 +204,9 @@ final class ClipboardMCPServer {
             return
         }
         if let toolID = connection.toolID { ClipboardMCPSettings.shared.markUsed(toolID) }
-        // 9.3.1: a search doesn't hold the main thread any more. A tool's
-        // requests are still done one after the other, in the order they came.
-        let earlier = connection.lastRequest
-        connection.lastRequest = Task { @MainActor [weak connection] in
-            await earlier?.value
-            // Disconnected, or its access changed, while an earlier one ran.
-            guard let connection, connection.isOpen else { return }
-            let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
-            if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: automation) {
-                connection.send(response)
-            }
+        let automation = ClipboardMCPSettings.shared.tools.first { $0.id == connection.toolID }?.automationAccess == true
+        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: automation) {
+            connection.send(response)
         }
     }
 
@@ -225,7 +240,8 @@ final class ClipboardMCPServer {
         private let readSource: DispatchSourceRead
         private let writeSource: DispatchSourceWrite
         // Queue-confined state.
-        private var buffer = Data()
+        private var input = ClipboardMCPLines(limit: Connection.maximumLineBytes)
+        private var readSuspended = false
         private var outbox = Data()
         private var outboxOffset = 0
         /// A fresh dispatch source is inactive; it is resumed only while
@@ -235,11 +251,9 @@ final class ClipboardMCPServer {
         private var started = false
         // Main-actor state.
         private var closed = false
-        var isOpen: Bool { !closed }
-        /// The request that was taken last.
-        var lastRequest: Task<Void, Never>?
+        private var batch: Task<Void, Never>?
         var toolID: UUID?
-        var onLine: (@MainActor (String) -> Void)?
+        var onLine: (@MainActor (String) async -> Void)?
         var onClose: (@MainActor () -> Void)?
 
         /// Output a peer has not read beyond this means it stopped reading;
@@ -286,10 +300,12 @@ final class ClipboardMCPServer {
             guard !shutDown else { return }
             readSource.cancel(); writeSource.cancel()
             if !started { readSource.resume(); Darwin.close(fd) }
+            else if readSuspended { readSource.resume() }
             if writeSuspended { writeSource.resume() }
         }
 
         private func readAvailable() {
+            guard !shutDown, !readSuspended else { return }
             var chunk = [UInt8](repeating: 0, count: 65_536)
             let count = read(fd, &chunk, chunk.count)
             if count < 0 {
@@ -300,19 +316,29 @@ final class ClipboardMCPServer {
             // EOF, an error or an oversized line: stop the (level-triggered)
             // sources now rather than once main has run close().
             guard count > 0 else { fail(); return }
-            buffer.append(contentsOf: chunk[0..<count])
-            guard buffer.count < Self.maximumLineBytes else { fail(); return }
-            while let newline = buffer.firstIndex(of: 0x0A) {
-                let lineData = buffer[buffer.startIndex..<newline]
-                buffer.removeSubrange(buffer.startIndex...newline)
-                // Invalid UTF-8 is decoded lossily so the request is still
-                // answered (normally with a JSON-RPC parse error) instead of
-                // being dropped while the client waits for a reply forever.
-                let line = String(decoding: lineData, as: UTF8.self)
-                guard !line.isEmpty else { continue }
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { self?.onLine?(line) }
+            guard let lines = input.append(chunk[..<count]) else { fail(); return }
+            guard !lines.isEmpty else { return }
+            // Apply backpressure at the socket instead of retaining a Task
+            // (and a parsed JSON object) for every pipelined request.
+            readSuspended = true
+            readSource.suspend()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.closed else { return }
+                self.batch = Task { @MainActor [weak self] in
+                    for line in lines {
+                        guard let self, !self.closed, let handle = self.onLine else { break }
+                        await handle(line)
+                    }
+                    self?.resumeReading()
                 }
+            }
+        }
+
+        private func resumeReading() {
+            queue.async { [self] in
+                guard readSuspended, !shutDown, !closeWhenDrained else { return }
+                readSuspended = false
+                readSource.resume()
             }
         }
 
@@ -394,6 +420,7 @@ final class ClipboardMCPServer {
             readSource.cancel()
             writeSource.cancel()
             // A cancelled source runs its cancel handler only once resumed.
+            if readSuspended { readSuspended = false; readSource.resume() }
             if writeSuspended { writeSuspended = false; writeSource.resume() }
         }
 
@@ -405,6 +432,7 @@ final class ClipboardMCPServer {
         /// deadline still applies, so a peer that never reads is dropped.
         func closeAfterFlush() {
             guard !closed else { return }
+            onLine = nil
             queue.async { [self] in
                 guard !shutDown else { return }
                 if outboxOffset >= outbox.count { fail() } else { closeWhenDrained = true; armStallCheck() }
@@ -418,6 +446,9 @@ final class ClipboardMCPServer {
         func close() {
             guard !closed else { return }
             closed = true
+            onLine = nil
+            batch?.cancel()
+            batch = nil
             // A never-started connection still needs its sources activated
             // (and cancel handlers installed) before they can be released.
             start()

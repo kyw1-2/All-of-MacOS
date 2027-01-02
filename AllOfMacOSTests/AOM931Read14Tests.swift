@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import XCTest
 @testable import AOMCore
 @testable import AllOfMacOS
@@ -277,6 +278,36 @@ final class AOM931Read14Tests: XCTestCase {
         let boards = try XCTUnwrap(list.value["pinboards"] as? [[String: Any]])
         XCTAssertEqual(boards.first { $0["id"] as? String == open.id.uuidString }?["itemCount"] as? Int, 0)
         await store.flush()
+    }
+
+    func testMCPClosingMidBatchDropsRemainingRequests() async throws {
+        var pair = [Int32](repeating: -1, count: 2)
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else { return XCTFail("socketpair") }
+        defer { Darwin.close(pair[1]) }
+        let connection = ClipboardMCPServer.Connection(fd: pair[0], queue: DispatchQueue(label: "test.mcp"))
+        defer { connection.close() }
+        let closed = expectation(description: "closed")
+        var seen: [String] = []
+        connection.onLine = { [weak connection] line in
+            seen.append(line)
+            connection?.close()
+        }
+        connection.onClose = { closed.fulfill() }
+        let data = Data("first\nsecond\n".utf8)
+        try FileHandle(fileDescriptor: pair[1], closeOnDealloc: false).write(contentsOf: data)
+        connection.start()
+        await fulfillment(of: [closed], timeout: 3)
+        XCTAssertEqual(seen, ["first"])
+    }
+
+    func testMCPLimitsIndividualLinesAcrossReads() {
+        var lines = ClipboardMCPLines(limit: 5)
+        XCTAssertEqual(lines.append(Array("abcd".utf8)[...]), [])
+        XCTAssertEqual(lines.append(Array("e\nxyz\n\n12".utf8)[...]), ["abcde", "xyz"])
+        XCTAssertEqual(lines.append(Array("345".utf8)[...]), [])
+        XCTAssertNil(lines.append(Array("6\n".utf8)[...]))
+        var single = ClipboardMCPLines(limit: 5)
+        XCTAssertNil(single.append(Array("123456\n".utf8)[...]))
     }
 
     func testMCPSocketPreservesFilesAndRejectsUnrelatedOK() throws {
