@@ -217,12 +217,17 @@ public enum WholeFileNames {
             return .failed("the file changed meanwhile")
         }
 
-        // Never use a replacing rename, even when the names first looked
-        // equivalent. The target could have gained a different directory
-        // entry after the lookup. The staging name is exclusive too.
+        // One entry under either spelling: told in one step, so that the file
+        // is never without its name.
+        guard rename(from, to) == 0 else { return .failed(String(cString: strerror(errno))) }
+        guard let held = storedName(to) else { return .failed("it isn't there any more") }
+        if !WindowsNames.isInPieces(held) { return .renamed }
+
+        // A disk that keeps the old spelling for a file it finds is told in
+        // two steps, neither of which can replace another file.
         let betweenName = ".\(UUID().uuidString).renaming"
         let between = "\(folder)/\(betweenName)"
-        do { try AOMFileSlot.nameNew(from, between) } catch { return .failed(error.localizedDescription) }
+        do { try AOMFileSlot.nameNew(to, between) } catch { return .failed(error.localizedDescription) }
         guard let staged = AOMFileSlot.stamp(between), staged.device == before.device,
               staged.file == before.file, staged.kind == before.kind else {
             return .failed("couldn't verify the staged file at “\(betweenName)”; inspect it before moving anything")

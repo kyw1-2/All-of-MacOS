@@ -151,7 +151,7 @@ enum SceneOpener {
             moves.append((windows[match.candidate].target, frame))
         }
         guard !moves.isEmpty else {
-            return noDisplay > 0 ? .failed("the display they were on isn't connected") : .failed("none of the windows is open")
+            return noDisplay > 0 ? .skipped("the display they were on isn't connected") : .failed("none of the windows is open")
         }
         let failed: Int = await withCheckedContinuation { continuation in
             WindowManager.shared.applyPlacements(moves) { _, failed in continuation.resume(returning: failed) }
@@ -167,6 +167,6 @@ enum SceneOpener {
         if failed > 0 { notes.append(failed == 1 ? "1 didn't move" : "\(failed) didn't move") }
         if missing > 0 { notes.append(missing == 1 ? "1 isn't open" : "\(missing) aren't open") }
         let text = notes.isEmpty ? nil : notes.joined(separator: "; ")
-        return failed + missing + noDisplay > 0 ? .failed(text ?? "") : .done(text)
+        return failed + missing > 0 ? .failed(text ?? "") : .done(text)
     }
 }

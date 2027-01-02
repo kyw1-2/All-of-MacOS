@@ -5,19 +5,18 @@ import XCTest
 
 @MainActor
 final class BackendSceneRestore20270102Tests: XCTestCase {
-    func testSceneOnlyNormalizesRootSlashAndDoesNotCountPrivateTab() {
+    func testAPrivateTabDoesNotStandForASavedPage() {
         let origin = "https://example.invalid"
         XCTAssertEqual(SceneContents.key(origin), SceneContents.key(origin + "/"))
-        XCTAssertNotEqual(SceneContents.key(origin + "/folder"), SceneContents.key(origin + "/folder/"))
         XCTAssertEqual(SceneContents.key(origin + "/?q=/"), origin + "/?q=/")
         let browser = PaletteBrowserTabs.browsers[1]
         let tabs: [PaletteBrowserTabs.Tab] = [
             .init(browser: browser, window: 1, index: 1, title: "Normal", url: origin + "/folder"),
-            .init(browser: browser, window: 2, index: 1, title: "Private", url: origin + "/folder/", isPrivate: true)
+            .init(browser: browser, window: 2, index: 1, title: "Private", url: origin + "/other", isPrivate: true)
         ]
         let keys = SceneOpener.openPageKeys(tabs)
         let wanted = [SceneContents.Tab(title: "One", url: origin + "/folder", window: 1),
-                      SceneContents.Tab(title: "Two", url: origin + "/folder/", window: 1)]
+                      SceneContents.Tab(title: "Two", url: origin + "/other", window: 1)]
         XCTAssertEqual(keys, [origin + "/folder"])
         XCTAssertEqual(SceneOpener.missing(wanted, open: keys), [wanted[1]])
     }
@@ -32,11 +31,6 @@ final class BackendSceneRestore20270102Tests: XCTestCase {
         XCTAssertNil(SceneOpener.observedPageKeys(partial))
         let empty = PaletteBrowserTabs.parse(#"{"windows":[]}"#, browser: browser)
         XCTAssertEqual(SceneOpener.observedPageKeys(empty), [])
-    }
-
-    func testMissingDisplayMakesWindowStepRetryable() {
-        XCTAssertEqual(SceneOpener.outcome(total: 2, byOrder: 0, missing: 0, failed: 0, noDisplay: 1),
-                       .failed("1 was on a display that isn't connected"))
     }
 
     func testTerminalProcessGraphAssignsFirstShellsToNearestSeparateTerminal() {

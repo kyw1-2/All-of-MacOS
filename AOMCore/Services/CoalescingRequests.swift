@@ -10,8 +10,8 @@ public enum CoalescingRequestError: LocalizedError {
 
 /// Shares an ongoing task per key; retains no completed answers. Keys may
 /// hold input identity strongly until the actual work leaves the in-flight
-/// table. Pending distinct keys are bounded too; an overloaded caller gets
-/// an explicit failure rather than launching another untracked computation.
+/// table. More distinct keys than `maximumInFlight` wait their turn; only a
+/// caller that sets `maximumQueued` has one refused.
 public actor CoalescingRequests<Key: Hashable, Value> {
     private typealias Reader = CheckedContinuation<Value, Error>
     private struct Request {
@@ -31,7 +31,7 @@ public actor CoalescingRequests<Key: Hashable, Value> {
     private var pending: [Key: Pending] = [:]
     private var order: [Key] = []
 
-    public init(maximumInFlight: Int, maximumQueued: Int = 24) {
+    public init(maximumInFlight: Int, maximumQueued: Int = .max) {
         self.maximumInFlight = max(1, maximumInFlight)
         self.maximumQueued = max(0, maximumQueued)
     }

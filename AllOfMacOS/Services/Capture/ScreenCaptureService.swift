@@ -242,7 +242,7 @@ final class ScreenCaptureService {
     private var contentRelease: DispatchWorkItem?
     private var screenObserver: NSObjectProtocol?
 
-    private func fetchContent(for windows: Set<CGWindowID> = []) async throws -> ContentSnapshot {
+    private func fetchContent(for windows: Set<CGWindowID> = [], again: Bool = true) async throws -> ContentSnapshot {
         watchScreens()
         let ticket = contentLock.withLock { contentFence.begin() }
         do {
@@ -252,12 +252,13 @@ final class ScreenCaptureService {
             try Task.checkCancellation()
             let snapshot = ContentSnapshot(content: content, fetchedAt: ProcessInfo.processInfo.systemUptime,
                                            sought: windows, ticket: ticket)
-            let valid = contentLock.withLock {
+            let current = contentLock.withLock {
                 guard contentFence.isCurrentTopology(ticket) else { return false }
                 if contentFence.publish(ticket) { cachedContent = snapshot }
                 return true
             }
-            guard valid else { throw CaptureError.captureFailed("The display arrangement changed. Try capturing again.") }
+            // The displays changed while it was read: once more, and never kept.
+            if !current, again { return try await fetchContent(for: windows, again: false) }
             releaseContentWhenStale(ticket)
             return snapshot
         } catch is CancellationError {

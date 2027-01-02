@@ -21,9 +21,8 @@ public enum AOMProcessRunner {
         public var cancelled = false
         /// Set when the executable could not start at all.
         public var launchError: String?
-        /// Data was dropped at the cap, or EOF wasn't observed during the
-        /// bounded final drain. Successful exit alone doesn't make a
-        /// structured response complete.
+        /// Data was dropped at the cap, or couldn't be read to its end. What a
+        /// helper left behind still holds the pipe open doesn't count.
         public var stdoutIncomplete = false
         public var stderrIncomplete = false
         public var succeeded: Bool { status == 0 && !timedOut && !cancelled && launchError == nil }
@@ -283,11 +282,12 @@ extension FileHandle {
             if count == 0 { return (data, true) }
             if count < 0 {
                 if errno == EINTR { continue }
-                break
+                // Empty, though another process still holds it open.
+                return (data, errno == EAGAIN)
             }
             data.append(buffer, count: count)
         }
-        // Cap reached, read error or writer still holds the pipe. No EOF.
+        // The cap: there may be more.
         return (data, false)
     }
 }

@@ -58,14 +58,10 @@ public struct SceneContents: Codable, Hashable, Sendable {
         return (scheme == "http" || scheme == "https") && parts.host?.isEmpty == false
     }
 
-    /// For HTTP(S), the empty path and "/" at the origin are equivalent
-    /// (RFC 9110 §4.2.3). A trailing slash on a non-root path is not generally
-    /// equivalent: /folder and /folder/ can identify different resources.
-    /// Preserve query and fragment exactly rather than guessing redirects.
+    /// Pure: the same page with and without the slash at its end.
+    /// One at the end of a question or a part is a letter of it.
     public static func key(_ url: String) -> String {
-        guard isPage(url), let parts = URLComponents(string: url), parts.percentEncodedPath == "/",
-              parts.percentEncodedQuery == nil, parts.percentEncodedFragment == nil, url.hasSuffix("/") else { return url }
-        return String(url.dropLast())
+        url.hasSuffix("/") && !url.contains("?") && !url.contains("#") ? String(url.dropLast()) : url
     }
 
     // MARK: AppleScript that opens pages
