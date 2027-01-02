@@ -376,9 +376,24 @@ public struct FilesTransfer: Equatable {
         public private(set) var sourceIdentity: String?
         private var sourceKey: String?
 
+        // A batch is a single step in the stream. Consumers replay the stream
+        // with reduce, including clipboard reads which finish after delivery.
+        private var batch: [Move]?
+        public var individualMoves: [Move] { batch ?? [self] }
+
+        public func matching(_ path: String) -> Move? {
+            if let batch { return batch.first { $0.replacingRoot(of: path) != nil } }
+            return replacingRoot(of: path) == nil ? nil : self
+        }
+
         /// Match a folder boundary, never a similarly named sibling. Shelves
         /// store resolved paths even when the chosen parent was a symlink.
         public func destination(for path: String) -> String? {
+            if batch != nil { return matching(path)?.replacingRoot(of: path) }
+            return replacingRoot(of: path)
+        }
+
+        private func replacingRoot(of path: String) -> String? {
             func replacing(_ root: String) -> String? {
                 if path == root { return to.path }
                 guard path.hasPrefix(root + "/") else { return nil }
@@ -395,12 +410,22 @@ public struct FilesTransfer: Equatable {
         /// Called on the file worker only after the destination is complete
         /// and the source has gone. A copy, even a partial move, stays separate.
         public static func report(from: URL, to: URL, sourceIdentity: String?) {
-            var move = Move(from: from, to: to, identity: FolderRulesSafety.identity(to))
-            move.sourceIdentity = sourceIdentity
-            let parent = from.deletingLastPathComponent().resolvingSymlinksInPath()
-            let key = parent.appendingPathComponent(from.lastPathComponent, isDirectory: false).path
-            if key != from.path { move.sourceKey = key }
-            FilesTransfer.publish(move)
+            report([(from, to, sourceIdentity, FolderRulesSafety.identity(to))])
+        }
+
+        public static func report(_ completed: [(from: URL, to: URL, sourceIdentity: String?, identity: String?)]) {
+            let moves = completed.map { item -> Move in
+                let from = item.from
+                var move = Move(from: from, to: item.to, identity: item.identity)
+                move.sourceIdentity = item.sourceIdentity
+                let parent = from.deletingLastPathComponent().resolvingSymlinksInPath()
+                let key = parent.appendingPathComponent(from.lastPathComponent, isDirectory: false).path
+                if key != from.path { move.sourceKey = key }
+                return move
+            }
+            guard var step = moves.first else { return }
+            if moves.count > 1 { step.batch = moves }
+            FilesTransfer.publish(step)
         }
 
         public var from: URL

@@ -35,8 +35,8 @@ final class CaptureHistoryEntry: Identifiable {
     fileprivate func follow(_ moves: [FilesTransfer.Move]) -> Bool {
         guard var url = fileURL, var identity = fileIdentity else { return false }
         var changed = false
-        for move in moves {
-            guard let next = move.destination(for: url) else { continue }
+        for step in moves {
+            guard let move = step.matching(url.path), let next = move.destination(for: url) else { continue }
             if next.path == move.to.path {
                 guard move.sourceIdentity == identity, let made = move.identity else { continue }
                 identity = made

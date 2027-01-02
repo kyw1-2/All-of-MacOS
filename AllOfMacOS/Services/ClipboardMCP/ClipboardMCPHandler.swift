@@ -90,10 +90,11 @@ enum ClipboardMCPHandler {
     /// 9.3.1: the tools that go through the whole history, open an item's file
     /// or ask another app what has the keyboard. They ran on the main thread,
     /// where a first search read and scanned every item without a verdict.
-    static let backgroundTools: Set<String> = ["search", "read_item", "get_suggestions"]
+    static let backgroundTools: Set<String> = ["search", "read_item", "get_suggestions", "copy_to_clipboard"]
 
     /// `handle`, with those tools' work done away from the main thread.
-    static func respond(to message: [String: Any], store: ClipboardStore, automationAccess: Bool = false) async -> [String: Any]? {
+    static func respond(to message: [String: Any], store: ClipboardStore, automationAccess: Bool = false,
+                        shouldCommit: @MainActor () -> Bool = { true }) async -> [String: Any]? {
         switch envelope(message) {
         case .ignore: return nil
         case .invalid: return invalidRequest
@@ -103,7 +104,7 @@ enum ClipboardMCPHandler {
                 return dispatch(message, id: id, method: method, store: store, automationAccess: automationAccess)
             }
             let answer: Result<[String: Any], Error>
-            do { answer = .success(try await callInBackground(name, arguments, store: store)) } catch { answer = .failure(error) }
+            do { answer = .success(try await callInBackground(name, arguments, store: store, shouldCommit: shouldCommit)) } catch { answer = .failure(error) }
             return ["jsonrpc": "2.0", "id": id, "result": reply { try answer.get() }]
         }
     }
@@ -415,8 +416,24 @@ enum ClipboardMCPHandler {
         }
     }
 
-    private static func callInBackground(_ name: String, _ arguments: [String: Any], store: ClipboardStore) async throws -> [String: Any] {
+    private static func callInBackground(_ name: String, _ arguments: [String: Any], store: ClipboardStore,
+                                         shouldCommit: @MainActor () -> Bool) async throws -> [String: Any] {
         switch name {
+        case "copy_to_clipboard":
+            let item = try entry(arguments, store: store)
+            let version = store.clipboardVersion
+            await ClipboardIntelligence.shared.classifyInBackground([item])
+            try Task.checkCancellation()
+            let current = try entry(arguments, store: store)
+            guard current.contentVersion == item.contentVersion else { throw ToolError("The item changed. Read it again.") }
+            guard !isSecret(current) else { throw ToolError("Secrets are not copied on behalf of AI tools. Paste it yourself from the clipboard panel.") }
+            guard shouldCommit(), version == store.clipboardVersion else { throw ClipboardStore.StoreError.cannotWrite }
+            _ = try await store.writeAsync(entryIDs: [item.id], plainText: arguments["plain_text"] as? Bool ?? false) {
+                guard let live = try? entry(arguments, store: store), live.contentVersion == item.contentVersion,
+                      !isSecret(live) else { return false }
+                return shouldCommit()
+            }
+            return ["copied": item.id.uuidString]
         case "search":
             let search = try Search(arguments, store: store)
             let entries = visible(in: store), boards = store.boards, classOf = ClipboardIntelligence.shared.verdictLookup()

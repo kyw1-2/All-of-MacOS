@@ -200,8 +200,10 @@ class ActionExecutor {
         let startApp = externalBundleID
         let startModifiers = NSEvent.modifierFlags.rawValue & TriggerResolver.modifierMask
         let run: (@escaping (Bool) -> Void) -> Void = { done in
-            executeActions(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID,
-                           pointerOrigin: pointerOrigin, diagnostic: diagnostic, completion: done)
+            let context = ExecutionContext()
+            context.pointerOrigin = pointerOrigin
+            execute(trigger?.actions ?? fallbackActions, fromTrackpad: fromTrackpad, triggerID: triggerID,
+                    context: context, path: [triggerID], diagnostic: diagnostic, countedAtInput: true, completion: done)
         }
         // 9.3.1: a short press can be over before the main thread gets here. The
         // key was kept from the app in front, so it runs once; it did nothing.
@@ -247,24 +249,32 @@ class ActionExecutor {
 
     @discardableResult
     private static func execute(_ actions: [TriggerAction], fromTrackpad: Bool, triggerID: UUID,
-                                context: ExecutionContext, path: [UUID], diagnostic: ShortcutDiagnosticSession.Ticket? = nil, completion: ((Bool) -> Void)?) -> Bool {
+                                context: ExecutionContext, path: [UUID], diagnostic: ShortcutDiagnosticSession.Ticket? = nil,
+                                countedAtInput: Bool = false, completion: ((Bool) -> Void)?) -> Bool {
         let diagnosticLog = ShortcutDiagnosticSession.shared
         guard !context.cancelled, context.remainingCalls > 0, path.count <= 16 else { diagnosticLog.note(diagnostic, .invalid); completion?(false); return false }
         context.remainingCalls -= 1
+        func busy(_ reason: String? = nil) -> Bool {
+            diagnosticLog.note(diagnostic, .busy)
+            if triggersByID[triggerID] != nil {
+                AOMMain.now {
+                    AutomationRuns.shared.add(AutomationRun(trigger: triggerID, app: NSWorkspace.shared.frontmostApplication?.localizedName,
+                                                            outcome: .busy, note: reason))
+                }
+            }
+            completion?(false)
+            return false
+        }
         let policy = triggersByID[triggerID]?.executionPolicy ?? .ignoreWhileRunning
         let active = sequences.values.filter { $0.triggerID == triggerID }
         if !active.isEmpty {
             switch policy {
-            case .ignoreWhileRunning:
-                diagnosticLog.note(diagnostic, .busy)
-                if path.count == 1 { AutomationRuns.missed([triggerID], .busy) }
-                completion?(false)
-                return false
+            case .ignoreWhileRunning: return busy()
             case .restart: cancelInvocations(triggerID)
-            case .parallel: guard active.count < 4 else { diagnosticLog.note(diagnostic, .busy); completion?(false); return false }
+            case .parallel: guard active.count < 4 else { return busy("Four runs of this automation were already in progress") }
             }
         }
-        guard sequences.count < 32 else { diagnosticLog.note(diagnostic, .busy); completion?(false); return false }
+        guard sequences.count < 32 else { return busy("All 32 automation slots were in use") }
         if let problem = ActionTree.problem(actions) ?? ActionTree.missing(actions) {
             diagnosticLog.note(diagnostic, .invalid)
             GestureLog.shared.logFromAnyThread(problem, level: .error); completion?(false); return false
@@ -361,7 +371,7 @@ class ActionExecutor {
                 case .stopped: diagnosticLog.note(diagnostic, .stopped)
                 default: diagnosticLog.note(diagnostic, ok ? .completed : .failed)
                 }
-                AOMMain.now { AutomationRuns.shared.add(run, steps: actions) }
+                AOMMain.now { AutomationRuns.shared.add(run, steps: actions, countedAtInput: countedAtInput) }
             }
             // The run itself; a Named Trigger it called is one of its steps.
             if !ok, path.count == 1 { letGo(context.held) }
