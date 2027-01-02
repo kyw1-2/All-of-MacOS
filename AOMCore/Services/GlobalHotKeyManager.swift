@@ -73,6 +73,7 @@ public enum AOMLauncherShortcut: String, CaseIterable, Identifiable {
 struct LauncherHotKeyBinding<Token> {
     private var active: (shortcut: AOMLauncherShortcut, token: Token)?
     var registeredShortcut: AOMLauncherShortcut? { active?.shortcut }
+    var registeredToken: Token? { active?.token }
 
     init() {}
 
@@ -106,6 +107,26 @@ struct LauncherHotKeyBinding<Token> {
     }
 }
 
+/// Carbon queues the registration's identifier in each key event. Never
+/// reuse an identifier after dropping its binding: the old event may still
+/// be waiting to execute on main.
+struct HotKeyEventIdentity {
+    enum Route: Equatable { case launcher, quickEntry }
+    private var last: UInt32 = 0
+
+    mutating func issue() -> UInt32? {
+        guard last < UInt32.max else { return nil }
+        last += 1
+        return last
+    }
+
+    static func route(_ number: UInt32, launcher: UInt32?, quickEntry: UInt32?) -> Route? {
+        if launcher == number { return .launcher }
+        if quickEntry == number { return .quickEntry }
+        return nil
+    }
+}
+
 /// A system-wide hot key through Carbon's `RegisterEventHotKey`: it needs no
 /// Accessibility or Input Monitoring permission, works while AOM is in the
 /// background or another app is full screen, and the key press is consumed,
@@ -124,8 +145,12 @@ public final class GlobalHotKeyManager: ObservableObject {
     @Published public private(set) var registeredLauncher: AOMLauncherShortcut?
 
     private let signature: OSType = 0x414F_4D4C // 'AOML'
-    private let hotKeyNumber: UInt32 = 1
-    private var launcher = LauncherHotKeyBinding<EventHotKeyRef>()
+    private struct Registration {
+        let reference: EventHotKeyRef
+        let number: UInt32
+    }
+    private var identities = HotKeyEventIdentity()
+    private var launcher = LauncherHotKeyBinding<Registration>()
     private var handlerRef: EventHandlerRef?
     private var onTrigger: (() -> Void)?
 
@@ -142,16 +167,18 @@ public final class GlobalHotKeyManager: ObservableObject {
     public func apply(_ shortcut: AOMLauncherShortcut) -> Status {
         if handlerRef == nil, onTrigger != nil { installHandler() }
         let ready = handlerRef != nil && onTrigger != nil
-        let id = EventHotKeyID(signature: signature, id: hotKeyNumber)
+        let number = identities.issue()
+        let signature = signature
         let attempt = launcher.apply(
             shortcut, checkCommandSpace: { AOMLauncherShortcut.checkCommandSpace() },
             register: { code, flags, options in
-                guard ready else { return (OSStatus(eventNotHandledErr), nil) }
+                guard ready, let number else { return (OSStatus(eventNotHandledErr), nil) }
                 var ref: EventHotKeyRef?
+                let id = EventHotKeyID(signature: signature, id: number)
                 let result = RegisterEventHotKey(code, flags, id, GetApplicationEventTarget(), options, &ref)
-                return (result, ref)
+                return (result, ref.map { Registration(reference: $0, number: number) })
             },
-            unregister: { _ = UnregisterEventHotKey($0) },
+            unregister: { _ = UnregisterEventHotKey($0.reference) },
             remember: { AOMLauncherShortcut.current = $0 }
         )
         if case .failed(let code) = attempt {
@@ -166,9 +193,9 @@ public final class GlobalHotKeyManager: ObservableObject {
         return attempt
     }
 
-    // MARK: 7.23 Quick Entry (a second Carbon hot key, id 2)
+    // MARK: 7.23 Quick Entry (a second Carbon hot key)
 
-    private var quickEntry = QuickEntryHotKeyBinding<EventHotKeyRef>()
+    private var quickEntry = QuickEntryHotKeyBinding<Registration>()
     private var onQuickEntry: (() -> Void)?
     public private(set) var quickEntryStatus: Status = .off
     @Published public private(set) var registeredQuickEntry: QuickEntryShortcut?
@@ -183,20 +210,22 @@ public final class GlobalHotKeyManager: ObservableObject {
     public func applyQuickEntry(_ shortcut: QuickEntryShortcut) -> Status {
         if handlerRef == nil, onQuickEntry != nil { installHandler() }
         let ready = handlerRef != nil && onQuickEntry != nil
-        let id = EventHotKeyID(signature: signature, id: 2)
+        let number = identities.issue()
+        let signature = signature
         let launcherKey = registeredLauncher
         let attempt = quickEntry.apply(
             shortcut,
             register: { code, flags in
-                guard ready else { return (OSStatus(eventNotHandledErr), nil) }
+                guard ready, let number else { return (OSStatus(eventNotHandledErr), nil) }
                 if let launcherKey, launcherKey.keyCode == code, launcherKey.carbonModifiers == flags {
                     return (OSStatus(eventHotKeyExistsErr), nil)
                 }
                 var ref: EventHotKeyRef?
+                let id = EventHotKeyID(signature: signature, id: number)
                 let result = RegisterEventHotKey(code, flags, id, GetApplicationEventTarget(), 0, &ref)
-                return (result, ref)
+                return (result, ref.map { Registration(reference: $0, number: number) })
             },
-            unregister: { _ = UnregisterEventHotKey($0) },
+            unregister: { _ = UnregisterEventHotKey($0.reference) },
             remember: { QuickEntryShortcut.current = $0 }
         )
         if case .failed(let code) = attempt {
@@ -212,13 +241,24 @@ public final class GlobalHotKeyManager: ObservableObject {
     }
 
     public func stop() {
-        launcher.stop { _ = UnregisterEventHotKey($0) }
-        quickEntry.stop { _ = UnregisterEventHotKey($0) }
+        launcher.stop { _ = UnregisterEventHotKey($0.reference) }
+        quickEntry.stop { _ = UnregisterEventHotKey($0.reference) }
+        onTrigger = nil
+        onQuickEntry = nil
         quickEntryStatus = .off
         registeredQuickEntry = nil
         if let handlerRef { RemoveEventHandler(handlerRef); self.handlerRef = nil }
         status = .off
         registeredLauncher = nil
+    }
+
+    private func deliver(_ number: UInt32) {
+        switch HotKeyEventIdentity.route(number, launcher: launcher.registeredToken?.number,
+                                         quickEntry: quickEntry.registeredToken?.number) {
+        case .launcher: onTrigger?()
+        case .quickEntry: onQuickEntry?()
+        case nil: break
+        }
     }
 
     private func installHandler() {
@@ -227,11 +267,11 @@ public final class GlobalHotKeyManager: ObservableObject {
         let context = Unmanaged.passUnretained(self).toOpaque()
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, context -> OSStatus in
             guard let event, let context else { return OSStatus(eventNotHandledErr) }
-            guard let id = EventHotKeyID.read(from: event), id.signature == 0x414F_4D4C, id.id == 1 || id.id == 2 else { return OSStatus(eventNotHandledErr) }
+            guard let id = EventHotKeyID.read(from: event), id.signature == 0x414F_4D4C else { return OSStatus(eventNotHandledErr) }
             let manager = Unmanaged<GlobalHotKeyManager>.fromOpaque(context).takeUnretainedValue()
             let number = id.id
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { number == 2 ? manager.onQuickEntry?() : manager.onTrigger?() }
+                MainActor.assumeIsolated { manager.deliver(number) }
             }
             return noErr
         }, 1, &spec, context, &handlerRef)
@@ -293,6 +333,7 @@ public enum QuickEntryShortcut: String, CaseIterable, Identifiable {
 struct QuickEntryHotKeyBinding<Token> {
     private var active: (shortcut: QuickEntryShortcut, token: Token)?
     var registeredShortcut: QuickEntryShortcut? { active?.shortcut }
+    var registeredToken: Token? { active?.token }
 
     init() {}
 
