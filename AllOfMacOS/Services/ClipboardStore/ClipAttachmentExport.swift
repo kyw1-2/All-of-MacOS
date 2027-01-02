@@ -122,6 +122,11 @@ enum ClipAttachmentExport {
         let target: URL
         let device: Int32
         let inode: UInt64
+        var byteCount: Int64? = nil
+        var modifiedSeconds = 0
+        var modifiedNanos = 0
+        var changedSeconds = 0
+        var changedNanos = 0
         func ownsLeaf() -> Bool {
             var info = stat()
             return lstat(temporary.path, &info) == 0 && info.st_dev == device &&
@@ -129,7 +134,12 @@ enum ClipAttachmentExport {
         }
         func discard() { if ownsLeaf() { _ = unlink(temporary.path) } }
         func publish() throws {
-            guard ownsLeaf() else { throw Failure.changed }
+            var info = stat()
+            guard ownsLeaf(), lstat(temporary.path, &info) == 0,
+                  info.st_dev == device, UInt64(info.st_ino) == inode,
+                  byteCount == info.st_size, info.st_mtimespec.tv_sec == modifiedSeconds,
+                  info.st_mtimespec.tv_nsec == modifiedNanos, info.st_ctimespec.tv_sec == changedSeconds,
+                  info.st_ctimespec.tv_nsec == changedNanos else { throw Failure.changed }
             do { try AOMFileSlot.nameNew(temporary.path, target.path) }
             catch let error as POSIXError where error.code == .EEXIST { throw Failure.existing }
             catch { throw Failure.cannotWrite }
@@ -144,9 +154,9 @@ enum ClipAttachmentExport {
         defer { close(fd) }
         var file = stat()
         guard fstat(fd, &file) == 0 else { throw Failure.cannotWrite }
-        let staged = Staged(temporary: temporary, target: target, device: file.st_dev, inode: UInt64(file.st_ino))
+        var staged = Staged(temporary: temporary, target: target, device: file.st_dev, inode: UInt64(file.st_ino))
         do {
-            try bytes.withUnsafeBytes { buffer in
+            try bytes.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
                 var offset = 0
                 while offset < buffer.count {
                     try Task.checkCancellation()
@@ -156,7 +166,13 @@ enum ClipAttachmentExport {
                     offset += written
                 }
             }
-            guard fsync(fd) == 0, staged.ownsLeaf() else { throw Failure.cannotWrite }
+            guard fsync(fd) == 0, fstat(fd, &file) == 0,
+                  file.st_size == Int64(bytes.count), staged.ownsLeaf() else { throw Failure.cannotWrite }
+            staged.byteCount = file.st_size
+            staged.modifiedSeconds = file.st_mtimespec.tv_sec
+            staged.modifiedNanos = file.st_mtimespec.tv_nsec
+            staged.changedSeconds = file.st_ctimespec.tv_sec
+            staged.changedNanos = file.st_ctimespec.tv_nsec
             try Task.checkCancellation()
             return staged
         } catch { staged.discard(); throw error }
@@ -205,17 +221,39 @@ final class ClipAttachmentSession: ObservableObject {
         guard let entry = live(item), item.formats.contains(format) else { throw ClipAttachmentExport.Failure.changed }
         running += 1
         defer { running -= 1 }
-        let worker = Task.detached(priority: .userInitiated) {
-            try ClipAttachmentExport.stage(ClipAttachmentExport.payload(entry, format: format), at: target)
+        let worker = Task.detached(priority: .userInitiated) { [weak self] in
+            let staged = try ClipAttachmentExport.stage(ClipAttachmentExport.payload(entry, format: format), at: target)
+            defer { staged.discard() }
+            try Task.checkCancellation()
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            let result = AOMLocked<Result<Void, Error>?>(nil)
+            var coordinationError: NSError?
+            coordinator.coordinate(writingItemAt: target, options: [], error: &coordinationError) { coordinated in
+                result.value = Result {
+                    try Task.checkCancellation()
+                    // The receiver's exact destination was approved; refuse
+                    // a different coordinated path instead of writing elsewhere.
+                    guard coordinated.standardizedFileURL == target.standardizedFileURL else {
+                        throw ClipAttachmentExport.Failure.changed
+                    }
+                    let check = { @MainActor in
+                        guard let latest = self?.live(item) else { return false }
+                        return latest.recognizedText == entry.recognizedText && latest.title == entry.title
+                    }
+                    // Coordination and all filesystem operations are off UI.
+                    // Read live authorization immediately after coordination,
+                    // before publishing, without waiting on a main-actor file write.
+                    let allowed = Thread.isMainThread ? MainActor.assumeIsolated(check)
+                        : DispatchQueue.main.sync { MainActor.assumeIsolated(check) }
+                    guard allowed else { throw ClipAttachmentExport.Failure.changed }
+                    try Task.checkCancellation()
+                    try staged.publish()
+                }
+            }
+            if let final = result.value { return try final.get() }
+            if let coordinationError { throw coordinationError }
+            throw ClipAttachmentExport.Failure.cannotWrite
         }
-        let staged = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
-        defer { staged.discard() }
-        try Task.checkCancellation()
-        // No await separates revalidation from the no-replace publication.
-        // Only this bounded final filesystem operation is on the main actor.
-        guard let latest = live(item), latest.recognizedText == entry.recognizedText, latest.title == entry.title else {
-            throw ClipAttachmentExport.Failure.changed
-        }
-        try staged.publish()
+        try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
 }

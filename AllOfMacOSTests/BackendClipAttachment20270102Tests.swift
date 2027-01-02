@@ -54,6 +54,20 @@ final class BackendClipAttachment20270102Tests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: staged.temporary.path))
     }
 
+    func testAnEditedStagingLeafIsNotPublished() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = folder.appendingPathComponent("file.txt")
+        let staged = try ClipAttachmentExport.stage(Data("reviewed".utf8), at: target)
+        defer { staged.discard() }
+        let handle = try FileHandle(forWritingTo: staged.temporary)
+        try handle.write(contentsOf: Data("edited-other".utf8))
+        try handle.close()
+        XCTAssertThrowsError(try staged.publish())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
     func testFilePromiseWritesTheSuppliedURLAndCompletesOnce() async {
         let url = URL(fileURLWithPath: "/synthetic/Clipboard Text.txt")
         let called = expectation(description: "promised file completed")
