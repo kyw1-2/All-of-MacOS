@@ -4,7 +4,7 @@ import CoreServices
 import Foundation
 
 /// A recent download or screenshot.
-public struct FilesRecentFile: Identifiable, Equatable {
+public struct FilesRecentFile: Identifiable, Equatable, Sendable {
     public var url: URL
     /// When it arrived in its folder (creation date when the system has none).
     public var added: Date
@@ -39,11 +39,19 @@ public enum FilesRecentScanner {
     /// settings don't allow it).
     public static func read(_ folder: URL, limit: Int, include: (URL) -> Bool = { _ in true },
                             fileManager: FileManager = .default) -> [FilesRecentFile]? {
+        readCandidates(folder, include: include, fileManager: fileManager).map { newest($0, limit: limit) }
+    }
+
+    fileprivate static func readCandidates(_ folder: URL, include: (URL) -> Bool = { _ in true },
+                                           fileManager: FileManager = .default) -> [FilesRecentFile]? {
         guard let urls = try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys,
                                                                options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
-        let files = urls.compactMap { url -> FilesRecentFile? in
+        let requested = Set(keys)
+        return urls.compactMap { url -> FilesRecentFile? in
             guard !isInProgressDownload(url), include(url) else { return nil }
-            let values = try? url.resourceValues(forKeys: Set(keys))
+            // Preserve the known name if its metadata isn't available; its
+            // date/size are unknown rather than a claimed recent arrival.
+            let values = try? url.resourceValues(forKeys: requested)
             guard values?.isHidden != true else { return nil }
             // The date added can't be set, so preview samples use their creation date.
             let previewDate = AOMUIPreview.isActive ? values?.creationDate : nil
@@ -52,7 +60,6 @@ public enum FilesRecentScanner {
             return FilesRecentFile(url: url, added: added, size: folderLike ? nil : values?.fileSize.map(Int64.init),
                                    isFolder: folderLike)
         }
-        return newest(files, limit: limit)
     }
 
     static func newest(_ files: [FilesRecentFile], limit: Int) -> [FilesRecentFile] {
@@ -153,16 +160,57 @@ public final class FilesRecentModel: ObservableObject {
 
     nonisolated static let downloadLimit = 12
     nonisolated static let screenshotLimit = 12
+    /// The top list is bounded independently of the full count in the last
+    /// 24 hours; a directory with 201 downloads isn't reported as 200.
+    struct DownloadsReading: Sendable {
+        let files: [FilesRecentFile]
+        let today: Int
+        init(_ files: [FilesRecentFile], now: Date = Date()) {
+            self.files = FilesRecentScanner.newest(files, limit: FilesRecentModel.downloadLimit)
+            let dayAgo = now.addingTimeInterval(-86_400)
+            today = files.filter { $0.added >= dayAgo && $0.added <= now }.count
+        }
+    }
+    typealias DownloadReader = @Sendable (URL) async -> DownloadsReading?
+    typealias ScreenshotReader = @Sendable (URL) async -> [FilesRecentFile]
+
+    private let downloadReader: DownloadReader
+    private let screenshotReader: ScreenshotReader
+    private let screenshotLocation: @MainActor () -> URL
+    private let watchesFilesystem: Bool
     private var watchers: [DispatchSourceFileSystemObject] = []
     private var watching = 0
-    private var refreshTask: Task<Void, Never>?
+    // Blocking directory/Spotlight calls finish before their slots are reused:
+    // canceling a Swift task does not stop those calls.
+    private var downloadTask: Task<Void, Never>?
+    private var downloadsRequested = false
+    private var downloadCallbacks: [@MainActor () -> Void] = []
+    private var screenshotTask: Task<Void, Never>?
+    private var screenshotRequested: URL?
+    private var screenshotGeneration: UInt64 = 0
+    private var screenshotsRead = false
     public var onChange: (() -> Void)?
 
-    public init() {
+    public convenience init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        downloadsFolder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? home.appendingPathComponent("Downloads", isDirectory: true)
-        found = Found(screenshotFolder: home.appendingPathComponent("Desktop", isDirectory: true))
+        self.init(downloadsFolder: downloads, screenshotFolder: home.appendingPathComponent("Desktop", isDirectory: true),
+                  screenshotLocation: { FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference, home: home) },
+                  downloadReader: { await Self.readDownloads($0) }, screenshotReader: { await Self.readScreenshots($0) })
+    }
+
+    /// Injected readers and paths let tests exercise delayed completions with
+    /// no permission prompt, watchers, or user's files.
+    init(downloadsFolder: URL, screenshotFolder: URL, screenshotLocation: @escaping @MainActor () -> URL,
+         watchesFilesystem: Bool = true, downloadReader: @escaping DownloadReader,
+         screenshotReader: @escaping ScreenshotReader) {
+        self.downloadsFolder = downloadsFolder
+        found = Found(screenshotFolder: screenshotFolder)
+        self.screenshotLocation = screenshotLocation
+        self.watchesFilesystem = watchesFilesystem
+        self.downloadReader = downloadReader
+        self.screenshotReader = screenshotReader
     }
 
     /// Changes what was found; an equal value is no news. Tells whether it differed.
@@ -178,7 +226,7 @@ public final class FilesRecentModel: ObservableObject {
     /// Starts watching while a view shows the lists; balanced by `endWatching`.
     public func beginWatching() {
         watching += 1
-        if watching == 1 { refresh(); armWatchers() }
+        if watching == 1 { refresh(); if watchers.isEmpty { armWatchers() } }
     }
 
     public func endWatching() {
@@ -186,32 +234,70 @@ public final class FilesRecentModel: ObservableObject {
         guard watching == 0 else { return }
         disarmWatchers()
         pendingRefresh?.cancel()
+        pendingRefresh = nil
+        // Discard this visibility episode's screenshot reply. Keep the
+        // running slot until its actual I/O returns; don't launch another.
+        screenshotGeneration &+= 1
+        screenshotRequested = nil
     }
 
     public func refresh() {
-        refreshTask?.cancel()
-        let shotsURL = FilesRecentScanner.screenshotFolder(preference: AOMAppHooks.systemPreference,
-                                                           home: FileManager.default.homeDirectoryForCurrentUser)
-        // 9.3.1: another folder was chosen for screenshots meanwhile; the old one
-        // went on being watched.
-        if take({ $0.screenshotFolder = shotsURL }), watching > 0 { armWatchers() }
-        let downloadsURL = downloadsFolder
-        refreshTask = Task(priority: .utility) { [weak self] in
-            let downloads = await Self.readDownloads(downloadsURL)
-            let shots = await Self.readScreenshots(shotsURL)
-            guard let self, !Task.isCancelled else { return }
-            let differs = self.take {
-                $0.show(downloads)
-                $0.screenshots = shots
-                $0.loaded = true
-            }
+        let shotsURL = screenshotLocation()
+        if shotsURL != found.screenshotFolder {
+            screenshotGeneration &+= 1
+            screenshotsRead = false
+            // Never advertise old screenshots under a newly chosen folder.
+            take { $0.screenshotFolder = shotsURL; $0.screenshots = []; $0.loaded = false }
+            if watching > 0 { armWatchers() }
+        }
+        screenshotRequested = shotsURL
+        requestDownloads()
+        startScreenshotRead()
+    }
+
+    private func requestDownloads(_ done: (@MainActor () -> Void)? = nil) {
+        downloadsRequested = true
+        if let done { downloadCallbacks.append(done) }
+        startDownloadRead()
+    }
+
+    private func startDownloadRead() {
+        guard downloadTask == nil, downloadsRequested else { return }
+        downloadsRequested = false
+        let callbacks = downloadCallbacks
+        downloadCallbacks.removeAll(keepingCapacity: true)
+        let reader = downloadReader, folder = downloadsFolder
+        downloadTask = Task { [weak self] in
+            let read = await Task.detached(priority: .utility) { await reader(folder) }.value
+            guard let self else { return }
+            self.downloadTask = nil
+            let differs = self.take { $0.showDownloads(read); $0.loaded = self.screenshotsRead }
             if differs { self.onChange?() }
+            callbacks.forEach { $0() }
+            // One trailing read, covering any requests made while blocking.
+            self.startDownloadRead()
         }
     }
 
-    // Off the main thread, and part of the task that asks: ending it ends them.
-    nonisolated private static func readDownloads(_ folder: URL) async -> [FilesRecentFile]? {
-        FilesRecentScanner.read(folder, limit: 200)
+    private func startScreenshotRead() {
+        guard screenshotTask == nil, let folder = screenshotRequested else { return }
+        screenshotRequested = nil
+        let reader = screenshotReader, generation = screenshotGeneration
+        screenshotTask = Task { [weak self] in
+            let shots = await Task.detached(priority: .utility) { await reader(folder) }.value
+            guard let self else { return }
+            self.screenshotTask = nil
+            if generation == self.screenshotGeneration, folder == self.found.screenshotFolder {
+                self.screenshotsRead = true
+                let differs = self.take { $0.screenshots = shots; $0.loaded = $0.downloadsRead }
+                if differs { self.onChange?() }
+            }
+            self.startScreenshotRead()
+        }
+    }
+
+    nonisolated private static func readDownloads(_ folder: URL) async -> DownloadsReading? {
+        FilesRecentScanner.readCandidates(folder).map { DownloadsReading($0) }
     }
 
     nonisolated private static func readScreenshots(_ folder: URL) async -> [FilesRecentFile] {
@@ -230,18 +316,13 @@ public final class FilesRecentModel: ObservableObject {
     /// Reads Downloads alone, for the status menu, so macOS asks for no other
     /// folder because of it; `done` when what was found is in `downloads`.
     public func refreshDownloads(_ done: @escaping @MainActor () -> Void) {
-        let folder = downloadsFolder
-        Task(priority: .userInitiated) { [weak self] in
-            let read = await Self.readDownloads(folder)
-            guard let self else { return }
-            self.take { $0.show(read) }
-            done()
-        }
+        requestDownloads(done)
     }
 
     private func armWatchers() {
         disarmWatchers()
-        for folder in [downloadsFolder, screenshotFolder] {
+        guard watchesFilesystem else { return }
+        for folder in Set([downloadsFolder, screenshotFolder]) {
             let descriptor = open(folder.path, O_EVTONLY)
             guard descriptor >= 0 else { continue }
             let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor,
@@ -261,13 +342,20 @@ public final class FilesRecentModel: ObservableObject {
     }
 
     /// 7.27: a model made for a preview or test closes its folder descriptors.
-    deinit { watchers.forEach { $0.cancel() }; refreshTask?.cancel() }
+    deinit { watchers.forEach { $0.cancel() }; downloadTask?.cancel(); screenshotTask?.cancel(); pendingRefresh?.cancel() }
 
     private var pendingRefresh: DispatchWorkItem?
     /// Downloads write in bursts; one read after the burst settles.
     private func scheduleRefresh() {
+        guard watching > 0 else { return }
         pendingRefresh?.cancel()
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refresh() } }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.watching > 0 else { return }
+                self.pendingRefresh = nil
+                self.refresh()
+            }
+        }
         pendingRefresh = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
@@ -276,9 +364,12 @@ public final class FilesRecentModel: ObservableObject {
 extension FilesRecentModel.Found {
     /// `read`: the newest files of Downloads, or nil when they can't be read.
     mutating func show(_ read: [FilesRecentFile]?, now: Date = Date()) {
-        let files = read ?? [], dayAgo = now.addingTimeInterval(-86_400)
-        downloads = Array(files.prefix(FilesRecentModel.downloadLimit))
-        downloadsToday = files.filter { $0.added >= dayAgo }.count
+        showDownloads(read.map { FilesRecentModel.DownloadsReading($0, now: now) })
+    }
+
+    mutating func showDownloads(_ read: FilesRecentModel.DownloadsReading?) {
+        downloads = read?.files ?? []
+        downloadsToday = read?.today ?? 0
         downloadsReadable = read != nil
         downloadsRead = true
     }
