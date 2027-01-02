@@ -112,18 +112,22 @@ final class Runner: NSObject, ScriptRunnerProtocol {
         watcher.setEventHandler { exited.signal() }
         reader.resume(); watcher.resume()
         let deadline = ProcessInfo.processInfo.systemUptime + timeout
-        var status: Int32 = 0; var timedOut = false; var reaped = false
+        var status: Int32 = 0; var timedOut = false; var reaped = false; var waitFailed = false
         while true {
             let left = deadline - ProcessInfo.processInfo.systemUptime
             // Woken at the exit, or every 250 ms to notice a cancel.
             if exited.wait(timeout: .now() + max(0, min(0.25, left))) == .success { break }
-            if waitpid(pid, &status, WNOHANG) == pid { reaped = true; break } // an exit before the source armed
+            let observed = waitpid(pid, &status, WNOHANG)
+            if observed == pid { reaped = true; break } // an exit before the source armed
+            if observed < 0, errno != EINTR { waitFailed = true; break }
+            // Do not signal a numeric process group after losing the waitpid
+            // evidence that it is still this runner's own child.
             if isCancelled() || ProcessInfo.processInfo.systemUptime >= deadline {
                 timedOut = true; kill(-pid, SIGKILL)
                 break
             }
         }
-        if !reaped {
+        if !reaped, !waitFailed {
             var waited: pid_t
             repeat { waited = waitpid(pid, &status, 0) } while waited < 0 && errno == EINTR
             reaped = waited == pid
