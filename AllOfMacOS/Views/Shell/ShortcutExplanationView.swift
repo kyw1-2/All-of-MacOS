@@ -35,7 +35,7 @@ struct ShortcutExplanationView: View {
             if !scope.isEmpty { Text(scope).font(.callout) }
             if !permissions.isEmpty { Text(permissions).font(.caption).foregroundStyle(.secondary) }
             HStack {
-                Button("Refresh Bindings") { refresh() }.disabled(recorder.running)
+                Button("Refresh Bindings") { stop(retain: false); refresh() }.disabled(recorder.running)
                 Spacer()
                 Button(recorder.running ? "Stop" : "Start 20-second Diagnosis") {
                     if recorder.running { stop(retain: true) } else { start() }
