@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class AOM928CalmMainTests: XCTestCase {
     func testTodayCapsSecondaryLists() {
-        XCTAssertEqual(AOMTodayNext<EmptyView, EmptyView, EmptyView>.limit, 3)
+        XCTAssertEqual(AOMTodayNext<EmptyView>.limit, 3)
         XCTAssertEqual(AOMMadeRow.limit, 4)
         XCTAssertEqual(AOMTodayWorkCard.limit, 3)
     }
