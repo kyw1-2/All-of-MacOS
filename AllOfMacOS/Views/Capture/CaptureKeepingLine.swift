@@ -76,15 +76,23 @@ struct CaptureKeepingLine: View {
         .accessibilityLabel(isPicking ? "Chosen captures" : "Captures without a file")
     }
 
-    private var text: some View {
+    @ViewBuilder private var text: some View {
         let words = words
-        return VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-            Text(words.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
-            Text(words.detail).aomText(AOMFont.caption, AOMColor.textGuide)
+        if isPicking {
+            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
+                Text(words.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                Text(words.detail).aomText(AOMFont.callout, AOMColor.textGuide)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            HStack(spacing: AOMSpace.x1) {
+                Text(words.title).aomText(AOMFont.callout.weight(.medium), AOMColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                AOMInfoButton(words.detail, topic: "How long unsaved captures stay")
+            }
+            .accessibilityElement(children: .contain)
         }
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -100,7 +108,7 @@ struct CaptureKeepingLine: View {
                 Button("Done") { end() }
                     .help("Stop choosing (Esc)")
             } else {
-                Button(keeping.unsaved == 1 ? "Select It" : "Select Them") { select() }
+                Button("Select Unsaved") { select() }
                     .help("Show only the captures without a file, with all of them chosen")
             }
         }
