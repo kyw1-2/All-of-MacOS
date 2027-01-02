@@ -319,6 +319,7 @@ struct AnnotationEditorView: View {
     @State var showingSmartHighlight = false
     @State var showingSharePreparation = false
     @State var shareScan: AnnotationPrivacyScan?
+    @State var shareApproval = AOMCancelFlag()
     @State var smartHighlightQuery = ""
     @State var smartHighlightBusy = false
     @State var cropRect: CGRect?
@@ -514,15 +515,18 @@ struct AnnotationEditorView: View {
         // "Apply Previous Settings" offers the last background used in an editor.
         .onDisappear { AnnotationBackgroundPresetStore.rememberPrevious(document.background) }
         .ignoresSafeArea(.container, edges: .top)
-        .aomSheet(isPresented: $showingSharePreparation, onDismiss: { shareScan = nil }) {
+        .aomSheet(isPresented: $showingSharePreparation, onDismiss: { shareApproval.set(); shareScan = nil }) {
             if let scan = shareScan {
-                AnnotationSharePreparationView(scan: scan, name: capture.displayName, isCurrent: {
+                AnnotationSharePreparationView(scan: scan, name: capture.displayName, approval: shareApproval, isCurrent: {
                     scan.isCurrent(document, scale: scale) && showingSharePreparation
-                }, close: { showingSharePreparation = false })
+                }, close: { shareApproval.set(); showingSharePreparation = false })
             }
         }
         .onChange(of: document.revision) { _, _ in
-            if showingSharePreparation { showingSharePreparation = false; status = "Image changed. Prepare a fresh sharing copy." }
+            if showingSharePreparation { shareApproval.set(); showingSharePreparation = false; status = "Image changed. Prepare a fresh sharing copy." }
+        }
+        .onChange(of: scale) { _, _ in
+            if showingSharePreparation { shareApproval.set(); showingSharePreparation = false; status = "Image scale changed. Prepare a fresh sharing copy." }
         }
         .aomSheet(isPresented: $showingResize) {
             AnnotationResizeDialog(pixelWidth: document.croppedImage.width,

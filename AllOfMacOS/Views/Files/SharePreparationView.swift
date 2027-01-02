@@ -130,6 +130,7 @@ struct SharePreparationView: View {
 struct AnnotationSharePreparationView: View {
     let scan: AnnotationPrivacyScan
     let name: String
+    let approval: AOMCancelFlag
     let isCurrent: @MainActor () -> Bool
     let close: () -> Void
 
@@ -162,7 +163,7 @@ struct AnnotationSharePreparationView: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result.url]) } }
             }
             HStack {
-                Button("Close") { task?.cancel(); close() }.keyboardShortcut(.cancelAction)
+                Button("Close") { approval.set(); task?.cancel(); close() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Choose Folder & Make PNG…") { chooseFolder() }.aomPrimaryButton()
                     .disabled(looking || writing || choosing || image == nil || !isCurrent())
@@ -196,10 +197,10 @@ struct AnnotationSharePreparationView: View {
             looking = false
         }
         .onReceive(AOMScreenUse.shared.$isInUse) { active in
-            if !active { image = nil; task?.cancel(); close() }
+            if !active { approval.set(); image = nil; task?.cancel(); close() }
         }
         .onAppear { live = true }
-        .onDisappear { live = false; task?.cancel() }
+        .onDisappear { live = false; approval.set(); task?.cancel() }
     }
 
     private func chooseFolder() {
@@ -217,13 +218,13 @@ struct AnnotationSharePreparationView: View {
                 defer { writing = false }
                 let encoded = await SharePreparationWork.run { Result { try ShareMetadataReview.png(image) } }
                 guard !Task.isCancelled, isCurrent() else { problem = "Image changed; review again."; return }
-                let name = self.name
+                let name = self.name, approval = self.approval
                 do {
                     let data = try encoded.get()
                     // The modal editor is not accepting edits; closing/locking
                     // cancels the worker before its final no-replace publish.
                     let written = await SharePreparationWork.run {
-                        Result { try ShareMetadataReview.publish(data, image: image, name: name, folder: folder, destination: destination) }
+                        Result { try ShareMetadataReview.publish(data, image: image, name: name, folder: folder, destination: destination, stillCurrent: { !approval.isSet }) }
                     }
                     guard !Task.isCancelled, isCurrent() else { return }
                     result = try written.get()

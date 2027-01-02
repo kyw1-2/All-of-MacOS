@@ -79,6 +79,18 @@ final class UtilitySharePreparation20270102Tests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: input), Data([1, 2]))
     }
 
+    func testInvalidatedAnnotationApprovalDoesNotPublish() throws {
+        let root = try fixtureFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let image = try picture(), data = try ShareMetadataReview.png(image)
+        let folder = try XCTUnwrap(ShareMetadataReview.Stamp.at(root))
+        let approval = AOMCancelFlag()
+        approval.set()
+        XCTAssertThrowsError(try ShareMetadataReview.publish(data, image: image, name: "annotation", folder: root,
+                                                              destination: folder, stillCurrent: { !approval.isSet }))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [])
+    }
+
     func testUnsupportedAndSymlinkAreNotEligible() throws {
         let root = try fixtureFolder()
         defer { try? FileManager.default.removeItem(at: root) }
