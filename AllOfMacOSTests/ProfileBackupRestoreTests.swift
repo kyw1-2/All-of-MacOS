@@ -303,7 +303,7 @@ final class ProfileBackupRestoreTests: XCTestCase {
         XCTAssertFalse(PresetManager.isBackedUpSetting(ClipboardMCPSettings.toolsKey), "AI tool access is never restored silently")
     }
 
-    func testKeychainMigrationOnlyScrubsVerifiedBackups() async throws {
+    func testKeychainMigrationScrubsBackupsAndKeepsThemListed() async throws {
         let backups = try folder()
         let bytes = Data(#"{"parameters":{"text":"fixture-value"}}"#.utf8)
         let owned = try XCTUnwrap(PresetManager.saveBackup(data: bytes, directory: backups, settings: try defaults()))
@@ -314,10 +314,16 @@ final class ProfileBackupRestoreTests: XCTestCase {
         let outcome = await withCheckedContinuation { done in
             TypeTextKeychainMigration.scrubBackups(secret: "fixture-value", in: backups) { done.resume(returning: $0) }
         }
-        XCTAssertEqual(outcome.backupsCleaned, 1)
-        XCTAssertFalse(PresetSecretScrubber.contains(try Data(contentsOf: owned), secret: "fixture-value"))
+        XCTAssertEqual(outcome.backupsCleaned, 2)
+        XCTAssertEqual(outcome.backupsFailed + outcome.backupsUnread, 0)
+        for file in [owned, copied] {
+            XCTAssertFalse(PresetSecretScrubber.contains(try Data(contentsOf: file), secret: "fixture-value"))
+        }
         XCTAssertEqual(try Data(contentsOf: notes), bytes)
-        XCTAssertEqual(try Data(contentsOf: copied), bytes)
+        // Still a backup that can be restored.
+        let store = try PresetBackupFolder(backups)
+        let pair = try XCTUnwrap(store.pairs.first { $0.name == owned.lastPathComponent })
+        XCTAssertEqual(try store.contents(pair).preset, try Data(contentsOf: owned))
     }
 
     func testAForeignFileInABackupFolderIsNeverListedRestoredOrPruned() throws {

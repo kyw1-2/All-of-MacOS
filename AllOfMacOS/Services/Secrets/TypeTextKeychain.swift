@@ -57,34 +57,7 @@ enum TypeTextKeychainMigration {
                              completion: @escaping @MainActor (Outcome) -> Void) {
         guard secret.count >= PresetSecretScrubber.minimumLength else { completion(Outcome(backupsCleaned: 0, backupsFailed: 0)); return }
         DispatchQueue.global(qos: .utility).async {
-            var cleaned = 0, failed = 0, unread = 0
-            // The selected folder may also contain unrelated JSON, even a
-            // copy of a preset. Only a verified pair belongs to this installation.
-            do {
-                let store = try PresetBackupFolder(directory.resolvingSymlinksInPath())
-                for pair in store.pairs {
-                    let file = store.url(pair)
-                    guard let data = try? store.contents(pair).preset else { unread += 1; continue }
-                    guard let result = PresetSecretScrubber.scrub(data, secret: secret) else { continue }
-                    let slot = AOMFileSlot(file)
-                    let staged = slot.staged()
-                    do {
-                        let fd = open(staged.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
-                        guard fd >= 0 else { failed += 1; continue }
-                        defer { try? FileManager.default.removeItem(at: staged) }
-                        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-                        try writer.write(contentsOf: result.data)
-                        try writer.close()
-                        guard try store.contents(pair).preset == data else { failed += 1; continue }
-                        try slot.publish(staged)
-                        cleaned += 1
-                    } catch {
-                        failed += 1
-                    }
-                }
-            } catch {
-                if FileManager.default.fileExists(atPath: directory.path) { unread = 1 }
-            }
+            let (cleaned, failed, unread) = PresetManager.scrubBackups(secret: secret, in: directory)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { completion(Outcome(backupsCleaned: cleaned, backupsFailed: failed, backupsUnread: unread)) }
             }

@@ -218,6 +218,21 @@ final class PresetBackupFolder {
         return url(fresh)
     }
 
+    /// New bytes for the preset of a pair, which stays listed: the receipt
+    /// follows the file.
+    func rewrite(_ pair: Pair, preset: Data) throws {
+        _ = try contents(pair)
+        let temporary = ".aom-preset-\(UUID().uuidString).tmp"
+        let staged = try create(preset, as: temporary)
+        defer { remove(temporary, matching: staged) }
+        guard status(pair.name) == pair.preset.file, status(temporary) == staged.file,
+              let index = receipts.pairs.firstIndex(where: { $0.name == pair.name }),
+              renameat(fd, temporary, fd, pair.name) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        var updated = receipts
+        updated.pairs[index] = Pair(name: pair.name, preset: staged, settings: pair.settings)
+        try save(updated)
+    }
+
     /// The compatibility file is optional. A legacy or edited file at that
     /// name is never adopted. A failed update cannot invalidate a saved pair.
     func updateMirror(_ data: Data) throws {

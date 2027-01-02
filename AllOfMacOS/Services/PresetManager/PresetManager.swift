@@ -422,6 +422,40 @@ class PresetManager {
         }
     }
 
+    /// Takes a value that went to the keychain out of every backup. Only files
+    /// named as this app names its backups are read: the folder is the
+    /// person's, and other JSON in it isn't the app's to change.
+    static func scrubBackups(secret: String, in directory: URL) -> (cleaned: Int, failed: Int, unread: Int) {
+        backupSaveLock.lock()
+        defer { backupSaveLock.unlock() }
+        var cleaned = 0, failed = 0, unread = 0
+        let folder = directory.resolvingSymlinksInPath()
+        guard let store = try? PresetBackupFolder(folder),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else {
+            return (0, 0, FileManager.default.fileExists(atPath: directory.path) ? 1 : 0)
+        }
+        let pairs = Dictionary(store.pairs.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        for file in names.map({ folder.appendingPathComponent($0) }) where isPresetBackup(file) {
+            let pair = pairs[file.lastPathComponent], slot = AOMFileSlot(file)
+            guard let data = pair.map({ try? store.contents($0).preset }) ?? (try? Data(contentsOf: file)) else { unread += 1; continue }
+            guard let result = PresetSecretScrubber.scrub(data, secret: secret) else { continue }
+            do {
+                if let pair { try store.rewrite(pair, preset: result.data) } else {
+                    // One from before backups were kept in pairs, or brought here by hand.
+                    let staged = slot.staged()
+                    defer { try? FileManager.default.removeItem(at: staged) }
+                    try result.data.write(to: staged, options: .withoutOverwriting)
+                    chmod(staged.path, 0o600)
+                    try slot.publish(staged)
+                }
+                cleaned += 1
+            } catch {
+                failed += 1
+            }
+        }
+        return (cleaned, failed, unread)
+    }
+
     private static var backupClock: DateFormatter { AOMFormatters.date("yyyy-MM-dd_HH-mm-ss") }
 
     /// When a backup was made, by its name.

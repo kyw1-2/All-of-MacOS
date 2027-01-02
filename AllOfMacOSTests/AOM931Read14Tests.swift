@@ -235,6 +235,9 @@ final class AOM931Read14Tests: XCTestCase {
             XCTAssertTrue(answer.isError, key)
             XCTAssertFalse(answer.text.contains("fixture row"))
         }
+        let blank = try await call("search", ["query": "fixture", "type": NSNull(), "limit": NSNull()], store)
+        XCTAssertFalse(blank.isError)
+        XCTAssertTrue(blank.text.contains("fixture row"))
         let params: [String: Any] = ["name": "search", "arguments": ["bad type"]]
         let answer = await ClipboardMCPHandler.respond(to: ["id": 1, "method": "tools/call", "params": params], store: store)
         XCTAssertEqual((answer?["result"] as? [String: Any])?["isError"] as? Bool, true)
