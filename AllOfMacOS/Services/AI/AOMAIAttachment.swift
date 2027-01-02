@@ -96,7 +96,7 @@ struct AOMAIAttachment: Equatable {
                 let named = title.isEmpty || ClipboardSecretScanner.containsSecret(inText: title) ? name : "\(name) — \(title)"
                 return screenText(text, label: "\(name) window", heading: "Text read from the user's \(named) window (OCR)")
             case .screen:
-                let result = try await service.captureDisplayUnderPointerWithoutAOM()
+                let result = try await service.captureScreenAttachmentWithoutAOM()
                 guard session.allowsRead else { return .failure(changed) }
                 let text = await ClipboardImageText.recognize(result.image, maximumLength: limit)?.text ?? ""
                 guard session.allowsRead else { return .failure(changed) }
