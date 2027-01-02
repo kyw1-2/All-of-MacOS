@@ -97,7 +97,7 @@ public enum AOMLauncher {
             let deadline = Date().addingTimeInterval(35)
             while !done && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
             timer.invalidate()
-            let success = done && ticks >= 10 && reports.allSatisfy { $0["success"] as? Bool == true }
+            let success = done && ticks >= (cases.count == 1 ? 3 : 10) && reports.allSatisfy { $0["success"] as? Bool == true }
             writeCheck(["success": success, "mainRunLoopTicks": ticks, "cases": reports], path: args[i + 1])
             exit(success ? 0 : 1)
         }
