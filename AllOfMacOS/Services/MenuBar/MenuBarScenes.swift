@@ -119,6 +119,7 @@ final class MenuBarSceneMonitor: ObservableObject {
         set { defaults.set(newValue, forKey: Self.appliedKey) }
     }
     static let appliedKey = "AOMMenuBar.scenes.applied"
+    static let previousKey = "AOMMenuBar.scenes.previousPreset"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -250,16 +251,29 @@ final class MenuBarSceneMonitor: ObservableObject {
         timer?.invalidate(); timer = nil
     }
 
-    /// The situation that chose the preset ended, or no rule is left to say so:
-    /// back to the default layout, unless the person has picked another preset
-    /// since.
+    /// Keep lastWinner: the same rule must not immediately undo a manual edit.
+    func manualChoice() {
+        if activeSceneID != nil { activeSceneID = nil }
+        if appliedByScene != nil { appliedByScene = nil }
+        defaults.removeObject(forKey: Self.previousKey)
+    }
+
     private func takeBack() {
         guard let mine = appliedByScene else { return }
         if MenuBarPresets.applied == mine {
-            MenuBarPresets.removeApplied()
-            guard MenuBarPresets.applied == nil else { return }
+            if let object = defaults.object(forKey: Self.previousKey) {
+                guard let data = object as? Data,
+                      let previous = try? JSONDecoder().decode(MenuBarPresets.Preset.self, from: data),
+                      let presets = MenuBarPresets.read(.standard) else { return }
+                if presets.contains(where: { $0.name == previous.name }) {
+                    MenuBarPresets.install(previous)
+                    manualChoice()
+                    return
+                }
+            }
+            guard MenuBarPresets.removeFromLayout() else { return }
         }
-        appliedByScene = nil
+        manualChoice()
     }
 
     /// Bursts (a dock with two displays, app switching) settle first.
@@ -292,14 +306,29 @@ final class MenuBarSceneMonitor: ObservableObject {
         guard let saved = MenuBarPresets.read(.standard) else { return }
         let presets = Set(saved.map(\.name))
         let winner = MenuBarSceneEngine.winner(scenes, context: Self.currentContext(needs: Self.needs(of: scenes)), presets: presets)
+        follow(winner, presets: saved)
+    }
+
+    func follow(_ winner: MenuBarScene?, presets: [MenuBarPresets.Preset]) {
         guard lastWinner != .some(winner?.id) else { return }
         lastWinner = .some(winner?.id)
-        activeSceneID = winner?.id
-        if let winner {
-            if MenuBarPresets.applied != winner.presetName { MenuBarPresets.apply(winner.presetName) }
-            appliedByScene = winner.presetName
-        } else {
-            takeBack()
+        guard let winner else { takeBack(); return }
+        guard let preset = presets.first(where: { $0.name == winner.presetName }) else { return }
+        let current = MenuBarPresets.applied
+        if appliedByScene != current { manualChoice() }
+        // Matching an already selected preset isn't a write. Across successive
+        // rule changes keep the person's actual layout, not a second rule's.
+        if current != preset.name {
+            if appliedByScene == nil {
+                if let current {
+                    let previous = MenuBarPresets.Preset(name: current, sections: MenuBarSectionStore.all)
+                    guard let data = try? JSONEncoder().encode(previous) else { return }
+                    defaults.set(data, forKey: Self.previousKey)
+                } else { defaults.removeObject(forKey: Self.previousKey) }
+            }
+            MenuBarPresets.install(preset)
+            appliedByScene = preset.name
         }
+        activeSceneID = appliedByScene == preset.name ? winner.id : nil
     }
 }

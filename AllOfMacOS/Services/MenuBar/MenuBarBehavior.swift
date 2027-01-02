@@ -624,19 +624,32 @@ enum MenuBarPresets {
     @discardableResult
     static func apply(_ name: String) -> Bool {
         guard let preset = all.first(where: { $0.name == name }) else { return false }
+        MenuBarSceneMonitor.shared.manualChoice()
+        install(preset)
+        return true
+    }
+
+    @MainActor
+    static func install(_ preset: Preset) {
         if applied == nil, let data = try? JSONEncoder().encode(MenuBarSectionStore.all) {
             UserDefaults.standard.set(data, forKey: baseKey)
         }
         MenuBarSectionStore.replaceAll(preset.sections)
-        UserDefaults.standard.set(name, forKey: appliedKey)
+        UserDefaults.standard.set(preset.name, forKey: appliedKey)
         MenuBarLayoutModel.shared.reloadSections()
         MenuBarHider.shared.reapply()
-        return true
     }
 
     @MainActor
     @discardableResult
     static func removeApplied() -> Bool {
+        guard removeFromLayout() else { return false }
+        MenuBarSceneMonitor.shared.manualChoice()
+        return true
+    }
+
+    @MainActor
+    static func removeFromLayout() -> Bool {
         guard applied != nil else { return true }
         if let object = UserDefaults.standard.object(forKey: baseKey) {
             guard let data = object as? Data,
