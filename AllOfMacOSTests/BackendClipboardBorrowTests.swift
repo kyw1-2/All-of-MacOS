@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 @testable import AllOfMacOS
 import XCTest
 
@@ -21,6 +22,14 @@ final class BackendClipboardBorrowTests: XCTestCase {
         for marker in ["com.apple.is-remote-clipboard"] + Array(AOMPasteboardPrivacy.markerTypes) {
             XCTAssertFalse(TextActionPasteboard.acceptsCopy(types: text + [marker], asked: 7, front: 7, allowed: true))
         }
+    }
+
+    func testKnownAXFieldCannotBeChangedOrLostDuringAPendingCopy() {
+        let original = AXUIElementCreateApplication(99_999), other = AXUIElementCreateApplication(99_998)
+        XCTAssertTrue(TextActionPasteboard.knownFocusMatches(original, actual: original))
+        XCTAssertFalse(TextActionPasteboard.knownFocusMatches(original, actual: nil))
+        XCTAssertFalse(TextActionPasteboard.knownFocusMatches(original, actual: other))
+        XCTAssertTrue(TextActionPasteboard.knownFocusMatches(nil, actual: nil))
     }
 
     func testOversizedNamedPasteboardIsNotPartiallyBorrowed() async {

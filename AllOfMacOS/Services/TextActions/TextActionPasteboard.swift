@@ -81,12 +81,21 @@ enum TextActionPasteboard {
         return !types.contains("com.apple.is-remote-clipboard") && AOMPasteboardPrivacy.markerTypes.isDisjoint(with: types)
     }
 
+    /// A known focus cannot be replaced by an unknown or different AX field.
+    /// Unknown initial focus is the reason some apps need the fallback at all.
+    nonisolated static func knownFocusMatches(_ expected: AXUIElement?, actual: AXUIElement?) -> Bool {
+        guard let expected else { return true }
+        return actual.map { CFEqual(expected, $0) } ?? false
+    }
+
     /// Reads the selection using one common reservation for both Text Actions
     /// and Automation's AX fallback. A second borrower cannot consume the
     /// first probe's response or save its temporary clipboard as the original.
     static func borrowSelection(in app: NSRunningApplication, automatic: Bool, isCancelled: @escaping () -> Bool,
                                 completion: @escaping (String?, [String]) -> Void) {
-        guard !borrowing, !isCancelled(), canRead(from: app) else { completion(nil, []); return }
+        guard !borrowing, !isCancelled(), app.processIdentifier != getpid(), canRead(from: app) else {
+            completion(nil, []); return
+        }
         let pasteboard = NSPasteboard.general, original = pasteboard.changeCount
         // Concealed or transient clipboard contents are not ours to inspect.
         guard !AOMPasteboardPrivacy.isMarkedPrivate(pasteboard), pasteboard.changeCount == original else {
@@ -105,9 +114,20 @@ enum TextActionPasteboard {
         }
         // This listens only for input activity, not its contents. The monitor
         // spans both snapshotting and waiting for the probe's copy.
-        let input = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+        guard let input = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { event in
             guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != syntheticTag else { return }
             MainActor.assumeIsolated { interrupted = true }
+        }) else {
+            center.removeObserver(observer)
+            borrowing = false
+            completion(nil, [])
+            return
+        }
+        func originalFieldStillFocused() -> Bool {
+            guard !interrupted, canRead(from: app) else { return false }
+            guard let focus else { return true }
+            let current = AOMAX.focusedElement(timeout: 0.08, pid: app.processIdentifier)
+            return knownFocusMatches(focus, actual: current) && !interrupted && canRead(from: app)
         }
         var releaseHistory: (() -> Void)?
         var restoredOriginal = false
@@ -115,17 +135,21 @@ enum TextActionPasteboard {
             guard !finished else { return }
             finished = true
             restoredOriginal = pasteboard.changeCount == original
-            if let saved, let version, !interrupted, canRead(from: app), pasteboard.changeCount == version {
-                restoredOriginal = saved.restore(to: pasteboard)
+            var delivered = text
+            if let saved, let version {
+                if originalFieldStillFocused(), pasteboard.changeCount == version {
+                    restoredOriginal = saved.restore(to: pasteboard)
+                    if !restoredOriginal { delivered = nil }
+                } else { delivered = nil }
             }
-            if let input { NSEvent.removeMonitor(input) }
+            NSEvent.removeMonitor(input)
             center.removeObserver(observer)
             releaseHistory?()
             // A slow promised-data provider is not forcibly interrupted. Keep
             // its one reservation until it actually returns, without keeping
             // the keyboard monitor or an action completion waiting.
             if !waitingForSnapshot { borrowing = false }
-            completion(isCancelled() ? nil : text, types)
+            completion(isCancelled() ? nil : delivered, types)
         }
         let timeout = DispatchWorkItem {
             MainActor.assumeIsolated { if waitingForSnapshot { finish(nil) } }
@@ -140,10 +164,7 @@ enum TextActionPasteboard {
             guard let saved, pasteboard.changeCount == original, !isCancelled(), !interrupted, canRead(from: app) else {
                 finish(nil); return
             }
-            if let focus {
-                guard let current = AOMAX.focusedElement(timeout: 0.08, pid: app.processIdentifier), CFEqual(focus, current),
-                      canRead(from: app) else { finish(nil); return }
-            }
+            guard originalFieldStillFocused() else { finish(nil); return }
             releaseHistory = holdHistory(originalWasRestored: { restoredOriginal })
             guard pasteboard.changeCount == original, press(keyC, in: app) else { finish(nil); return }
             let deadline = ProcessInfo.processInfo.systemUptime + 0.6
@@ -160,6 +181,7 @@ enum TextActionPasteboard {
                                       allowed: canRead(from: app)) else { finish(nil); return }
                     // Some apps clear then write; require one stable reading.
                     if seen == count, !types.isEmpty {
+                        guard originalFieldStillFocused(), pasteboard.changeCount == count else { finish(nil); return }
                         let text = pasteboard.string(forType: .string)
                         guard pasteboard.changeCount == count, canRead(from: app), !interrupted else { finish(nil); return }
                         finish(text, types, saved: saved, restore: count)
