@@ -69,6 +69,30 @@ enum TextCaptureInstant {
     }
 }
 
+/// VisionKit analysis can ignore cancellation after the deadline has returned
+/// to its caller. Keep these actual operations bounded, not just their
+/// waiting continuations. Live Text is optional; full recognition still has
+/// its Vision passes when all analyzer slots are busy.
+final class TextAnalysisAdmission: @unchecked Sendable {
+    static let shared = TextAnalysisAdmission(limit: 6)
+
+    private let active = AOMLocked(0)
+    private let limit: Int
+
+    init(limit: Int) { self.limit = max(0, limit) }
+
+    func acquire() -> Bool {
+        active.withValue {
+            guard $0 < limit else { return false }
+            $0 += 1
+            return true
+        }
+    }
+
+    func release() { active.withValue { $0 -= 1 } }
+    var count: Int { active.value }
+}
+
 /// A structured task group waits for losing children even after cancelAll().
 /// OS analysis can ignore cancellation, so use a one-shot continuation instead.
 /// A late result cannot resume the caller twice or write to the clipboard.
@@ -110,14 +134,28 @@ final class TextAnalysisDeadline<Value>: @unchecked Sendable {
         continuation?.resume(returning: result)
     }
 
-    static func run(seconds: Double, operation: @escaping @Sendable () async -> Value?) async -> Value? {
+    private var isWaiting: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !finished
+    }
+
+    static func run(seconds: Double, admission: TextAnalysisAdmission = .shared,
+                    operation: @escaping @Sendable () async -> Value?) async -> Value? {
+        guard seconds.isFinite, seconds >= 0, !Task.isCancelled else { return nil }
         let state = TextAnalysisDeadline<Value>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard state.install(continuation) else { return }
-                state.register(Task.detached(priority: .userInitiated) { state.finish(await operation()) })
+                guard admission.acquire() else { state.finish(nil); return }
+                state.register(Task.detached(priority: .userInitiated) {
+                    defer { admission.release() }
+                    guard !Task.isCancelled, state.isWaiting else { return }
+                    state.finish(await operation())
+                })
                 state.register(Task.detached {
-                    do { try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000)) }
+                    // The sole production caller uses 10 s. Avoid a trapping
+                    // conversion for other inputs.
+                    do { try await Task.sleep(for: .seconds(min(seconds, 300))) }
                     catch { return }
                     state.finish(nil)
                 })
