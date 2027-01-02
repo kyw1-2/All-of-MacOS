@@ -32,6 +32,28 @@ final class MCPIngressBudgetTests: XCTestCase {
         withExtendedLifetime((adopted, next)) { XCTAssertNil(admission.reserve(bytes: 0)) }
     }
 
+    func testWholeBatchAdmissionIsBoundedAcrossConnections() throws {
+        let budget = MCPIngressBudget(count: 20, bytes: 100)
+        var first = budget.reserve(count: 16, bytes: 80)
+        let second = try XCTUnwrap(budget.reserve(count: 4, bytes: 20))
+        XCTAssertNotNil(first)
+        XCTAssertNil(budget.reserve(count: 1, bytes: 0))
+        first = nil
+        XCTAssertNil(budget.reserve(count: 17, bytes: 0))
+        XCTAssertNil(budget.reserve(count: 0, bytes: 0))
+        let next = try XCTUnwrap(budget.reserve(count: 16, bytes: 80))
+        withExtendedLifetime((second, next)) { XCTAssertNil(budget.reserve(bytes: 0)) }
+    }
+
+    func testStreamFrameRejectsInvalidUTF8AndMoreThanOneAdmittedBatch() {
+        var frames = ClipboardMCPLines(limit: 128)
+        XCTAssertNil(frames.append([0x22, 0xff, 0x22, 0x0a][...]))
+        var limited = ClipboardMCPLines(limit: 128)
+        XCTAssertNil(limited.append(Array("a\nb\nc\n".utf8)[...], maximumLines: 2))
+        var ordinary = ClipboardMCPLines(limit: 128)
+        XCTAssertEqual(ordinary.append(Array("가\n나\n".utf8)[...], maximumLines: 2), ["가", "나"])
+    }
+
     func testFinalDenialDrainDoesNotReopenRevokedEgressOrNewRequests() {
         let denied = MCPConnectionLifetime()
         denied.drainFinalDenial()
