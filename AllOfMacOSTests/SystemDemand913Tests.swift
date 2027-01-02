@@ -43,6 +43,34 @@ final class SystemDemand913Tests: XCTestCase {
         XCTAssertFalse(monitor.isReading)
     }
 
+    func testManualStatusRefreshWaitsForFreshCompleteRead() async {
+        let screen = AOMScreenUse(workspace: NotificationCenter(), session: NotificationCenter())
+        let calls = AOMLocked<[Bool]>([])
+        let started = expectation(description: "first pass reading")
+        let release = DispatchSemaphore(value: 0)
+        let monitor = SystemStatusMonitor(scopedRead: { previous, slow, _ in
+            let count = calls.withValue { values in values.append(slow); return values.count }
+            if count == 1 {
+                started.fulfill()
+                _ = release.wait(timeout: .now() + 3)
+            }
+            var next = previous
+            next.uptime = Double(count)
+            return .init(snapshot: next, ticks: nil)
+        })
+        monitor.start(following: screen)
+        defer { monitor.stop() }
+        let first = monitor.sample()
+        await fulfillment(of: [started], timeout: 3)
+        monitor.refreshReadings()
+        monitor.refreshReadings()
+        release.signal()
+        await first.value
+        await monitor.sample().value
+        XCTAssertEqual(calls.value, [true, true], "manual checks share a new complete read")
+        XCTAssertEqual(monitor.snapshot.uptime, 2)
+    }
+
     func testSingleTileAndMultipleReadersAskForTheUnionNotAllProbes() async {
         let seen = AOMLocked<[SystemStatusMonitor.Metrics]>([])
         let monitor = SystemStatusMonitor(scopedRead: { previous, _, metrics in
