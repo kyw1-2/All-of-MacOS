@@ -180,6 +180,11 @@ enum BatchRename {
         var from: URL
         var to: URL
         var identity: String?
+        var sourceIdentity: String? = nil
+    }
+
+    private static func report(_ moves: [Move]) {
+        FilesTransfer.Move.report(moves.map { ($0.from, $0.to, $0.sourceIdentity, $0.identity) })
     }
 
     struct Done: Equatable {
@@ -222,13 +227,17 @@ enum BatchRename {
         var done: [Move] = []
         for row in rows where row.changes {
             do {
+                let before = FolderRulesSafety.identity(row.source)
                 try move(row.source, row.target)
-                done.append(Move(from: row.source, to: row.target, identity: FolderRulesSafety.identity(row.target)))
+                done.append(Move(from: row.source, to: row.target, identity: FolderRulesSafety.identity(row.target), sourceIdentity: before))
             } catch {
-                let back = undoResult(Done(moves: done), move: move)
+                let back = restore(Done(moves: done), move: move, reporting: false)
+                let restored = Set(back.done.map { $0.from.path })
+                report(done.filter { !restored.contains($0.to.path) })
                 throw Failure.moveFailed(name: row.source.lastPathComponent, reason: error.localizedDescription, restored: back.failures.isEmpty)
             }
         }
+        report(done)
         return Done(moves: done)
     }
 
@@ -236,20 +245,32 @@ enum BatchRename {
     /// so names inside the set can be exchanged. Any failure puts every file
     /// back where it was.
     static func twoPhase(_ pairs: [(from: URL, to: URL)], move: (URL, URL) throws -> Void) throws -> Done {
-        var parked: [(from: URL, temporary: URL, to: URL)] = []
-        var placed: [(from: URL, temporary: URL, to: URL)] = []
+        typealias Parked = (from: URL, temporary: URL, to: URL, before: String?)
+        var parked: [Parked] = []
+        var placed: [Parked] = []
+        func finished(_ item: Parked) -> Move {
+            Move(from: item.from, to: item.to, identity: FolderRulesSafety.identity(item.to), sourceIdentity: item.before)
+        }
         func rollBack() -> Bool {
             var clean = true
-            for item in placed.reversed() { do { try move(item.to, item.temporary) } catch { clean = false } }
+            var remaining: [Move] = []
+            for item in placed.reversed() {
+                do { try move(item.to, item.temporary) } catch {
+                    clean = false
+                    remaining.append(finished(item))
+                }
+            }
             for item in parked.reversed() { do { try move(item.temporary, item.from) } catch { clean = false } }
+            report(remaining)
             return clean
         }
         for pair in pairs {
             let temporary = pair.from.deletingLastPathComponent().appendingPathComponent(".aom-rename-\(UUID().uuidString)")
+            let before = FolderRulesSafety.identity(pair.from)
             do { try move(pair.from, temporary) } catch {
                 throw Failure.moveFailed(name: pair.from.lastPathComponent, reason: error.localizedDescription, restored: rollBack())
             }
-            parked.append((pair.from, temporary, pair.to))
+            parked.append((pair.from, temporary, pair.to, before))
         }
         for item in parked {
             do { try move(item.temporary, item.to) } catch {
@@ -257,7 +278,9 @@ enum BatchRename {
             }
             placed.append(item)
         }
-        return Done(moves: placed.map { Move(from: $0.from, to: $0.to, identity: FolderRulesSafety.identity($0.to)) })
+        let done = placed.map(finished)
+        report(done)
+        return Done(moves: done)
     }
 
     /// Puts the names back (newest move first); returns how many couldn't be.
@@ -273,6 +296,10 @@ enum BatchRename {
     /// edit in place keeps it, a replacement doesn't) and its old name is
     /// free; the others are listed with where they are now.
     static func undoResult(_ done: Done, move: (URL, URL) throws -> Void = defaultMove) -> FilesTransfer {
+        restore(done, move: move, reporting: true)
+    }
+
+    private static func restore(_ done: Done, move: (URL, URL) throws -> Void, reporting: Bool) -> FilesTransfer {
         var result = FilesTransfer()
         // 7.27: a swap or shift is undone in two phases as well (each old
         // name is another file's new name until everything has moved).
@@ -295,13 +322,15 @@ enum BatchRename {
             }
             return result
         }
+        var restored: [Move] = []
         for entry in done.moves.reversed() {
             let name = entry.to.lastPathComponent
             guard FolderRulesSafety.exists(entry.to.path) else {
                 result.failures.append(.init(url: entry.to, reason: "“\(name)” is no longer there"))
                 continue
             }
-            if let identity = entry.identity, FolderRulesSafety.identity(entry.to) != identity {
+            let before = FolderRulesSafety.identity(entry.to)
+            if let identity = entry.identity, before != identity {
                 result.failures.append(.init(url: entry.to, reason: "“\(name)” is a different file now, so it was left alone"))
                 continue
             }
@@ -312,11 +341,14 @@ enum BatchRename {
             }
             do {
                 try move(entry.to, entry.from)
-                result.done.append(.init(from: entry.to, to: entry.from, identity: FolderRulesSafety.identity(entry.from)))
+                let after = FolderRulesSafety.identity(entry.from)
+                result.done.append(.init(from: entry.to, to: entry.from, identity: after))
+                restored.append(Move(from: entry.to, to: entry.from, identity: after, sourceIdentity: before))
             } catch {
                 result.failures.append(.init(url: entry.to, reason: FilesFileActions.reason(error)))
             }
         }
+        if reporting { report(restored) }
         return result
     }
 

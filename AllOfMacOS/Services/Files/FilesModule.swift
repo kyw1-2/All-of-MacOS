@@ -25,7 +25,7 @@ enum FilesModule {
             AOMJobs.shared.follow(moves)
             FilesActivityLog.shared.follow(moves)
             let recent = FilesRecentModel.shared
-            if recent.loaded, moves.contains(where: { move in
+            if recent.loaded, moves.lazy.flatMap(\.individualMoves).contains(where: { move in
                 [move.from, move.to].contains {
                     let folder = $0.deletingLastPathComponent().path
                     return folder == recent.downloadsFolder.path || folder == recent.screenshotFolder.path
