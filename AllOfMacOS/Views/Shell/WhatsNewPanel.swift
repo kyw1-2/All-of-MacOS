@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.24
+        Item(version: "9.24.0", symbol: "sun.max", title: "Today Reads at a Glance",
+             detail: "What comes next, your agents' usage and when it resets, this Mac and what you made are on the page, without a press. AOM opens here now.",
+             note: "New"),
+        Item(version: "9.24.0", symbol: "play.circle", title: "Quick Actions Are in Start",
+             detail: "Focus, Keep Awake, New Automation and your pinned automations are in the Start menu at the top. Customize puts the card of quick actions back.",
+             note: "Moved"),
         // 9.23
         Item(version: "9.23.0", symbol: "square.grid.2x2", title: "All Tools in the Sidebar",
              detail: "Every page and utility, listed by what you want to do, in a row of its own under Today.",
