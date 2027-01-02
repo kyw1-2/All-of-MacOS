@@ -30,12 +30,12 @@
 
 ## 실제 검토 범위와 남은 검증
 
-별첨 `AOM-20270102-backend-next-coverage.tsv`: **기준 tree 기계적으로 조사한 파일 + 경로 정밀 확인 + 이번 수정 파일** 구분. 기준 코드 885파일·192,877 물리줄 중 변경/검토 29개, 이번 특정 경로 정적 확인 39개, 인벤토리만 817개. 신규 코드 1개 및 UI 경로의 수정 1개/특정 확인 1개를 별도로 포함해 총 888행이다. 통합 코드/테스트/개별 문서 기준 19개 커밋, 48파일, +2,248/-383, 추가·갱신 XCTest 메서드 34개(실행 수 아님). 이 통합 요약/TSV 커밋은 수치에서 제외했다. 변경 파일 외 모든 줄을 수동 검토했다는 뜻이 아니다. 집계 외 UI 경로의 경우 이번 조건 1줄 수정 및 경로 검토만 포함. 추가 파일은 신규 표시. 정밀 검토 범위 중에서도 고위험 경로 위주이며 전체 서비스·모든 분기 안전을 보장하지 않는다. 이전 pass5 coverage와 code checkpoint는 그대로 둔다.
+별첨 `AOM-20270102-backend-next-coverage.tsv`: **기준 tree 기계적으로 조사한 파일 + 경로 정밀 확인 + 이번 수정 파일** 구분. 기준 코드 885파일·192,877 물리줄 중 변경/검토 29개, 이번 특정 경로 정적 확인 39개, 인벤토리만 817개. 신규 코드 1개 및 UI 경로의 수정 1개/특정 확인 1개를 별도로 포함해 총 888행이다. 통합 코드/테스트/개별 문서 기준 19개 구현 커밋 및 후속 framework boundary 파일 위치 정리, 48파일, +2,248/-383, 추가·갱신 XCTest 메서드 34개(실행 수 아님). 이 통합 요약/TSV 커밋은 수치에서 제외했다. 변경 파일 외 모든 줄을 수동 검토했다는 뜻이 아니다. 집계 외 UI 경로의 경우 이번 조건 1줄 수정 및 경로 검토만 포함. 추가 파일은 신규 표시. 정밀 검토 범위 중에서도 고위험 경로 위주이며 전체 서비스·모든 분기 안전을 보장하지 않는다. 이전 pass5 coverage와 code checkpoint는 그대로 둔다.
 
 - XPC helper와 IPC: 별도 signed helper typecheck/build와 실제 spawned process cap/cancel/timeout 및 macOS 권한 체계 테스트 필요. ScriptRunner process group을 탈출한 별개 서비스/child와 uninterruptible OS operation은 이 변경만으로 완전히 제어할 수 없다.
 - MCP: 소켓·여러 client/slow reader/overload/reconnect/revoke·잘못된 byte에서 synthetic fixture 사용. 현재 상한은 단절/대기 폭주 방어이며 실제 메모리 또는 latency 측정은 아니고, 이미 실행된 side effect/OS write rollback도 아님. 등록 전 `initialize` 전체 ordering/duplicate request ID 및 bridge의 replay·장기 동작은 별도 프로토콜 검증.
 - AI: 첨부 읽기와 실제 AI 발신 전 각각 권한·경로·모델을 확인하는 추가 장기 검토, local proxy startup 공유 및 outgoing URL identity, record scope 세분화는 이번 좁은 수정 밖. 계정 전환·실제 token 파일·사용량 쿼리 변경 없음.
 - 파일: symlink/원격 서버 compare→mutation 원자성 및 ACL/xattrs/resource fork byte parity, archive root·상위 경로 race, 오래된 mmap의 동시 외부 수정, screenshot 부분 읽기 상태/폴더 정책 등 확인 필요. 실제 사용자 폴더 금지, 격리 fixture만.
 - Audio 및 시스템: 하드웨어·CoreAudio HAL·AirPlay·AU·센서·실제 DSP latency/CPU 및 외부 기기 실증이 필요. SharedOutputRenderer/MicMute/Dictation/Meetings의 전체 알고리즘을 끝까지 검토한 것은 아님.
-- 입력/창: 실제 macOS AX 포커스·범위·paste delivery 타이밍, window moves/catalog/실제 display hotplug, 물리 release·권한 회수, 구동 테스트 필요. `ActionExtended` Space용 synthetic drag 및 transient pasteString/CopyWithSource는 재검토 후보로 유보. 기존 popup/release note 시각 변경 없음.
+- 입력/창: 실제 macOS AX 포커스·범위·paste delivery 타이밍, window moves/catalog/실제 display hotplug, 물리 release·권한 회수, 구동 테스트 필요. `ActionExtended` Space용 synthetic drag 및 transient pasteString/CopyWithSource는 재검토 후보로 유보. 기존 popup/release note 시각 변경 없음. AppKit process identity helper는 App target의 Core 서비스에 두어 AOMCore에 신규 프레임워크 의존성을 넣지 않았다.
 - Swift 빌드/XCTest·실제 장치·브라우저·서명·릴리즈·설치·측정은 로컬 미실행. Git diff/정적 CI 가드와 synthetic XCTest **작성**만. GitHub CI의 실제 컴파일과 회귀 테스트가 다음 단계이고, 두 별도 UX/utility 브랜치의 CI와 구분해야 한다. 새 ref 게시 시 기존 브랜치에 대한 force push/병합 금지.

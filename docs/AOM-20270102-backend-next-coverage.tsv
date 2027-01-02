@@ -392,7 +392,6 @@ base	path	scope	subsystem	baseline_physical_lines	review_class	review_basis	chan
 824bce4	AOMCore/Services/WindowHitSnapshot.swift	기준 코드 인벤토리	AOMCore/Services/WindowHitSnapshot.swift	96	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AOMCore/Services/WindowInfoQuery.swift	기준 코드 인벤토리	AOMCore/Services/WindowInfoQuery.swift	15	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AOMCore/Services/WindowManager/AOMDeskGeometry.swift	기준 코드 인벤토리	AOMCore/Services/WindowManager	95	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
-824bce4	AOMCore/Services/WindowManager/AOMRunningProcessIdentity.swift	신규 코드	AOMCore/Services/WindowManager	0	이번 수정/검토	git diff + 담당 경로 검토; 신규	no
 824bce4	AOMCore/Services/WindowManager/AOMZoneGrid.swift	기준 코드 인벤토리	AOMCore/Services/WindowManager	147	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AOMCore/Services/WindowManager/AXDeadline.swift	기준 코드 인벤토리	AOMCore/Services/WindowManager	36	특정 경로 정적 확인	window-menu 보고 근거 (전체 줄 정밀 검토 아님)	no
 824bce4	AOMCore/Services/WindowManager/SavedWindowLayout.swift	기준 코드 인벤토리	AOMCore/Services/WindowManager	17	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
@@ -582,6 +581,7 @@ base	path	scope	subsystem	baseline_physical_lines	review_class	review_basis	chan
 824bce4	AllOfMacOS/Services/Core/AOMAppDisplayName.swift	기준 코드 인벤토리	AllOfMacOS/Services/Core	31	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AllOfMacOS/Services/Core/AOMProductivityModules.swift	기준 코드 인벤토리	AllOfMacOS/Services/Core	96	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AllOfMacOS/Services/Core/AOMRelaunch.swift	기준 코드 인벤토리	AllOfMacOS/Services/Core	44	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
+824bce4	AllOfMacOS/Services/Core/AOMRunningProcessIdentity.swift	신규 코드	AllOfMacOS/Services/Core	0	이번 수정/검토	git diff + 담당 경로 검토; 신규	no
 824bce4	AllOfMacOS/Services/Core/AOMSyntheticEvents.swift	기준 코드 인벤토리	AllOfMacOS/Services/Core	73	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AllOfMacOS/Services/Core/AppleEventFailure.swift	기준 코드 인벤토리	AllOfMacOS/Services/Core	162	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
 824bce4	AllOfMacOS/Services/Dictation/DictationController.swift	기준 코드 인벤토리	AllOfMacOS/Services/Dictation	614	인벤토리만	경로·물리줄 집계, 이번 정밀 검사 미입증	no
