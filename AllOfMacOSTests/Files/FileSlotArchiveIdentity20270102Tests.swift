@@ -10,28 +10,24 @@ final class FileSlotArchiveIdentity20270102Tests: XCTestCase {
         return root
     }
 
-    func testSameSizeEditWithRestoredMtimeDoesNotAuthorizeOverwrite() throws {
+    func testAnotherItemAtTheNameIsNotReplacedButATagOrALookStopsNothing() throws {
         let root = try folder(), target = root.appendingPathComponent("file")
-        let oldTime = Date(timeIntervalSince1970: 1_000_000_000)
         try Data("aaa".utf8).write(to: target)
-        try FileManager.default.setAttributes([.modificationDate: oldTime], ofItemAtPath: target.path)
         let slot = AOMFileSlot(target)
+        // What opening, tagging or Spotlight does: the change time moves, the file doesn't.
+        XCTAssertEqual(chmod(target.path, 0o600), 0)
+        XCTAssertEqual(slot.stamp, AOMFileSlot(target).stamp)
         let stage = slot.staged()
         try Data("new".utf8).write(to: stage)
-        let update = try FileHandle(forWritingTo: target)
-        try update.write(contentsOf: Data("bbb".utf8))
-        try update.close()
-        try FileManager.default.setAttributes([.modificationDate: oldTime], ofItemAtPath: target.path)
-        let before = try XCTUnwrap(slot.stamp), after = try XCTUnwrap(AOMFileSlot(target).stamp)
-        XCTAssertEqual(before.file, after.file)
-        XCTAssertEqual(before.size, after.size)
-        XCTAssertEqual(before.seconds, after.seconds)
-        XCTAssertEqual(before.nanoseconds, after.nanoseconds)
-        try XCTSkipIf(before.changedSeconds == after.changedSeconds && before.changedNanos == after.changedNanos,
-                      "This fixture's filesystem cannot distinguish the two change timestamps.")
-        XCTAssertThrowsError(try slot.publish(stage))
-        XCTAssertEqual(try Data(contentsOf: target), Data("bbb".utf8))
-        XCTAssertEqual(try Data(contentsOf: stage), Data("new".utf8))
+        try slot.publish(stage)
+        XCTAssertEqual(try Data(contentsOf: target), Data("new".utf8))
+
+        let second = AOMFileSlot(target), other = second.staged()
+        try Data("two".utf8).write(to: other)
+        try FileManager.default.removeItem(at: target)
+        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: root.appendingPathComponent("gone"))
+        XCTAssertThrowsError(try second.publish(other))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: target.path), root.appendingPathComponent("gone").path)
     }
 
     func testArchiveOpenerRefusesAChangedPathWithoutFollowingLinksOrWaitingOnPipes() throws {
@@ -51,19 +47,27 @@ final class FileSlotArchiveIdentity20270102Tests: XCTestCase {
         XCTAssertThrowsError(try AOMArchive.openPackedRegular(source, expected: expected))
     }
 
-    func testReplacingArchiveInputWhilePackingCannotPublishTheOldDescriptorAsTheNewFile() throws {
-        let root = try folder(), input = root.appendingPathComponent("input"), output = root.appendingPathComponent("output.zip")
-        try Data(repeating: 1, count: 1 << 20).write(to: input)
-        try Data("old archive".utf8).write(to: output)
-        var replaced = false
-        XCTAssertThrowsError(try AOMArchive.create([input], format: .zip, to: output, report: { progress in
-            guard progress.verb == "Packing", let part = progress.part, part > 0, !replaced else { return }
-            do {
-                try Data(repeating: 2, count: 1 << 20).write(to: input, options: .atomic)
-                replaced = true
-            } catch { XCTFail("Could not replace fixture: \(error)") }
-        }))
-        XCTAssertTrue(replaced)
-        XCTAssertEqual(try Data(contentsOf: output), Data("old archive".utf8))
+    func testAFileThatGrowsOrIsSavedAgainWhilePackingStopsNoArchive() throws {
+        for saves in [false, true] {
+            let root = try folder(), input = root.appendingPathComponent("input.log"), output = root.appendingPathComponent("output.zip")
+            try Data(repeating: 1, count: 1 << 20).write(to: input)
+            var touched = false
+            try AOMArchive.create([input], format: .zip, to: output, report: { progress in
+                guard progress.verb == "Packing", let part = progress.part, part > 0, !touched else { return }
+                touched = true
+                do {
+                    if saves {
+                        try Data(repeating: 2, count: 1 << 20).write(to: input, options: .atomic)
+                    } else {
+                        let log = try FileHandle(forWritingTo: input)
+                        try log.seekToEnd()
+                        try log.write(contentsOf: Data("one more line".utf8))
+                        try log.close()
+                    }
+                } catch { XCTFail("Could not change the fixture: \(error)") }
+            })
+            XCTAssertTrue(touched)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
+        }
     }
 }

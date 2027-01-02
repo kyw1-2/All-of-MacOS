@@ -62,12 +62,19 @@ final class ArchivePreviewBudget20270102Tests: XCTestCase {
         XCTAssertTrue(partial.html(name: "test").contains("No entries could be listed"))
     }
 
-    func testTruncatedAndInvalidHeaderAreNotCompleteLists() throws {
+    func testADamagedArchiveShowsWhatCameBeforeAndSaysSo() throws {
         let valid = header("first", size: 0)
-        let truncated = try write(valid, ext: ".tar")
-        XCTAssertThrowsError(try ArchivePage.read(truncated))
-        let corrupt = try write(valid + [UInt8](repeating: 1, count: 512), ext: ".tar")
-        XCTAssertThrowsError(try ArchivePage.read(corrupt))
+        // Without the end marker, as some tools write it: nothing is missing.
+        let unmarked = try ArchivePage.read(try write(valid, ext: ".tar"))
+        XCTAssertEqual(unmarked.rows.map(\.path), ["first"])
+        XCTAssertFalse(unmarked.isUnfinished)
+        for rest in [[UInt8](repeating: 1, count: 512), [UInt8](repeating: 1, count: 100)] {
+            let partial = try ArchivePage.read(try write(valid + rest, ext: ".tar"))
+            XCTAssertEqual(partial.rows.map(\.path), ["first"])
+            XCTAssertTrue(partial.isUnfinished)
+            XCTAssertTrue(partial.html(name: "test").contains("cut off or damaged"))
+        }
+        XCTAssertThrowsError(try ArchivePage.read(try write([UInt8](repeating: 1, count: 512), ext: ".tar")))
         let empty = try write([UInt8](repeating: 0, count: 1024), ext: ".tar")
         let complete = try ArchivePage.read(empty)
         XCTAssertTrue(complete.rows.isEmpty)

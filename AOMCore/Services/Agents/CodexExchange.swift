@@ -102,6 +102,14 @@ public struct CodexExchange: Sendable {
         return (owner, matches)
     }
 
+    /// The added accounts holding the same sign-in as this one. Nil when that
+    /// can't be read: then only the address is left to go by.
+    public func twins(of account: AgentAccount, among others: [AgentAccount]) -> Set<String>? {
+        func login(_ id: String) -> CodexLogin? { kept(id).flatMap { try? read($0) }.flatMap { try? CodexLogin($0) } }
+        guard let own = login(account.id) else { return nil }
+        return Set(others.filter { other in login(other.id).map { $0.isSame(as: own) } ?? true }.map(\.id))
+    }
+
     // MARK: What is under way
 
     /// Written before the first change and taken away after the last, so an

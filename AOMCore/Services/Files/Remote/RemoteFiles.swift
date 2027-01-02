@@ -1216,10 +1216,7 @@ public struct SFTPClient: RemoteClient {
     public func browseDirectory(_ path: String) async throws -> RemoteDirectoryListing {
         guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
         let output = try await directoryText(folder)
-        let strict = SFTPListParser.syncListing(output, in: folder)
-        return RemoteDirectoryListing(items: SFTPListParser.items(output, in: folder),
-                                      skippedUnsafeCount: strict.skippedUnsafeCount, complete: !strict.isCut,
-                                      mayHideAddressableItems: strict.mayHideAddressableItems).checked(in: folder)
+        return SFTPListParser.browserListing(output, in: folder)
     }
 
     private func directoryText(_ path: String) async throws -> String {
@@ -1346,6 +1343,14 @@ public enum SFTPListParser {
                               size: Int64(fields[4]) ?? 0,
                               modified: date(month: String(fields[5]), day: String(fields[6]), yearOrTime: String(fields[7]), now: now))
         }
+    }
+
+    /// Everything the browser shows, links too. Only a row that isn't among
+    /// them leaves the list uncertain: nearly every home folder has a link.
+    static func browserListing(_ output: String, in folder: String, now: Date = Date()) -> RemoteDirectoryListing {
+        let strict = syncListing(output, in: folder, now: now), shown = items(output, in: folder, now: now)
+        let hidden = max(0, strict.skippedUnsafeCount - max(0, shown.count - strict.items.count))
+        return RemoteDirectoryListing(items: shown, skippedUnsafeCount: hidden, complete: !strict.isCut, mayHideAddressableItems: hidden > 0)
     }
 
     /// The browser can show a link or best-effort name. Sync cannot follow

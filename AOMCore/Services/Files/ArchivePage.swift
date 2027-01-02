@@ -27,6 +27,8 @@ public struct ArchivePage: Equatable, Sendable {
     public var size: Int64 = 0
     /// The rest of a compressed tar wasn't read: it has no list to look in.
     public var isUnfinished = false
+    /// It is cut off or damaged after the rows read.
+    public var isDamaged = false
 
     public init() {}
 
@@ -79,11 +81,12 @@ public struct ArchivePage: Equatable, Sendable {
         do {
             while true {
                 if timeIsUp() { throw TarReadLimit.reached }
-                guard let block = try source.read(512), block.count == 512 else {
-                    // A short header or an EOF before the end marker isn't a
-                    // complete archive just because earlier names were valid.
-                    throw Failure.notRead
+                // Some tools leave the end marker out.
+                guard let block = try source.read(512), !block.isEmpty else {
+                    if page.rows.isEmpty { throw Failure.notRead }
+                    break
                 }
+                guard block.count == 512 else { throw Failure.notRead }
                 if block.allSatisfy({ $0 == 0 }) { break }
                 guard isHeader(block) else { throw Failure.notRead }
                 let kind = block[156]
@@ -130,6 +133,10 @@ public struct ArchivePage: Equatable, Sendable {
             }
         } catch TarReadLimit.reached {
             page.isUnfinished = true
+        } catch Failure.notRead where !page.rows.isEmpty {
+            // Cut off or damaged further on: what came before it is still shown.
+            page.isUnfinished = true
+            page.isDamaged = true
         }
         return page
     }
@@ -205,7 +212,7 @@ public struct ArchivePage: Equatable, Sendable {
         let hidden = rows.filter(\.isProtected).count
         if hidden > 0 { facts.append("\(number(hidden)) with a password") }
         var note = ""
-        if isUnfinished { note = "Partial list: the preview reached its time limit. The totals include only entries read so far." }
+        if isUnfinished { note = isDamaged ? "Partial list: the archive is cut off or damaged after these." : "Partial list: the preview reached its time limit. The totals include only entries read so far." }
         else if rows.count == Self.most { note = "The first \(number(Self.most)) are shown." }
         let lines = rows.map { row -> String in
             var path = Self.escaped(row.path.hasSuffix("/") ? String(row.path.dropLast()) : row.path)

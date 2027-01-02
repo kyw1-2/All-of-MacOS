@@ -36,8 +36,8 @@ public struct FolderRuleFileInfo: Equatable, Sendable {
     /// on this Mac (iCloud Optimise Storage, a file provider's online-only
     /// file). Its content can't be read until it is downloaded.
     public var isCloudOnly = false
-    /// The exact leaf that was reviewed, including change time. Reading a URL
-    /// can cache resource values, so use this independently of its cached date.
+    /// The exact file that was looked at. Reading a URL can cache resource
+    /// values, so this is independent of its cached date.
     var reviewedVersion: AOMFileSlot.Stamp?
 
     public init(url: URL, name: String? = nil, isDirectory: Bool = false, isPackage: Bool = false,
@@ -302,7 +302,7 @@ public enum FolderRuleFileReader {
         info.isCloudOnly = !isDirectory && isCloudOnly(ubiquitous: values.isUbiquitousItem ?? false,
                                                        status: values.ubiquitousItemDownloadingStatus, flags: UInt32(status.st_flags))
         // A changed leaf or metadata cannot be treated as one coherent observation.
-        guard AOMFileSlot.stamp(path) == version else { return nil }
+        guard isDirectory || AOMFileSlot.stamp(path) == version else { return nil }
         info.reviewedVersion = version
         return info
     }

@@ -23,6 +23,11 @@ final class AOM92FilesTests: XCTestCase {
             XCTAssertEqual(set.suspects, ["old"])
             XCTAssertTrue(set.lastFailed)
             XCTAssertTrue(set.isDue(now: now.addingTimeInterval(3600), destinationAvailable: true))
+            // Still unreadable an hour later: back to the set's own times.
+            var again = set
+            again.record(BackupResult(unreadable: ["directory unavailable"]), at: now)
+            XCTAssertEqual(again.lastRun, previous)
+            XCTAssertEqual(again.waitsUntil, interval.interval.map(now.addingTimeInterval))
             set.record(BackupResult(cancelled: true, unreadable: ["directory unavailable"]), at: now)
             XCTAssertEqual(set.lastRun, previous)
             XCTAssertEqual(set.waitsUntil, interval.interval.map(now.addingTimeInterval))

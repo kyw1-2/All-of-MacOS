@@ -69,22 +69,16 @@ public struct FolderRuleMemory: Codable, Equatable, Sendable {
         /// The version of the file it was read in.
         var modified: Double
         var size: Int64
-        // Optional so the old verdict store is still decoded. A real old
-        // verdict without change time will simply be read again.
-        var changedSeconds: Int?
-        var changedNanos: Int?
 
         init(_ kind: Kind, _ info: FolderRuleFileInfo) {
             self.kind = kind
             modified = info.dateModified?.timeIntervalSinceReferenceDate ?? 0
             size = info.size
-            changedSeconds = info.reviewedVersion?.changedSeconds
-            changedNanos = info.reviewedVersion?.changedNanos
         }
 
         func isFor(_ info: FolderRuleFileInfo) -> Bool { self == PDFAnswer(kind, info) }
 
-        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s", changedSeconds = "c", changedNanos = "n" }
+        private enum CodingKeys: String, CodingKey { case kind = "a", modified = "m", size = "s" }
     }
 
     struct PDFAnswers: Codable, Equatable, Sendable {
@@ -935,7 +929,7 @@ public final class FolderRulesRunner: @unchecked Sendable {
             Self.attachPDF(&info, rules: [rule])
             guard Self.reviewReason(rule, info, now: now) == nil, FolderRuleMatcher.matches(rule, info, now: now),
                   !(info.isDirectory && FolderRuleFileReader.isFilling(info.url, now: now)),
-                  info.reviewedVersion == AOMFileSlot.stamp(info.url.path) else {
+                  info.isDirectory || info.reviewedVersion == AOMFileSlot.stamp(info.url.path) else {
                 output.skippedApproved += 1; continue
             }
             let key = FolderRuleMemory.key(rule: rule.id, info)
@@ -994,8 +988,9 @@ public final class FolderRulesRunner: @unchecked Sendable {
 
     static func isSameReviewedVersion(_ shown: FolderRuleFileInfo, _ now: FolderRuleFileInfo) -> Bool {
         guard !shown.isCloudOnly, !now.isCloudOnly, let shownVersion = shown.reviewedVersion,
-              Self.isSameItem(shown, now), shownVersion == now.reviewedVersion else { return false }
-        return true
+              Self.isSameItem(shown, now) else { return false }
+        // What is put into a folder moves its date; it is still that folder.
+        return shown.isDirectory ? now.isDirectory : shownVersion == now.reviewedVersion
     }
 
     /// The manual "Install Disk Image…": no folder rule, the person chose the file.

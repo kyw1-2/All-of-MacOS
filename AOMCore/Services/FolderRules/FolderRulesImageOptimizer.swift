@@ -245,12 +245,9 @@ public enum FolderRulesImageOptimizer {
             throw FolderRuleFailure.wrapping(error, "Couldn't save the optimized image.", leftInTrash: isBack ? nil : trashed.lastPathComponent)
         }
         let formatNote = plan.changesFormat ? " as \(plan.output.title)" : ""
-        var summary = "Optimized\(formatNote): \(details.joined(separator: ", ")); the original is in the Trash"
-        var undo: FolderRuleUndo?
-        if let trashedIdentity = FolderRulesSafety.identity(trashed), let replacementIdentity = FolderRulesSafety.identity(target) {
-            undo = .restoreOriginal(trashed: trashed.path, original: item.path, replacement: target.path,
-                                    identity: replacementIdentity, trashedIdentity: trashedIdentity)
-        } else { summary += "; undo unavailable because both files could not be verified" }
+        let summary = "Optimized\(formatNote): \(details.joined(separator: ", ")); the original is in the Trash"
+        let undo = FolderRuleUndo.restoreOriginal(trashed: trashed.path, original: item.path, replacement: target.path,
+                                                  identity: FolderRulesSafety.identity(target), trashedIdentity: FolderRulesSafety.identity(trashed))
         return FolderRuleExecutor.Step(record: FolderRuleStepRecord(action: .optimizeImage, result: .done, summary: summary, undo: undo),
                                        next: target, produced: target)
     }

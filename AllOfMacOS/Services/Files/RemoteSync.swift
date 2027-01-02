@@ -199,9 +199,9 @@ enum RemoteSync {
     /// Pure: the server's file is the one of the comparison.
     static func isAsCompared(_ now: Entry?, _ then: Entry?) -> Bool {
         guard let now, let then else { return now == nil && then == nil }
-        // Compare the same server's two observations: there is no cross-device
-        // clock skew to tolerate. A missing version cannot authorize replacement.
-        return !FileSyncPlanner.changed(now, since: then)
+        // The same server twice: no clocks to allow for. One that gives no dates
+        // gives none both times, and its size is all there is to go by.
+        return now == then
     }
 
     /// The local file is looked at again right before it is read, replaced or

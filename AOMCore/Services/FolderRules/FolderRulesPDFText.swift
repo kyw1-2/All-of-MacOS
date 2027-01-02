@@ -74,7 +74,7 @@ public enum FolderRulePDFText {
         guard !info.isCloudOnly, let version = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) == version else {
             return FolderRulePDFContent(state: .unreadable, mayBeTriedAgain: true)
         }
-        let key = "\(version.device):\(version.file):\(version.seconds):\(version.nanoseconds):\(version.size):\(version.changedSeconds):\(version.changedNanos):\(recognizesScans)"
+        let key = "\(version.device):\(version.file):\(version.seconds):\(version.nanoseconds):\(version.size):\(recognizesScans)"
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         // 7.14 (Codex 7.13): expired pages go on every read, not only when evicted.

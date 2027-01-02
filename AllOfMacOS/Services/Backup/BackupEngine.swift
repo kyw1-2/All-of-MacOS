@@ -123,7 +123,10 @@ extension BackupSet {
     /// in a partial scan is not evidence that a previously suspect copy was repaired.
     mutating func record(_ result: BackupResult, at now: Date) {
         lastFailed = result.failed || result.partial
-        ended(result.cancelled ? .stopped : lastFailed ? .failed : .finished, at: now)
+        // What couldn't be read is tried again once, an hour later. Something that
+        // never can be must not make a weekly backup read everything every day.
+        let waits = result.cancelled || (!result.failed && result.partial && (failuresInARow ?? 0) > 0)
+        ended(waits ? .stopped : lastFailed ? .failed : .finished, at: now)
         let uncopied = Set(result.failures.map(\.item))
         let stillSuspect = (suspects ?? []).filter {
             !result.repairedSuspects.contains($0) && (result.cancelled || result.partial || uncopied.contains($0))

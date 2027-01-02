@@ -85,7 +85,8 @@ extension AOM920SyncTests {
         XCTAssertFalse(RemoteSync.isAsCompared(later, original))
         XCTAssertFalse(RemoteSync.isAsCompared(unknown, original))
         XCTAssertFalse(RemoteSync.isAsCompared(original, unknown))
-        XCTAssertFalse(RemoteSync.isAsCompared(unknown, unknown))
+        XCTAssertTrue(RemoteSync.isAsCompared(unknown, unknown), "a server that gives no dates")
+        XCTAssertFalse(RemoteSync.isAsCompared(unknown, FileSyncPlanner.Entry(size: 11, modified: nil)))
     }
 }
 

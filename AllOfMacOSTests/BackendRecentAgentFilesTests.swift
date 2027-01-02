@@ -61,5 +61,15 @@ final class BackendRecentAgentFilesTests: XCTestCase {
         XCTAssertTrue(expired.entries.isEmpty)
         XCTAssertNil(expired.confirmedNewest, "a partial quota listing cannot prove freshness")
         XCTAssertEqual(codex.confirmedNewest, codex.entries)
+
+        // ~/.codex kept elsewhere, as people with their settings in a repository do.
+        let other = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: other) }
+        for name in [".codex", ".claude"] {
+            try fm.createSymbolicLink(at: other.appendingPathComponent(name), withDestinationURL: home.appendingPathComponent(name))
+        }
+        XCTAssertEqual(AgentRecentFiles.listing(home: other, layout: .codex, limit: 2).entries.map { $0.url.lastPathComponent }, ["resumed.jsonl", "new.jsonl"])
+        XCTAssertEqual(AgentRecentFiles.listing(home: other, layout: .claude, limit: 12).entries.map { $0.url.lastPathComponent }, ["b.jsonl", "a.jsonl"])
     }
 }

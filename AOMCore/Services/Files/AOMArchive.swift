@@ -450,18 +450,18 @@ public enum AOMArchive {
         guard descriptor >= 0 else { throw Failure.write("\(file.lastPathComponent) couldn't be opened as the reviewed file.") }
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              AOMFileSlot.Stamp(info) == expected else {
+              isSamePackedFile(expected, info) else {
             Darwin.close(descriptor)
             throw Failure.write("\(file.lastPathComponent) changed before it was packed.")
         }
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
-    /// A timestamp-only touch does not change the archive's bytes. A moved
-    /// or replaced leaf and a changed size must nevertheless prevent publish.
+    /// The file that was listed, whatever was written to it meanwhile: a log
+    /// or a database that grows stops no archive.
     private static func isSamePackedFile(_ before: AOMFileSlot.Stamp, _ now: stat) -> Bool {
         let current = AOMFileSlot.Stamp(now)
-        return before.device == current.device && before.file == current.file && before.kind == current.kind && before.size == current.size
+        return before.device == current.device && before.file == current.file && before.kind == current.kind
     }
 
     /// Makes an archive of `items` (files and folders, kept under their own
@@ -602,9 +602,7 @@ public enum AOMArchive {
             // A short input can be silently zero-padded to the declared size
             // when libarchive closes an entry. Refuse that archive instead; a
             // file only written to meanwhile (a database, a log) stops nothing.
-            var finished = stat(), named = stat()
-            guard supplied == Int64(status.st_size), fstat(handle.fileDescriptor, &finished) == 0,
-                  lstat(file.path, &named) == 0, isSamePackedFile(before, finished), isSamePackedFile(before, named) else {
+            guard supplied == Int64(status.st_size) else {
                 throw Failure.write("\(relative) changed while it was being packed.")
             }
         }

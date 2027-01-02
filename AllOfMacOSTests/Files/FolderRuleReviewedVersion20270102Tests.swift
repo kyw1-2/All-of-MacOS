@@ -9,26 +9,18 @@ final class FolderRuleReviewedVersion20270102Tests: XCTestCase {
         return root
     }
 
-    func testSameInodeSameSizeAndRestoredMtimeStillInvalidatesApprovalAndPDFVerdict() throws {
+    func testAnEditAfterApprovalInvalidatesItAndThePDFVerdict() throws {
         let root = try folder(), file = root.appendingPathComponent("probe.pdf")
         let oldTime = Date(timeIntervalSince1970: 1_000_000_000)
         try Data("one".utf8).write(to: file)
         try FileManager.default.setAttributes([.modificationDate: oldTime], ofItemAtPath: file.path)
         let shown = try XCTUnwrap(FolderRuleFileReader.read(file))
-        let before = try XCTUnwrap(shown.reviewedVersion)
+        XCTAssertNotNil(shown.reviewedVersion)
         let answer = FolderRuleMemory.PDFAnswer(.yes, shown)
         let write = try FileHandle(forWritingTo: file)
         try write.write(contentsOf: Data("two".utf8))
         try write.close()
-        try FileManager.default.setAttributes([.modificationDate: oldTime], ofItemAtPath: file.path)
         let now = try XCTUnwrap(FolderRuleFileReader.read(file))
-        let after = try XCTUnwrap(now.reviewedVersion)
-        XCTAssertEqual(before.size, after.size)
-        XCTAssertEqual(before.file, after.file)
-        XCTAssertEqual(before.seconds, after.seconds)
-        XCTAssertEqual(before.nanoseconds, after.nanoseconds)
-        try XCTSkipIf(before.changedSeconds == after.changedSeconds && before.changedNanos == after.changedNanos,
-                      "Filesystem change timestamps cannot distinguish this edit.")
         XCTAssertFalse(answer.isFor(now))
         XCTAssertFalse(FolderRulesRunner.isSameReviewedVersion(shown, now))
         XCTAssertTrue(FolderRulesRunner.isSameReviewedVersion(now, now))
@@ -46,6 +38,17 @@ final class FolderRuleReviewedVersion20270102Tests: XCTestCase {
         XCTAssertEqual(result.skippedApproved, 1)
         XCTAssertTrue(result.runs.isEmpty)
         XCTAssertEqual(try Data(contentsOf: file), Data("two".utf8))
+    }
+
+    func testALookOrATagKeepsAnApprovalAndAFolderStaysTheFolderAsItFills() throws {
+        let root = try folder(), file = root.appendingPathComponent("probe.txt"), sub = root.appendingPathComponent("New folder")
+        try Data("one".utf8).write(to: file)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: false)
+        let shown = try XCTUnwrap(FolderRuleFileReader.read(file)), before = try XCTUnwrap(FolderRuleFileReader.read(sub))
+        XCTAssertEqual(chmod(file.path, 0o600), 0)
+        XCTAssertTrue(FolderRulesRunner.isSameReviewedVersion(shown, try XCTUnwrap(FolderRuleFileReader.read(file))))
+        try Data("inside".utf8).write(to: sub.appendingPathComponent("a"))
+        XCTAssertTrue(FolderRulesRunner.isSameReviewedVersion(before, try XCTUnwrap(FolderRuleFileReader.read(sub))))
     }
 
     func testEvictedOrUnverifiedFileCannotBeRunFromPreviewAndPDFIsNotAttached() throws {

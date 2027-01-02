@@ -180,7 +180,7 @@ enum RemoteTransfer {
     static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem]? {
         var listing: RemoteDirectoryListing?
         do {
-            try await retrying { listing = try await client.listDirectory(folder) }
+            try await retrying { listing = try await client.browseDirectory(folder) }
         } catch {
             guard !(error is CancellationError), !RemoteError.isOutOfReach(error), !RemoteError.mayPass(error) else { throw error }
             // A folder that isn't there yet holds nothing.

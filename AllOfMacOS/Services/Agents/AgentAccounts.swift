@@ -228,11 +228,13 @@ final class AgentAccounts: ObservableObject {
         guard let account = all.first(where: { $0.id == id }), let folder = folders.folder(of: id) else { return }
         let commands = commands(account.agent).filter(FileManager.default.isExecutableFile), environment = environment(), session = generation
         let observed = account.agent == .codex && ownerChanged != nil, revision = ownerRevision
+        let exchange = exchange, others = all.filter { $0.agent == .codex && $0.id != id }
         queue.async { [weak self] in
             let own = Self.who(account.agent, commands, AgentSignIn.environment(environment, for: account, folder: folder))
             // With the watcher active a (slower) same-email response cannot
             // identify a workspace or supersede its newer owner observation.
             let agents = observed ? nil : Self.who(account.agent, commands, Self.agentsOwn(environment, account.agent))
+            let twins = observed ? exchange.twins(of: account, among: others) : nil
             AOMMain.async {
                 guard let self, self.generation == session, let index = self.all.firstIndex(where: { $0.id == id }) else { return }
                 let maySetOwner = !observed && (account.agent != .codex || self.ownerRevision == revision)
@@ -243,10 +245,10 @@ final class AgentAccounts: ObservableObject {
                 guard let own else { return }
                 self.all[index].email = own
                 self.save()
-                // Distinct Codex workspaces can share an email. The live
-                // watcher already reconciles duplicates by actual identity.
-                guard !observed else { return }
-                let twin = self.all.first { $0.id != id && $0.agent == account.agent && $0.email?.lowercased() == own.lowercased() }?.title
+                // Two Codex workspaces can share an address, so theirs are told
+                // apart by the sign-ins; the live watcher knows Codex's own.
+                let twin = self.all.first { $0.id != id && $0.agent == account.agent && $0.email?.lowercased() == own.lowercased()
+                    && !(twins.map { kept in !kept.contains($0.id) } ?? false) }?.title
                     ?? (agents?.lowercased() == own.lowercased() ? "\(account.agent.name) on this Mac" : nil)
                 if let twin { self.change(id) { $0.problem = "The same account as \(twin). To add another, press Sign In and choose it on the page." } }
             }

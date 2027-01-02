@@ -438,16 +438,17 @@ final class RemoteFilesModel: ObservableObject {
     /// A folder's date changes with what is done in it, this app's own work included.
     nonisolated static func isStill(_ item: RemoteItem, _ now: RemoteItem) -> Bool {
         guard item.path.utf8.elementsEqual(now.path.utf8) else { return false }
-        if item.isFolder { return now.isFolder }
-        guard item.modified?.timeIntervalSinceReferenceDate.isFinite == true else { return false }
-        return now == item
+        // A server that gives no dates gives none both times.
+        return item.isFolder ? now.isFolder : now == item
     }
 
-    /// A partial listing cannot prove the selected row still exists. Only
-    /// one exact, observed version can authorize this already confirmed delete.
+    /// What was agreed to is what goes. A list the server cut short, or another
+    /// entry with a name that can't be used, doesn't stop it; two entries under
+    /// this very name do.
     nonisolated static func reviewedForDeletion(_ item: RemoteItem, in listing: RemoteDirectoryListing) -> Bool {
         let found = listing.items.filter { $0.path.utf8.elementsEqual(item.path.utf8) }
-        return found.count == 1 && Self.isStill(item, found[0])
+        guard let first = found.first else { return listing.isCut || listing.skippedUnsafeCount > 0 }
+        return found.count == 1 && Self.isStill(item, first)
     }
 
     /// 7.40.1: the confirmed row on the server and folder it was confirmed
@@ -466,9 +467,8 @@ final class RemoteFilesModel: ObservableObject {
         task("Delete \(item.name) from \(location.connection.name)", AOMJobProgress("Deleting"), with: location.connection,
              stopped: item.isFolder ? "Stopped. Some of the folder may be gone already" : "Stopped. The file may be gone already") { [self] job, client in
             defer { changed(location.connection, location.folder) }
-            // What was agreed to is what goes. A truncated or ambiguous list
-            // with no observed version of the selected leaf is not approval.
-            let listing = try await client.listDirectory(location.folder)
+            // Looked up as it was shown: links are in this list as well.
+            let listing = try await client.browseDirectory(location.folder)
             guard Self.reviewedForDeletion(item, in: listing) else { throw RemoteTransfer.Outdated.changed }
             try Task.checkCancellation()
             if item.isFolder { try await client.deleteFolder(item.path) } else { try await client.delete(item.path) }

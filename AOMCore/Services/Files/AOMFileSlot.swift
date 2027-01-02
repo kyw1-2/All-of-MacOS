@@ -23,20 +23,16 @@ public struct AOMFileSlot: Equatable, Sendable {
         let seconds: Int
         let nanoseconds: Int
         let kind: mode_t
-        let changedSeconds: Int
-        let changedNanos: Int
 
-        init(device: Int32, file: UInt64, size: Int64, seconds: Int, nanoseconds: Int,
-             kind: mode_t = 0, changedSeconds: Int = 0, changedNanos: Int = 0) {
-            (self.device, self.file, self.size, self.seconds, self.nanoseconds) = (device, file, size, seconds, nanoseconds)
-            (self.kind, self.changedSeconds, self.changedNanos) = (kind, changedSeconds, changedNanos)
+        init(device: Int32, file: UInt64, size: Int64, seconds: Int, nanoseconds: Int, kind: mode_t = 0) {
+            (self.device, self.file, self.size, self.seconds, self.nanoseconds, self.kind) = (device, file, size, seconds, nanoseconds, kind)
         }
 
+        /// The change time isn't part of it: opening a file, a tag and Spotlight
+        /// move that one, and a file nobody edited would count as another.
         init(_ info: stat) {
             self.init(device: info.st_dev, file: UInt64(info.st_ino), size: Int64(info.st_size),
-                      seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec,
-                      kind: info.st_mode & S_IFMT, changedSeconds: info.st_ctimespec.tv_sec,
-                      changedNanos: info.st_ctimespec.tv_nsec)
+                      seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec, kind: info.st_mode & S_IFMT)
         }
 
         /// The same item under its new name. Some network disks number a file
@@ -58,8 +54,6 @@ public struct AOMFileSlot: Equatable, Sendable {
     static func stamp(_ path: String) -> Stamp? {
         var info = stat()
         guard lstat(path, &info) == 0 else { return nil }
-        // Restoring an old mtime (or replacing a leaf with a different kind)
-        // does not make it the version the user agreed to replace.
         return Stamp(info)
     }
 

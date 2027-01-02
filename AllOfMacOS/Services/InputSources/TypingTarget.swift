@@ -3,17 +3,17 @@ import AppKit
 import ApplicationServices
 
 /// Where text goes that is typed a moment after it was asked for (9.6.2): the
-/// app and the confirmed field that were in front then. A password
+/// app that was in front then and, when the app tells, its field. A password
 /// that waited for Touch ID went to whatever was in front when it was ready.
 struct TypingTarget {
     let app: NSRunningApplication
-    private let field: AXUIElement
+    private let field: AXUIElement?
 
     /// The app in front now, with its focused field.
     static func current() -> TypingTarget? {
-        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated,
-              let field = AOMAX.focusedElement(timeout: 0.25, pid: app.processIdentifier),
-              isInFront(app) else { return nil }
+        guard let app = NSWorkspace.shared.frontmostApplication, !app.isTerminated else { return nil }
+        let field = AOMAX.focusedElement(timeout: 0.25, pid: app.processIdentifier)
+        guard isInFront(app) else { return nil }
         return TypingTarget(app: app, field: field)
     }
 
@@ -31,8 +31,10 @@ struct TypingTarget {
     }
 
     var isSame: Bool {
-        guard isInFront, AXIsProcessTrusted() else { return false }
-        let current = AOMAX.focusedElement(timeout: 0.08, pid: app.processIdentifier)
+        guard isInFront else { return false }
+        // Terminals, remote desktops and virtual machines tell of no field.
+        guard let field else { return true }
+        let current = AOMAX.focusedElement(timeout: 0.25, pid: app.processIdentifier)
         return Self.matches(field, actual: current) && isInFront
     }
 

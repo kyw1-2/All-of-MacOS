@@ -56,12 +56,15 @@ public enum AgentRecentFiles {
 
     public struct Listing {
         public var entries: [Entry]
-        /// False means cancellation, timeout, or a directory could not be read.
+        /// False means cancellation, timeout, or something could not be read.
         public var complete: Bool
+        /// Cancellation, the time limit or an unreadable root ended it early.
+        public var isCut = false
 
-        /// A partial listing cannot establish which files are newest. Useful
-        /// for callers that must not treat an old quota as the current one.
-        public var confirmedNewest: [Entry]? { complete ? entries : nil }
+        /// A listing cut short cannot establish which files are newest. Useful
+        /// for callers that must not treat an old quota as the current one. One
+        /// file that went, or one folder that can't be read, doesn't stop it.
+        public var confirmedNewest: [Entry]? { isCut ? nil : entries }
     }
 
     public enum Layout: Equatable {
@@ -72,31 +75,28 @@ public enum AgentRecentFiles {
         var newest = Newest(limit: limit)
         guard limit > 0 else { return Listing(entries: [], complete: true) }
         let manager = FileManager.default
-        let root = home.resolvingSymlinksInPath().appendingPathComponent(layout == .codex ? ".codex/sessions" : ".claude/projects")
-        guard root.resolvingSymlinksInPath().path == root.standardizedFileURL.path else {
-            return Listing(entries: [], complete: false)
-        }
+        // ~/.codex and ~/.claude are links where they are kept elsewhere (dotfiles, another disk).
+        let root = home.appendingPathComponent(layout == .codex ? ".codex/sessions" : ".claude/projects").resolvingSymlinksInPath()
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
         // Missing source is an empty listing. Other enumeration errors are not.
         do {
-            let values = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values.isDirectory == true, values.isSymbolicLink != true else {
-                return Listing(entries: [], complete: false)
+            let values = try root.resourceValues(forKeys: [.isDirectoryKey])
+            guard values.isDirectory == true else {
+                return Listing(entries: [], complete: false, isCut: true)
             }
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             return Listing(entries: [], complete: true)
         } catch {
-            return Listing(entries: [], complete: false)
+            return Listing(entries: [], complete: false, isCut: true)
         }
-        var complete = true
+        var complete = true, isCut = false
         guard let walker = manager.enumerator(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles],
                                               errorHandler: { _, _ in complete = false; return true }) else {
-            return Listing(entries: [], complete: false)
+            return Listing(entries: [], complete: false, isCut: true)
         }
-        let rootDepth = root.pathComponents.count
         for case let url as URL in walker {
-            if Task.isCancelled || deadline.map({ Date() >= $0 }) == true { complete = false; break }
-            let depth = url.pathComponents.count - rootDepth
+            if Task.isCancelled || deadline.map({ Date() >= $0 }) == true { (complete, isCut) = (false, true); break }
+            let depth = walker.level
             guard let values = try? url.resourceValues(forKeys: keys) else { complete = false; walker.skipDescendants(); continue }
             // Do not follow individual aliases out of these record roots.
             if values.isSymbolicLink == true { walker.skipDescendants(); continue }
@@ -110,6 +110,6 @@ public enum AgentRecentFiles {
                   let date = values.contentModificationDate else { continue }
             newest.add(Entry(url: url, date: date))
         }
-        return Listing(entries: newest.sorted, complete: complete)
+        return Listing(entries: newest.sorted, complete: complete, isCut: isCut)
     }
 }

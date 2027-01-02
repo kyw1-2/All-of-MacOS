@@ -1165,7 +1165,7 @@ class ActionExecutor {
                                          isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         guard !isCancelled(), !ScreenLock.isLocked, let target = TypingTarget.current() else {
             AOMMain.async {
-                GestureHUD.shared.show(title: "Nothing Typed", detail: "AOM couldn't verify the original focused field")
+                GestureHUD.shared.show(title: "Nothing Typed", detail: "No app is in front to type into")
                 completion(false)
             }
             return
@@ -1202,8 +1202,7 @@ class ActionExecutor {
                                     completion(false)
                                     return
                                 }
-                                typeText(value, into: target.app, verifiedField: target, intervalMs: intervalMs,
-                                         isCancelled: isCancelled, completion: completion)
+                                typeText(value, into: target.app, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion)
                             }
                         }
                     case .failure(let failure):
@@ -1221,13 +1220,11 @@ class ActionExecutor {
         }
     }
 
-    private static func typeText(_ text: String, into wanted: NSRunningApplication? = nil, verifiedField: TypingTarget? = nil,
-                                 intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
+    private static func typeText(_ text: String, into wanted: NSRunningApplication? = nil, intervalMs: Int?, isCancelled: @escaping () -> Bool, completion: @escaping (Bool) -> Void) {
         // Input-source lookups and the session counter belong to the main thread;
         // trackpad and event-tap triggers arrive on their own threads.
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { typeText(text, into: wanted, verifiedField: verifiedField, intervalMs: intervalMs,
-                                                isCancelled: isCancelled, completion: completion) }
+            DispatchQueue.main.async { typeText(text, into: wanted, intervalMs: intervalMs, isCancelled: isCancelled, completion: completion) }
             return
         }
         guard !text.isEmpty else { completion(true); return }
@@ -1286,12 +1283,6 @@ class ActionExecutor {
                 // posting directly to a PID skips that route. The Unicode payload
                 // is authoritative (Hangul, emoji, symbols); the layout-matched
                 // keycode serves receivers that read key codes.
-                // For a secret, check the AX field once, as late as possible.
-                // This is still a best-effort fence around global event routing.
-                if let verifiedField {
-                    guard verifiedField.isSame, !isCancelled(), !ScreenLock.isLocked,
-                          IsSecureEventInputEnabled() == secureInput else { return false }
-                }
                 down.post(tap: .cghidEventTap)
                 up.post(tap: .cghidEventTap)
                 return true

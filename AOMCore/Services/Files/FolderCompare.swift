@@ -108,7 +108,10 @@ public enum FolderCompare {
     private static func directoryIdentity(_ url: URL) -> String? {
         var info = stat()
         guard stat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
-        return "\(info.st_dev):\(info.st_ino)"
+        // Some servers number a folder anew each time it is looked up.
+        var disk = statfs()
+        let isLocal = statfs(url.path, &disk) == 0 && disk.f_flags & UInt32(MNT_LOCAL) != 0
+        return isLocal ? "\(info.st_dev):\(info.st_ino)" : "\(info.st_dev)"
     }
 
     static func caseSensitive(_ url: URL) -> Bool {
@@ -519,7 +522,8 @@ extension FolderCompare {
             }
             do {
                 guard stillParent() else { throw CocoaError(.fileWriteNoPermission) }
-                try FileManager.default.createDirectory(at: stagedFolder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                // Not by attributes: exFAT and some servers keep none.
+                guard mkdir(stagedFolder.path, 0o700) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
                 stagedIdentity = directoryIdentity(stagedFolder)
                 guard stagedIdentity != nil, stillParent() else { throw CocoaError(.fileWriteNoPermission) }
                 if source.isFolder {

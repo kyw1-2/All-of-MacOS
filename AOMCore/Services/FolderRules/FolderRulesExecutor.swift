@@ -212,7 +212,8 @@ public struct FolderRuleExecutor {
                                                       summary: "“\(info.name)” is no longer in \(FolderRulesSafety.display(folder))."))
             return outcome
         }
-        if let reviewed = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) != reviewed {
+        // A folder's own date and size move with what is put into it.
+        if !info.isDirectory, let reviewed = info.reviewedVersion, AOMFileSlot.stamp(info.url.path) != reviewed {
             outcome.failed = true
             outcome.steps.append(FolderRuleStepRecord(action: rule.actions.first?.kind ?? .move, result: .failed,
                                                       summary: "“\(info.name)” changed before the rule began. It was left alone."))
@@ -597,15 +598,11 @@ public struct FolderRuleExecutor {
             let trashedURL = URL(fileURLWithPath: trashed), originalURL = URL(fileURLWithPath: original)
             let replacementURL = URL(fileURLWithPath: replacement)
             try checkCanMoveBack(trashedURL, to: originalURL)
-            guard let trashedIdentity else {
-                throw FolderRuleFailure("This earlier undo did not record the original's identity. Check and restore “\(trashedURL.lastPathComponent)” manually from \(FolderRulesSafety.display(trashedURL.deletingLastPathComponent())). The optimized file was kept.")
-            }
+            // A step from before 9.21 has no identity of the original. It is
+            // undone by its place, as it always was.
             try checkIdentity(trashedURL, trashedIdentity)
             var parked: (url: URL, identity: String?)?
             if FolderRulesSafety.exists(replacement) {
-                guard let identity else {
-                    throw FolderRuleFailure("This undo did not record the optimized file's identity. The optimized file was kept; check both files manually.")
-                }
                 try checkIdentity(replacementURL, identity)
                 let place = try environment.trash(replacementURL)
                 parked = (place, FolderRulesSafety.identity(place))
@@ -621,8 +618,7 @@ public struct FolderRuleExecutor {
                 // location rather than silently leaving it in the Trash.
                 if let parked {
                     do {
-                        guard let parkedIdentity = parked.identity else { throw FolderRuleFailure("The parked copy couldn't be verified.") }
-                        try checkIdentity(parked.url, parkedIdentity)
+                        try checkIdentity(parked.url, parked.identity)
                         try fileManager.moveItem(at: parked.url, to: replacementURL)
                     } catch {
                         throw FolderRuleFailure("Couldn't restore the original or put the optimized file back. Check “\(parked.url.lastPathComponent)” in \(FolderRulesSafety.display(parked.url.deletingLastPathComponent())).")
