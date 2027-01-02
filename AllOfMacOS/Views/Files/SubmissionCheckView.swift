@@ -163,6 +163,7 @@ final class SubmissionCheckModel: ObservableObject {
 struct SubmissionCheckView: View {
     @ObservedObject var model: SubmissionCheckModel
     @State private var showsMore = false
+    @State private var preparing = false
     @Environment(\.controlActiveState) private var activeState
 
     var body: some View {
@@ -190,6 +191,9 @@ struct SubmissionCheckView: View {
         .background(AOMColor.canvas)
         .onChange(of: activeState) { _, now in if now == .key { model.lookAgain() } }
         .onDisappear { model.closed() }
+        .aomSheet(isPresented: $preparing) {
+            SharePreparationView(snapshot: model.snapshot, rules: model.rules) { preparing = false }
+        }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("submission.check", ["files": model.snapshot.items.count, "rows": model.result.rows.count])
 #endif
@@ -277,6 +281,9 @@ struct SubmissionCheckView: View {
                 .help("Takes what is chosen on the shelf now, or all of it, and keeps the limits")
             if let note = model.note { Text(note).aomText(AOMFont.callout, AOMColor.warningText).lineLimit(1) }
             Spacer(minLength: AOMSpace.x2)
+            Button("Prepare Copies…") { preparing = true }
+                .disabled(model.isReading || model.isTooMany || model.snapshot.items.isEmpty)
+                .help("Inspect selected images and prepare new PNGs without changing the originals")
             Button("Check Again") { model.check() }
                 .aomPrimaryButton()
                 .keyboardShortcut("r", modifiers: .command)

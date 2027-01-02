@@ -317,6 +317,8 @@ struct AnnotationEditorView: View {
     @State var cropMode = false
     @State var showingResize = false
     @State var showingSmartHighlight = false
+    @State var showingSharePreparation = false
+    @State var shareScan: AnnotationPrivacyScan?
     @State var smartHighlightQuery = ""
     @State var smartHighlightBusy = false
     @State var cropRect: CGRect?
@@ -512,6 +514,16 @@ struct AnnotationEditorView: View {
         // "Apply Previous Settings" offers the last background used in an editor.
         .onDisappear { AnnotationBackgroundPresetStore.rememberPrevious(document.background) }
         .ignoresSafeArea(.container, edges: .top)
+        .aomSheet(isPresented: $showingSharePreparation, onDismiss: { shareScan = nil }) {
+            if let scan = shareScan {
+                AnnotationSharePreparationView(scan: scan, name: capture.displayName, isCurrent: {
+                    scan.isCurrent(document, scale: scale) && showingSharePreparation
+                }, close: { showingSharePreparation = false })
+            }
+        }
+        .onChange(of: document.revision) { _, _ in
+            if showingSharePreparation { showingSharePreparation = false; status = "Image changed. Prepare a fresh sharing copy." }
+        }
         .aomSheet(isPresented: $showingResize) {
             AnnotationResizeDialog(pixelWidth: document.croppedImage.width,
                                    pixelHeight: document.croppedImage.height) { width, height, flatten in

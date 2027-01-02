@@ -97,6 +97,11 @@ extension AnnotationEditorView {
                         }
                     }
                     Divider()
+                    Button("Prepare Sharing Copy…") {
+                        shareScan = AnnotationPrivacyScan(document, scale: scale)
+                        showingSharePreparation = true
+                    }
+                    .disabled(smartHighlightBusy)
                     Button("Print…") { printImage() }.keyboardShortcut("p", modifiers: .command)
                     Divider()
                     Button("Save Project") { saveProject(saveAs: false) }.keyboardShortcut("s", modifiers: [.command, .option])
