@@ -98,7 +98,7 @@ enum SettingKeys {
         "backups": "opens Backups",
         "tutorial": "shows the welcome",
         "reset": "resets everything",
-        "version": "information", "relaunch": "an action", "hangulNotice": "information",
+        "version": "information", "relaunch": "an action",
         "agentLimitsNow": "a reading",
         "agentLimitsClaudeApp": "files in Claude Code's folder, with a button of their own",
         "agentLimitsStatusLine": "Claude Code's own setting",

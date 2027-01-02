@@ -163,7 +163,7 @@ Full history: [CHANGELOG.md](CHANGELOG.md) · every build with its notes: [GitHu
   - **File Utilities**: **Two-Pane File Browser** (drag copy/move with collision handling), **Compare PDFs** (linked scrolling + text parity check), **Compare Folders** (byte-for-byte diff + Copy Missing), **Extract from ZIP** (selective extraction + Quick Look), **Storage Map** (ring chart + size scanner), **Batch Rename** (`{date} {name} {nn}` + undo), and Image/Video/PDF conversion.
 - **Finder helpers** (off until you switch them on): `⌘X` and `⌘V` move files, `⌘V` makes a file of a copied picture, New File, Copy Path and Open in Terminal on a right-click, Space looks into a zip or tar, and Korean names stay whole in a ZIP for Windows.
 - **Fit to a Size**: a copy of a picture, PDF, film or sound under the size you type; the original stays as it is.
-- **HWP to Text**: a Hangul document as Markdown, tables included. The command `aom read <file>` does the same in a terminal. 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
+- **HWP to Text**: a Hangul document as Markdown, tables included. The command `aom read <file>` does the same in a terminal.
 - **Folder Rules (`⌘9`)**: Hazel-style directory watchers (Downloads, Desktop, custom folders) with safe **Dry-Run Previews**, iCloud hydration, `{year}-{month}` subfolder templates, rename tokens (`{name}`, `{date:...}`, `{pdfdate}`, `{after:Label}`), on-device scanned PDF OCR, image optimization, and automatic `.dmg` installation.
 
 | Files & Drop Shelf | Folder Rules |

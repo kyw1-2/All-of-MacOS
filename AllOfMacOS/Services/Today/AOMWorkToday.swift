@@ -8,6 +8,10 @@ import Combine
 /// the last seven days. Read while Today is on screen, at most once a second.
 @MainActor
 final class AOMWorkToday: ObservableObject {
+    /// One page's work model. The Today page hands it to the small views that
+    /// show it, so a copy or a capture doesn't redraw the whole page.
+    static let shared = AOMWorkToday()
+
     struct Work: Equatable {
         var lines: [AOMWorkLine] = []
         /// Of today, also while the lines are the week's.
@@ -19,6 +23,8 @@ final class AOMWorkToday: ObservableObject {
     private var changes: AnyCancellable?
 
     static let captures = "Captures", clips = "Clipboard"
+
+    private init() {}
 
     func follow(_ follows: Bool) {
         guard follows else { changes = nil; return }
@@ -36,8 +42,17 @@ final class AOMWorkToday: ObservableObject {
 
     /// Also each minute, so yesterday ends at midnight.
     func look(now: Date = Date()) {
-        let next = Self.work(entries(), now: now)
+        let next = Self.work(entries(since: Self.windowStart(now: now)), now: now)
         if next != work { work = next }
+    }
+
+    /// The oldest thing Today can show: the start of the seventh day back,
+    /// which is what `work` uses when today has nothing yet. Reading every
+    /// store's whole history and throwing the older part away afterwards was
+    /// the expensive part of a redraw.
+    nonisolated static func windowStart(now: Date, calendar: Calendar = .current) -> Date {
+        let morning = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: -6, to: morning) ?? morning
     }
 
     /// Pure: today's work, or the week's on a day without any.
@@ -49,9 +64,11 @@ final class AOMWorkToday: ObservableObject {
         return Work(lines: AOMTodayWork.lines(entries, since: week), isToday: false)
     }
 
-    private func entries() -> [AOMWorkLine.Kind: [AOMTodayWork.Entry]] {
-        let captures = CaptureHistory.shared.entries.map { AOMTodayWork.Entry(title: Self.captures, date: $0.capturedAt) }
-        let clips = ClipboardStore.shared.visibleEntries().map { AOMTodayWork.Entry(title: Self.clips, date: $0.lastCopiedAt) }
+    private func entries(since start: Date) -> [AOMWorkLine.Kind: [AOMTodayWork.Entry]] {
+        let captures = CaptureHistory.shared.entries.filter { $0.capturedAt >= start }
+            .map { AOMTodayWork.Entry(title: Self.captures, date: $0.capturedAt) }
+        let clips = ClipboardStore.shared.visibleEntries().filter { $0.lastCopiedAt >= start }
+            .map { AOMTodayWork.Entry(title: Self.clips, date: $0.lastCopiedAt) }
         if PresetManager.isUIPreview {
             var sample = Self.sample(now: Date())
             sample[.capture] = captures
@@ -60,10 +77,12 @@ final class AOMWorkToday: ObservableObject {
         }
         let names = Dictionary((AppState.current?.currentPreset.triggers ?? []).map { ($0.id, $0.displayName) }) { first, _ in first }
         return [
-            .automation: GestureStatistics.shared.events.filter(\.fired).map {
+            .automation: GestureStatistics.shared.events.filter { $0.fired && $0.timestamp >= start }.map {
                 .init(title: $0.triggerID.flatMap { names[$0] } ?? $0.triggerName ?? $0.gesture, date: $0.timestamp)
             },
-            .files: FolderRulesEngine.shared.activity.filter { ($0.result == .succeeded || $0.result == .failed) && !$0.undone }.map {
+            .files: FolderRulesEngine.shared.activity.filter {
+                ($0.result == .succeeded || $0.result == .failed) && !$0.undone && $0.date >= start
+            }.map {
                 .init(title: $0.ruleName, date: $0.date, failed: $0.result == .failed)
             },
             .capture: captures,

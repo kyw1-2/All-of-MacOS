@@ -665,6 +665,18 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// Something is being read now.
     var isAsking: Bool { !asking.isEmpty || AgentAccounts.shared.isAsking }
 
+    /// Whether `cells(now:)` has at least one line: an agent seen on this Mac,
+    /// one whose usage was read, or an account added on this Mac while the
+    /// monitor is on. Same inputs as the cells, without building their words.
+    var hasCells: Bool {
+        Self.hasCells(limits: limits, present: present, isOn: isOn, addedAccounts: AgentAccounts.shared.added.count)
+    }
+
+    nonisolated static func hasCells(limits: [AgentLimit], present: Set<CodingAgent>,
+                                     isOn: Bool, addedAccounts: Int) -> Bool {
+        limits.contains { $0.account == nil } || !present.isEmpty || (isOn && addedAccounts > 0)
+    }
+
     private var localeObserver: NSObjectProtocol?
     private var statusText = StatusText()
 

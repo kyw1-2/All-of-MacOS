@@ -382,9 +382,6 @@ enum SettingsCatalog {
                                                                      subtitle: "Quit and reopen, for example after allowing a permission") {
                 Button("Relaunch") { AOMRelaunch.relaunch() }
             })),
-            // 9.4: Hancom's own words, which products made with its published format have to show.
-            item("hangulNotice", .about, "Hangul documents", HangulDocument.notice, ["hwp", "hancom", "한글", "한컴", "고지"],
-                 made(HubActionRow(icon: "doc.richtext", tint: .gray, title: "Hangul documents", subtitle: HangulDocument.notice) { EmptyView() })),
         ]
     }
 }

@@ -5,6 +5,12 @@
 - **Automations that AOM sorts by device can be moved too**, and taken out. The folder you choose wins over the name.
 - **Nothing else changes.** What an automation does, its name, the apps it works in and the order they run in stay. One Undo takes a whole move back. Activation groups, which say where an automation runs, are a different thing and are left alone.
 
+### Follow-ups
+
+- **Hangul documents**: the unrelated attribution line is gone from Settings › About, the source and the README. The document reader itself is unchanged.
+- **Today redraws less**: a copy, capture or automation result now redraws only the small rows that show it; the board, the agents' card and the Mac's figures stay put. The day ruler and its looked-back hour redraw only themselves, the work history is cut to its seven-day window before it is sorted, and the page asks whether any agent has a line without building every account's words.
+- **Weather on a free day**: the days ahead begin at the first day after today. A forecast that starts at tomorrow no longer skips it or calls the day after it “Tomorrow”.
+
 ## [9.26.0] - 2027-01-02 — Today at a glance, and parts that know of each other
 
 The first page says what is so before it offers anything. It had 45 things to press, and it has 21 now.

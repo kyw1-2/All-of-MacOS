@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import SwiftUI
 
 /// Today says things before it offers any (9.24). The date with the weather,
@@ -32,19 +33,22 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     /// once stays alive behind the others.
     private let source = AOMTodaySource.shared
     @StateObject private var observation = AOMPageObservation([AOMTodaySource.shared.aomChanges, KeepAwakeService.shared.aomChanges])
-    @StateObject private var work = AOMWorkToday()
+    /// The work model changes on every copy, capture and automation. The page
+    /// only hands it to the two small views that show it, so those changes
+    /// don't rebuild the board, the agents or the Mac's figures.
+    private let work = AOMWorkToday.shared
     @State private var clock = Date()
     @State private var isVisible = false
     @State private var showsWholeDay = false
     @State private var showsAllWaiting = false
     @AppStorage("AOMTodayTimelineExpanded") private var showsTimeline = false
-    /// The hour the day's line is held at; nil at now.
-    @State private var look: Double?
-    @AppStorage(AOMTodayDetails.hidesPreviews) private var hidePreviews = false
+    /// The hour the day's line is held at; nil at now. Held as a reference the
+    /// page doesn't observe: dragging the line redraws only the line and the
+    /// row it looks back at.
+    @State private var look = AOMTodayLook()
     @AppStorage(AOMTodayDetails.showsAgents) private var showsAgents = true
     /// Goes up when Return asks for the first thing in the row.
     @State private var takesFirst = 0
-    @StateObject private var made = WorkspaceValueProjection(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
     @Environment(\.aomReduceMotion) private var reduceMotion
 
 
@@ -53,14 +57,17 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
         let urgent = [blocker].compactMap { $0 } + fixes.filter { !$0.id.hasPrefix("suggest.") }
         let other = asking(rows) + fixes.filter { $0.id.hasPrefix("suggest.") }
         let notes = urgent + other
-        let hasAgents = showsAgents && !AOMTodayAgentCard.cells(clock).isEmpty
+        let hasAgents = showsAgents && AOMTodayAgentCard.hasAny
         return VStack(alignment: .leading, spacing: AOMSpace.x4) {
             head
             if !notes.isEmpty { waitingRows(notes, criticalCount: urgent.count) }
             AOMTodayJobsCard()
             lead(rows, hasAgents: hasAgents)
             if shows(.thisMac) { AOMTodayMacStrip(inOneRow: fit.cardsSideBySide) { openPage(.tools) } }
-            if shows(.day) { madeToday }
+            if shows(.day) {
+                AOMTodayMadeRowLive(look: look, now: clock, takesFirst: takesFirst,
+                                    openPage: openPage, say: say)
+            }
             if shows(.quickActions) { actions }
             // Without agents it stands beside what is next.
             if shows(.work), hasAgents { workCard }
@@ -104,9 +111,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 // Why AOM stands still is the first line under this, with its button.
                 if blocker == nil {
-                    Text(shows(.work) && work.work.isToday ? work.work.tally.sentence ?? statusText : statusText)
-                        .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
-                        .fixedSize(horizontal: false, vertical: true)
+                    AOMTodayStatusText(work: work, showsWork: shows(.work), statusText: statusText)
                 }
             }
             .layoutPriority(1)
@@ -119,7 +124,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     }
 
     private var workCard: some View {
-        AOMTodayWorkCard(work: work.work, now: clock, openPage: openPage, newAutomation: newAutomation)
+        AOMTodayWorkCardLive(work: work, now: clock, openPage: openPage, newAutomation: newAutomation)
     }
 
     // MARK: What is next, and the agents
@@ -204,7 +209,7 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) {
                     showsTimeline.toggle()
                     // Folded, its line looks back at nothing.
-                    if !showsTimeline { look = nil }
+                    if !showsTimeline { look.hour = nil }
                 }
             } label: {
                 HStack {
@@ -221,19 +226,77 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
             .buttonStyle(AOMRowButtonStyle())
             .accessibilityValue(timelineExpanded ? "Expanded" : "Collapsed")
             if timelineExpanded {
-                if shows(.day) { day }
+                if shows(.day) {
+                    AOMTodayDayRulerLive(look: look, now: clock) { takesFirst += 1 }
+                }
                 if shows(.weather) { AOMTodayWeatherCard(now: clock) }
             }
         }
     }
+}
 
-    // MARK: The day
+/// The hour the day's row and ruler look back at. A reference the page keeps
+/// in `@State` without observing it: the two children that draw the line hear
+/// each move and redraw themselves, not the page.
+@MainActor
+final class AOMTodayLook: ObservableObject {
+    @Published var hour: Double?
+}
+
+/// Today's view of what was captured and copied today, read once for both
+/// places that show it. Only the two children observe it; the page never does.
+@MainActor
+enum AOMTodayMade {
+    static let shared = WorkspaceValueProjection<AOMMadeDay>(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
+}
+
+/// The one-line summary of what AOM did. It hears the work model, so the rest
+/// of the page doesn't redraw when a copy or a capture lands.
+private struct AOMTodayStatusText: View {
+    @ObservedObject var work: AOMWorkToday
+    let showsWork: Bool
+    let statusText: String
+
+    var body: some View {
+        Text(showsWork && work.work.isToday ? work.work.tally.sentence ?? statusText : statusText)
+            .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The work card, hearing the shared model itself.
+private struct AOMTodayWorkCardLive: View {
+    @ObservedObject var work: AOMWorkToday
+    let now: Date
+    let openPage: (AOMMainTab) -> Void
+    let newAutomation: () -> Void
+
+    var body: some View {
+        AOMTodayWorkCard(work: work.work, now: now, openPage: openPage, newAutomation: newAutomation)
+    }
+}
+
+/// What was captured and copied today, as itself. The projection and the
+/// chosen hour are observed here only: a new copy redraws this row, not Today.
+private struct AOMTodayMadeRowLive: View {
+    @ObservedObject private var made = AOMTodayMade.shared
+    @ObservedObject var look: AOMTodayLook
+    @AppStorage(AOMTodayDetails.hidesPreviews) private var hidePreviews = false
+    let now: Date
+    let takesFirst: Int
+    let openPage: (AOMMainTab) -> Void
+    let say: (String, AOMTone) -> Void
+
+    private var hour: Binding<Double?> {
+        Binding(get: { look.hour }, set: { look.hour = $0 })
+    }
 
     /// The store's day can be yesterday's just after midnight.
-    private var marks: [AOMMadeMark] { made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: clock) } }
+    private var marks: [AOMMadeMark] {
+        made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: now) }
+    }
 
-    /// What was captured and copied, as itself.
-    @ViewBuilder private var madeToday: some View {
+    @ViewBuilder var body: some View {
         let marks = marks
         if !marks.isEmpty {
             if hidePreviews {
@@ -245,16 +308,32 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
                 }
                 .padding(.horizontal, AOMSpace.x1)
             } else {
-                AOMMadeRow(marks: marks, now: clock, look: $look, takesFirst: takesFirst,
-                           hidePreviews: { look = nil; hidePreviews = true }, openPage: openPage, say: say)
+                AOMMadeRow(marks: marks, now: now, look: hour, takesFirst: takesFirst,
+                           hidePreviews: { look.hour = nil; hidePreviews = true }, openPage: openPage, say: say)
             }
         }
     }
+}
 
-    /// The day as a ruler, whose line looks back over what was made. 9.6.2: the
-    /// day's events and apps aren't previews.
-    private var day: some View {
-        AOMDayRulerView(now: clock, marks: hidePreviews ? [] : marks, look: $look) { takesFirst += 1 }
+/// The day as a ruler, whose line looks back over what was made. 9.6.2: the
+/// day's events and apps aren't previews.
+private struct AOMTodayDayRulerLive: View {
+    @ObservedObject private var made = AOMTodayMade.shared
+    @ObservedObject var look: AOMTodayLook
+    @AppStorage(AOMTodayDetails.hidesPreviews) private var hidePreviews = false
+    let now: Date
+    let takesFirst: () -> Void
+
+    private var hour: Binding<Double?> {
+        Binding(get: { look.hour }, set: { look.hour = $0 })
+    }
+
+    private var marks: [AOMMadeMark] {
+        made.value.marks.filter { Calendar.current.isDate($0.date, inSameDayAs: now) }
+    }
+
+    var body: some View {
+        AOMDayRulerView(now: now, marks: hidePreviews ? [] : marks, look: hour, takeFirst: takesFirst)
             .accessibilityElement(children: .contain)
     }
 }

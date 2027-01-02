@@ -2,13 +2,7 @@ import Foundation
 
 /// The words and tables of a Hangul document, .hwp (5.0) or .hwpx (9.4).
 /// Nothing is changed in the file, and nothing of it is kept.
-///
-/// 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.
 public struct HangulDocument: Equatable, Sendable {
-    /// Hancom asks products made with its published format to say this, where
-    /// people see it, in the manual, in the help and in the source.
-    public static let notice = "본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다."
-
     public static let extensions: Set<String> = ["hwp", "hwpx"]
     public static func isOne(_ url: URL) -> Bool { extensions.contains(url.pathExtension.lowercased()) }
 

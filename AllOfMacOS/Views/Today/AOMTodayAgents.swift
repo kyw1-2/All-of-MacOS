@@ -11,6 +11,12 @@ struct AOMTodayAgentCard: View {
     @ObservedObject private var setUp = AgentSetUp.shared
     @ObservedObject private var accounts = AgentAccounts.shared
 
+    /// Whether the card has a line to draw. Cheap enough for the page's own
+    /// body: it doesn't build every account's words just to learn they exist.
+    @MainActor static var hasAny: Bool {
+        PresetManager.isUIPreview || AgentLimitsMonitor.shared.hasCells
+    }
+
     /// Read while the page draws itself; the card hears of the rest.
     @MainActor static func cells(_ now: Date) -> [AOMAgentUsage.Cell] {
         PresetManager.isUIPreview ? AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)

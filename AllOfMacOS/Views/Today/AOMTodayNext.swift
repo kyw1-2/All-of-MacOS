@@ -100,9 +100,13 @@ struct AOMTodayNext<Live: View>: View {
         if let reading = weather.forToday {
             let hours = AOMSkyNow.ahead(reading, in: weather.city, at: now)
             if hours.count > 1 { AOMHourStrip(reading: reading, hours: hours).padding(.top, AOMSpace.x1) }
-            let next = AOMSkyNow.days(reading.days ?? [], in: weather.city, at: now).days.dropFirst().prefix(Self.daysAhead)
+            let today = AOMSkyNow.days([], in: weather.city, at: now).today
+            let tomorrow = AOMSkyNow.nextDay(today)
+            let next = AOMSkyNow.afterToday(reading.days ?? [], in: weather.city, at: now).prefix(Self.daysAhead)
             if days, !next.isEmpty {
-                VStack(spacing: AOMSpace.x1) { ForEach(Array(next.enumerated()), id: \.element.date) { day($0.element, isTomorrow: $0.offset == 0) } }
+                VStack(spacing: AOMSpace.x1) {
+                    ForEach(Array(next), id: \.date) { day($0, isTomorrow: $0.date == tomorrow) }
+                }
                     .padding(.top, AOMSpace.x1)
             }
         }

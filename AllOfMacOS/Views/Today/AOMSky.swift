@@ -177,6 +177,23 @@ struct AOMSkyNow {
         return (Array(days.drop { $0.date < today }), today)
     }
 
+    /// The days after the forecast's today, in its own date strings. The
+    /// daily list can begin at tomorrow when today's row is missing; dropping
+    /// its first element unconditionally skipped tomorrow and called the day
+    /// after it "Tomorrow".
+    static func afterToday(_ days: [WeatherDay], in city: WeatherCity?, at now: Date) -> [WeatherDay] {
+        let current = self.days(days, in: city, at: now)
+        return current.days.filter { $0.date > current.today }
+    }
+
+    /// The forecast's date string for the day after `today` ("2027-01-04").
+    static func nextDay(_ today: String, calendar: Calendar = .current) -> String? {
+        let format = AOMFormatters.date("yyyy-MM-dd", timeZone: calendar.timeZone)
+        guard let date = format.date(from: today),
+              let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
+        return format.string(from: next)
+    }
+
     /// "Sunrise 07:43" before it, "Sunset 17:17" until it.
     var nextSun: String? {
         guard let sun else { return nil }
