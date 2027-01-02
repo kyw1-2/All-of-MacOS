@@ -12,14 +12,17 @@ struct ScheduleMemory {
     /// does. The time of day alone would suppress every later day.
     private var ranAt: [UUID: Int] = [:]
     private var counts: [UUID: (minutes: Int, since: Date)] = [:]
+    private var activeIntervals = Set<UUID>()
 
     /// The automations registered now that run every so many minutes. One that
     /// is new, changed, or was due while AOM was off counts from now.
     mutating func adopt(_ intervals: [UUID: Int], now: Date) {
         for (id, minutes) in intervals {
-            if let count = counts[id], count.minutes == minutes, now.timeIntervalSince(count.since) < Double(minutes + 1) * 60 { continue }
+            if let count = counts[id], count.minutes == minutes, now >= count.since,
+               activeIntervals.contains(id) || now.timeIntervalSince(count.since) < (Double(minutes) + 1) * 60 { continue }
             counts[id] = (minutes, now)
         }
+        activeIntervals = Set(intervals.keys)
         counts = counts.filter { intervals[$0.key] != nil || now.timeIntervalSince($0.value.since) < 86_400 }
     }
 
@@ -32,7 +35,7 @@ struct ScheduleMemory {
 
     mutating func runs(_ id: UUID, every minutes: Int, now: Date) -> Bool {
         guard minutes > 0 else { return false }
-        guard let count = counts[id] else { counts[id] = (minutes, now); return false }
+        guard let count = counts[id], now >= count.since else { counts[id] = (minutes, now); return false }
         guard now.timeIntervalSince(count.since) >= Double(minutes) * 60 else { return false }
         counts[id] = (minutes, now)
         return true
@@ -107,7 +110,10 @@ struct ScheduleMemory {
 
     private func counted(_ id: UUID, _ minutes: Int, after now: Date) -> Date? {
         guard minutes > 0 else { return nil }
-        return max(now, (counts[id]?.since ?? now).addingTimeInterval(Double(minutes) * 60))
+        let since = min(counts[id]?.since ?? now, now)
+        let due = since.addingTimeInterval(Double(minutes) * 60)
+        guard due <= Date.distantFuture else { return nil }
+        return max(now, due)
     }
 }
 
@@ -356,6 +362,7 @@ final class SystemTriggerMonitor {
     func unregisterAll() {
         lateRuns.removeAll()
         stopSources()
+        schedule.adopt([:], now: Date())
         followSchedule()
     }
 
