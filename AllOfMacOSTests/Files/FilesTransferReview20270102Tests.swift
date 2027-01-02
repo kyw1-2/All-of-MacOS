@@ -39,6 +39,27 @@ final class FilesTransferReview20270102Tests: XCTestCase {
         XCTAssertEqual(try fm.contentsOfDirectory(atPath: other.path), [])
     }
 
+    func testFailedTrashDoesNotRestoreAnUnrelatedReplacementAtTheStagingName() throws {
+        let f = try fixture(), fm = FileManager.default
+        let job = try XCTUnwrap(FilesTransferQueue.batch([f.source], to: f.to, move: true, choice: .replace,
+                                                         reviewed: ["note": try XCTUnwrap(FileTools.anyIdentity(f.target))]).first)
+        let retained = f.root.appendingPathComponent("retained-source")
+        var foreign: URL?
+        let result = FilesTransferQueue.transfer(job, trash: { _ in
+            let stage = try XCTUnwrap(fm.contentsOfDirectory(at: f.to, includingPropertiesForKeys: nil)
+                .first { $0.lastPathComponent.hasPrefix(".aom-replacing-") })
+            try fm.moveItem(at: stage, to: retained)
+            try Data("someone else's".utf8).write(to: stage)
+            foreign = stage
+            throw CocoaError(.fileWriteNoPermission)
+        })
+        guard case .failed = result.outcome else { return XCTFail("Unexpected success") }
+        XCTAssertFalse(fm.fileExists(atPath: f.source.path))
+        XCTAssertEqual(try Data(contentsOf: retained), Data("new".utf8))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(foreign)), Data("someone else's".utf8))
+        XCTAssertEqual(try Data(contentsOf: f.target), Data("old".utf8))
+    }
+
     func testDirectoryMovedDuringCopyRecoversPreparedItemWithoutTouchingNewFolder() throws {
         let f = try fixture(), fm = FileManager.default
         let old = f.root.appendingPathComponent("previous"), other = f.root.appendingPathComponent("other")

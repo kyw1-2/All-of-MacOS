@@ -501,6 +501,7 @@ public final class FilesTransferQueue: ObservableObject {
         let staging = stagingURL(for: destination)
         guard !exists(staging) else { return (.failed("The prepared item's name was already taken."), nil, nil) }
         var isMoved = false
+        var stagedVersion: AOMFileSlot.Stamp?
         /// If the chosen directory was renamed while we worked, its held
         /// descriptor tells where the prepared item really is. Never clean up
         /// a similarly named item in the replacement directory.
@@ -515,9 +516,12 @@ public final class FilesTransferQueue: ObservableObject {
             guard FilesDualPanePlan.directoryIdentity(parent) == expectedFolder else { return nil }
             return parent.appendingPathComponent(staging.lastPathComponent)
         }
+        func observedStage() -> AOMFileSlot.Stamp? { recoveryStage().flatMap { AOMFileSlot.stamp($0.path) } }
         func unstagePrepared() -> URL? {
-            guard let actual = recoveryStage() else { return nil }
-            if isMoved, sourceParentIdentity == nil || FilesDualPanePlan.directoryIdentity(sourceParent) != sourceParentIdentity { return actual }
+            guard let actual = recoveryStage(), exists(actual) else { return nil }
+            if let stagedVersion, AOMFileSlot.stamp(actual.path) != stagedVersion { return actual }
+            if isMoved, stagedVersion == nil || sourceParentIdentity == nil ||
+                FilesDualPanePlan.directoryIdentity(sourceParent) != sourceParentIdentity { return actual }
             return unstage(actual, move: isMoved, source: job.source)
         }
         /// What a move to another disk copies: a folder with all that is in it.
@@ -529,9 +533,25 @@ public final class FilesTransferQueue: ObservableObject {
                 + (isMoved && left == nil && !exists(job.source) ? " Check the original destination folder for “\(staging.lastPathComponent)”." : "")), nil, left)
         }
         do {
-            guard stillFolder() else { return failed("The destination folder changed.") }
-            if job.move, !replaces, try rename(job.source, destination) { return (.done, destination, nil) }
-            if job.move, replaces { isMoved = try rename(job.source, staging) }
+            guard stillFolder(), let sourceBefore = AOMFileSlot.stamp(job.source.path),
+                  !job.isPinnedReview || sourceBefore == job.sourceVersion else {
+                return (.failed("The source or destination changed. Choose it again."), nil, nil)
+            }
+            if job.move, !replaces, try rename(job.source, destination) {
+                guard stillFolder(), AOMFileSlot(destination).stamp?.isCopy(sourceBefore) == true else {
+                    return (.failed("The move's destination could not be verified. Check the chosen folders."), nil, nil)
+                }
+                return (.done, destination, nil)
+            }
+            if job.move, replaces {
+                isMoved = try rename(job.source, staging)
+                if isMoved {
+                    guard let moved = observedStage(), moved.isCopy(sourceBefore) else {
+                        return (.failed("The moved item could not be verified. Check the prepared item in the original destination folder."), nil, recoveryStage())
+                    }
+                    stagedVersion = moved
+                }
+            }
             if !isMoved {
                 if job.move {
                     originalVersion = AOMFileSlot.stamp(job.source.path)
@@ -543,14 +563,22 @@ public final class FilesTransferQueue: ObservableObject {
                     }
                 }
                 try AOMFileCopy.item(at: job.source, to: staging, isCancelled: isCancelled, copied: copied)
+                stagedVersion = observedStage()
             }
         } catch is CancellationError {
             return (.stopped, nil, unstagePrepared())
         } catch {
+            // An exclusive-name collision may be another process's item. It
+            // was not ours to remove, even though the stage name was just free.
+            if (error as? CocoaError)?.code == .fileWriteFileExists || (error as? POSIXError)?.code == .EEXIST {
+                return (.failed("The prepared item's name was taken; it was left alone."), nil, nil)
+            }
             return failed(FilesFileActions.reason(error))
         }
         if isCancelled() { return (.stopped, nil, unstagePrepared()) }
-        guard stillFolder() else { return failed("The destination folder changed while the copy was prepared.") }
+        guard stillFolder(), let stagedVersion, observedStage() == stagedVersion else {
+            return failed("The destination folder or prepared item changed while the copy was prepared.")
+        }
         let prepared = job.move && !isMoved ? AOMFileSlot(staging).stamp : nil
         let preparedTree = prepared == nil ? nil : FolderCompare.treeSignature(staging, check: .copy, isCancelled: isCancelled)
         if isCancelled() { return (.stopped, nil, unstagePrepared()) }
@@ -558,7 +586,7 @@ public final class FilesTransferQueue: ObservableObject {
         if replaces {
             // 7.53.7 (A19): preparing a large item takes time. The item
             // that goes to the Trash must still be the one reviewed.
-            guard stillFolder(), FileTools.anyIdentity(destination) == job.reviewedDestination,
+            guard stillFolder(), observedStage() == stagedVersion, FileTools.anyIdentity(destination) == job.reviewedDestination,
                   !job.isPinnedReview || AOMFileSlot.stamp(destination.path) == job.destinationVersion else {
                 return failed("The file in the destination changed while the copy was prepared.")
             }
@@ -566,7 +594,7 @@ public final class FilesTransferQueue: ObservableObject {
             do { try trash(destination) } catch { return failed(FilesFileActions.reason(error)) }
         }
         do {
-            guard stillFolder() else { throw CocoaError(.fileWriteNoPermission) }
+            guard stillFolder(), observedStage() == stagedVersion else { throw CocoaError(.fileWriteNoPermission) }
             guard try rename(staging, destination) else { throw CocoaError(.fileWriteUnknown) }
         } catch {
             guard replaces else { return failed(FilesFileActions.reason(error)) }
