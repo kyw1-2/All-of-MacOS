@@ -53,15 +53,13 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
     /// this batch did not examine that source, false means it was empty.
     struct Reports: Sendable {
         var levels: [AgentLimit] = []
-        var harnessHere: Bool?
         var linkReceived: Bool?
 
-        init(paths: [String], link: String, harness: String, read: (String) -> [AgentLimit]) {
+        init(paths: [String], link: String, read: (String) -> [AgentLimit]) {
             var seen = Set<String>()
             for path in paths where seen.insert(path).inserted {
                 let values = read(path)
                 if path == link { linkReceived = !values.isEmpty }
-                if path == harness { harnessHere = !values.isEmpty }
                 levels += values
             }
         }
@@ -95,9 +93,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         /// The app's own conversations. Only that they change is looked at.
         static let antigravity = "/.gemini/antigravity/conversations"
 
-        /// The add-on in DeepSeek Harness writes it, once a minute at most.
-        static var harness: URL { AOMSupportDirectory.file("Agents/dsh-codex.json") }
-
         private var historyDate: Date?
 
         /// On `queue`: what Claude's app wrote down itself, when that is new.
@@ -115,7 +110,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 return (try? Data(contentsOf: ClaudeAppLink.file)).map { AgentLimits.claudeExtension($0, now: Date()) } ?? []
             }
             if path.hasSuffix("/" + AgentLimitsCommand.file.lastPathComponent) { return AgentLimitsCommand.stored(in: AgentLimitsCommand.file) ?? [] }
-            if path.hasSuffix("/" + Self.harness.lastPathComponent) { return (try? Data(contentsOf: Self.harness)).map { AgentLimits.harness($0, now: Date()) } ?? [] }
             guard path.hasSuffix(".jsonl") else { return [] }
             if path.contains("/.codex/sessions/") {
                 return AgentLimits.latestCodex(tail.lines(of: path, with: "\"rate_limits\""))
@@ -124,7 +118,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         }
 
         func reports(_ paths: [String]) -> Reports {
-            Reports(paths: paths, link: ClaudeAppLink.file.path, harness: Self.harness.path, read: read)
+            Reports(paths: paths, link: ClaudeAppLink.file.path, read: read)
         }
 
         /// On `queue`: what there is as AOM starts.
@@ -140,7 +134,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         func recent(_ agents: [CodingAgent]) -> Reports {
             var files: [String] = []
             if agents.contains(.claude) { files += [AgentLimitsCommand.file.path, ClaudeAppLink.file.path] }
-            if agents.contains(.harness) { files.append(Self.harness.path) }
             var batch = reports(files)
             // The direct agent query follows the recent-record batch. If an
             // enormous history can't be listed promptly, skip its partial
@@ -170,7 +163,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let reader = Reader()
         self.reader = reader
         let session = generation
-        present = Set(CodingAgent.allCases.filter { $0 != .harness && Self.isHere($0) })
+        present = Set(CodingAgent.allCases.filter { Self.isHere($0) })
         AgentAccounts.shared.start()
         AgentAccounts.shared.watchCodex { [weak self] change in self?.codexOwnerChanged(change) }
         try? FileManager.default.createDirectory(at: AgentLimitsCommand.file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -221,7 +214,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 let activity = [(CodingAgent.antigravity, Reader.antigravity), (.claude, "/.claude/projects/")].compactMap { agent, folder in
                     paths.contains(where: { $0.contains(folder) }) ? agent : nil
                 }
-                guard !activity.isEmpty || !batch.levels.isEmpty || batch.harnessHere != nil || batch.linkReceived != nil else { return }
+                guard !activity.isEmpty || !batch.levels.isEmpty || batch.linkReceived != nil else { return }
                 DispatchQueue.main.async {
                     let monitor = AgentLimitsMonitor.shared
                     guard monitor.generation == session else { return }
@@ -239,8 +232,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
                 let monitor = AgentLimitsMonitor.shared
                 guard monitor.generation == session else { return }
                 monitor.accept(found)
-                // Harness has no command. Its report was just read above.
-                monitor.ask(ifOlderThan: 120, CodingAgent.allCases.filter { $0 != .harness })
+                monitor.ask(ifOlderThan: 120, CodingAgent.allCases)
                 AgentAccounts.shared.ask()
             }
         }
@@ -281,9 +273,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
 
     private func accept(_ batch: Reports) {
         let before = present
-        if let here = batch.harnessHere, here != present.contains(.harness) {
-            if here { present.insert(.harness) } else { present.remove(.harness) }
-        }
         if let received = batch.linkReceived, claudeReceived != (claudeInstalled && received) {
             claudeReceived = claudeInstalled && received
         }
@@ -419,9 +408,9 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let rescan = age == 0 || previous != watcher?.paths
         let session = generation
         reader.queue.async {
-            var batch = rescan ? reader.recent(agents) : reader.reports(agents.contains(.harness) ? [Reader.harness.path] : [])
+            var batch = rescan ? reader.recent(agents) : reader.reports([])
             if agents.contains(.claude) { batch.levels = reader.history() + batch.levels }
-            guard !batch.levels.isEmpty || batch.harnessHere != nil || batch.linkReceived != nil else { return }
+            guard !batch.levels.isEmpty || batch.linkReceived != nil else { return }
             let result = batch
             DispatchQueue.main.async {
                 let monitor = AgentLimitsMonitor.shared
@@ -431,7 +420,7 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         let before = present, failures = troubles
         defer { if before != present || failures != troubles { changed() } }
         let now = Date(), environment = PaletteAgentSession.environment
-        for agent in agents where agent != .harness && !asking.contains(agent) {
+        for agent in agents where !asking.contains(agent) {
             let commands = Self.commands(of: agent).filter(FileManager.default.isExecutableFile)
             let sourceChanged = pathsAsked[agent] != commands
             let wait = Self.retryDelay(age: age, trouble: troubles[agent])
@@ -504,19 +493,17 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
         case .claude: PaletteAIProvider.claude.candidates + [ClaudeAppLink.command()].compactMap { $0 }
         case .codex: PaletteAIProvider.codex.candidates
         case .antigravity: ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy", "\(home)/.gemini/bin/agy"]
-        case .harness: []
         }
     }
 
     /// Without its command an agent may still be here, as an app.
     static func isHere(_ agent: CodingAgent) -> Bool {
-        guard agent != .harness else { return false }
         if NSWorkspace.shared.urlForApplication(withBundleIdentifier: agent.appID) != nil { return true }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         switch agent {
         case .claude: return FileManager.default.fileExists(atPath: home + "/.claude/projects")
         case .codex: return FileManager.default.fileExists(atPath: home + "/.codex/sessions")
-        case .antigravity, .harness: return false
+        case .antigravity: return false
         }
     }
 
@@ -530,7 +517,6 @@ final class AgentLimitsMonitor: ObservableObject, AOMExtraService {
             case .claude: answer = claude(command, environment: environment, folder: folder)
             case .codex: answer = AgentAsk.hold(CodexTalk(), with: command, CodexTalk.arguments, environment: environment, folder: folder)
             case .antigravity: answer = antigravity(command, environment: AgentSignIn.environment(environment, for: agent), folder: folder)
-            case .harness: break
             }
             if case .limits = answer { break }
         }

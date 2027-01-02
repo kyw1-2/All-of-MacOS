@@ -39,7 +39,6 @@ enum AgentSettingsScope {
     static func primary(_ agent: CodingAgent) -> String {
         switch agent {
         case .codex: "Codex sign-in on this Mac"
-        case .harness: "DeepSeek Harness sign-in (separate from Codex)"
         default: "Agent’s sign-in on this Mac"
         }
     }
@@ -139,11 +138,9 @@ struct AgentLimitsRows: View {
                 }
             }
             if isOn {
-                if agent != .harness {
-                    AgentSetUpButtons(agent: agent,
-                                      trouble: hasReading(limits, now: now) ? nil : monitor.troubles[agent],
-                                      step: setUp.steps[agent])
-                }
+                AgentSetUpButtons(agent: agent,
+                                  trouble: hasReading(limits, now: now) ? nil : monitor.troubles[agent],
+                                  step: setUp.steps[agent])
                 ForEach(limits) { bar($0, now: now) }
             }
         }
@@ -160,11 +157,7 @@ struct AgentLimitsRows: View {
         return state.isAsking ? "Refreshing…" : state.trouble.map { AgentLimitsMonitor.words($0, of: account.agent) } ?? AOMAgentUsage.reason(limits, now: now)
     }
 
-    /// DeepSeek Harness only once its add-on told something: there is nothing to set up.
-    private var agents: [CodingAgent] {
-        let told = Set(monitor.limits.map(\.agent))
-        return CodingAgent.allCases.filter { $0 != .harness || told.contains($0) }
-    }
+    private var agents: [CodingAgent] { CodingAgent.allCases }
 
     private func hasReading(_ limits: [AgentLimit], now: Date) -> Bool {
         AgentLimits.tightest(limits.filter { !$0.isStale(at: now) && !$0.isOver(at: now) }, at: now) != nil
@@ -339,7 +332,6 @@ struct AgentSetUpButtons: View {
         case .claude: "Opens Claude’s sign-in in your browser. Claude Code keeps it in your keychain, apart from the one in Terminal, and AOM asks it for your limits. AOM sees no password and no token."
         case .codex: "Opens ChatGPT’s sign-in in your browser. Codex keeps it, and AOM asks Codex for your limits. AOM sees no password and no token."
         case .antigravity: "Opens Google’s sign-in in your browser. Google Cloud isn’t needed. AOM sees no password and no token."
-        case .harness: ""
         }
     }
 }

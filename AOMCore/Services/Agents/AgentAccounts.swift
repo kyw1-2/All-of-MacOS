@@ -58,7 +58,6 @@ public extension CodingAgent {
         switch self {
         case .claude, .codex: nil
         case .antigravity: "Google’s agy command keeps one sign-in for the whole Mac"
-        case .harness: "DeepSeek Harness has a sign-in of its own"
         }
     }
 }

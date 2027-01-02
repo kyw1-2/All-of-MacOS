@@ -510,7 +510,6 @@ enum AOMAgentUsage {
 
     static func reason(_ own: [AgentLimit], now: Date) -> String {
         guard !own.isEmpty else { return "Not read yet" }
-        if own[0].agent == .harness { return "Open DeepSeek Harness to update these figures." }
         return own.allSatisfy { $0.isOver(at: now) } ? "A new period began. Its use hasn’t been read yet." : "These figures are old. Refresh to update them."
     }
 
@@ -549,8 +548,7 @@ enum AOMAgentUsage {
         }
         return [limit(.claude, 300, 15, 100), limit(.claude, 10_080, 29, 6_600), limit(.codex, 300, 0, 300), limit(.codex, 10_080, 100, 4_400),
                 limit(.antigravity, 300, 92, 45, "Gemini"), limit(.antigravity, 10_080, 41, 7_300, "Gemini"),
-                limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT"),
-                limit(.harness, 300, 42, 200), limit(.harness, 10_080, 18, 8_100)]
+                limit(.antigravity, 300, 0, 300, "Claude and GPT"), limit(.antigravity, 10_080, 7, 7_300, "Claude and GPT")]
     }
 }
 
@@ -676,7 +674,6 @@ extension CodingAgent {
         case .claude: "com.anthropic.claudefordesktop"
         case .codex: "com.openai.codex"
         case .antigravity: "com.google.antigravity"
-        case .harness: "com.deepseek.dsh"
         }
     }
 
@@ -685,7 +682,6 @@ extension CodingAgent {
         case .claude: "asterisk"
         case .codex: "chevron.left.forwardslash.chevron.right"
         case .antigravity: "triangle"
-        case .harness: "terminal"
         }
     }
 }

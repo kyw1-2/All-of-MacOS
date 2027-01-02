@@ -1,10 +1,9 @@
 import AOMCore
 import SwiftUI
 
-/// How much each coding agent's account has used and when that begins anew, in
-/// words and one bar for each period (9.24). What can be done with them, adding
-/// an account or asking again, is in one menu; a press on a line opens its
-/// details, as in the menu bar.
+/// One quiet line for each coding agent: the limit with the least room, and a
+/// word only when it wants attention. The two periods, every reset and the
+/// rest are one press away in Settings and in the menu bar.
 struct AOMTodayAgentCard: View {
     let now: Date
     @ObservedObject private var monitor = AgentLimitsMonitor.shared
@@ -27,17 +26,13 @@ struct AOMTodayAgentCard: View {
 
     var body: some View {
         let cells = AOMAgentUsage.inOrder(Self.cells(now))
-        VStack(alignment: .leading, spacing: AOMSpace.x1) {
+        VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Text("Agent Usage").aomText(AOMFont.section, AOMColor.text).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text("Agent Limits").aomText(AOMFont.section, AOMColor.text).lineLimit(1).accessibilityAddTraits(.isHeader)
                 if monitor.isAsking { ProgressView().controlSize(.small).accessibilityLabel("Refreshing usage") } else { menu(cells) }
                 Spacer(minLength: 0)
-                ForEach(["5 hours", "7 days"], id: \.self) { title in
-                    Text(title).aomText(AOMFont.callout, AOMColor.textGuide).frame(width: AOMSize.usageFigures, alignment: .trailing)
-                }
             }
             .frame(minHeight: AOMIcon.hitArea)
-            .lineLimit(1)
             VStack(spacing: 0) {
                 ForEach(cells) { cell in
                     AOMAgentUsageButton(cell: cell, style: AOMRowButtonStyle(radius: AOMRadius.control, dips: true), open: openSettings) {
@@ -47,11 +42,11 @@ struct AOMTodayAgentCard: View {
             }
             .padding(.horizontal, -AOMSpace.x2)
         }
-        .padding(AOMSpace.x4)
+        .padding(.horizontal, AOMSpace.x1)
+        .padding(.vertical, AOMSpace.x1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .aomCardBackground()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Agent Usage")
+        .accessibilityLabel("Agent Limits")
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.agents", ["cells": cells.count])
 #endif
@@ -72,8 +67,7 @@ struct AOMTodayAgentCard: View {
     }
 }
 
-/// One account: its name over when its tighter limit begins anew, then what is
-/// used of each period.
+/// One account: its name, and one figure for the limit with the least room.
 private struct AOMTodayAgentRow: View {
     let cell: AOMAgentUsage.Cell
 
@@ -82,9 +76,10 @@ private struct AOMTodayAgentRow: View {
             AOMAgentMark(agent: cell.agent).frame(width: AOMSize.usageAppIcon, height: AOMSize.usageAppIcon)
             VStack(alignment: .leading, spacing: 0) {
                 Text(cell.title).aomText(AOMFont.body.weight(.medium), AOMColor.text).truncationMode(.middle)
-                let next = cell.word == nil ? AOMAgentUsage.comesBack(cell) : nil
-                if let words = next?.words ?? (cell.word == nil ? nil : cell.reason) {
-                    Text(words).aomText(AOMFont.callout.monospacedDigit(), next?.isTight == true ? AOMColor.warningText : AOMColor.textGuide)
+                if cell.word == nil, let next = AOMAgentUsage.comesBack(cell), next.isTight {
+                    Text(next.words).aomText(AOMFont.caption.monospacedDigit(), AOMColor.warningText)
+                } else if cell.word != nil, let reason = cell.reason, !reason.isEmpty {
+                    Text(reason).aomText(AOMFont.caption, AOMColor.textGuide)
                 }
             }
             .layoutPriority(-1)
@@ -93,22 +88,23 @@ private struct AOMTodayAgentRow: View {
                 Text(cell.canSetUp ? (AgentSetUp.actionTitle(cell.trouble, of: cell.agent) ?? word) : word)
                     .aomText(AOMFont.callout.weight(.medium), cell.canSetUp ? AOMColor.accent : AOMColor.textGuide).fixedSize()
             } else {
-                ForEach([300, 10_080], id: \.self) { minutes in
-                    used(cell.lines.first { $0.id == minutes }, figure: cell.percentage(for: minutes))
-                }
+                used
             }
         }
         .lineLimit(1)
         .padding(.horizontal, AOMSpace.x2)
-        .frame(minHeight: AOMSize.rowDouble)
+        .frame(minHeight: AOMSize.rowStandard)
         .contentShape(Rectangle())
     }
 
-    private func used(_ line: AOMAgentUsage.Line?, figure: String) -> some View {
-        let isTight = line?.isTight == true
+    private var used: some View {
+        let percent = cell.percent
+        let isTight = (percent ?? 0) >= 90
+        let figure = percent.map { $0 >= 100 ? "Used up" : "\($0)%" } ?? "—"
         return VStack(alignment: .trailing, spacing: AOMSpace.x0_5) {
-            Text(figure).aomText(AOMFont.metric, isTight ? AOMColor.warningText : AOMColor.text)
-            AOMTodayBar(share: Double(line?.percent ?? 0) / 100, color: isTight ? AOMColor.warning : cell.agent.tint.bottomColor)
+            Text(figure).aomText(AOMFont.headline.monospacedDigit(), isTight ? AOMColor.warningText : AOMColor.text)
+            AOMTodayBar(share: Double(percent ?? 0) / 100,
+                        color: isTight ? AOMColor.warning : cell.agent.tint.bottomColor)
                 .padding(.leading, AOMSpace.x3)
         }
         .frame(width: AOMSize.usageFigures)

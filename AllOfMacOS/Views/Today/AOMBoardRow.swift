@@ -80,7 +80,7 @@ struct AOMBoardRow: View {
         // How far off a day is ends its line; it is said once.
         let detail = item.detail == ending ? "" : item.detail
         let line = AOMBoardLine(time: item.timeLabel(now: now), title: item.title, detail: compact ? "" : detail,
-                                past: item.status == .past, compact: compact, agendaKind: compact ? nil : item.kind, dense: dense) {
+                                past: item.status == .past, compact: compact, agendaKind: compact || dense ? nil : item.kind, dense: dense) {
             switch item.status {
             case .now, .waiting, .due: AOMBoardStatus(status: item.status)
             case .planned, .past: Text(ending).aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide).fixedSize()

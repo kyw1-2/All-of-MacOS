@@ -21,7 +21,7 @@ struct AOMTodayNext<Live: View>: View {
     @Environment(\.aomReduceMotion) private var reduceMotion
 
     /// Lines under the lead before "more".
-    static var limit: Int { 4 }
+    static var limit: Int { 3 }
 
     var body: some View {
         let lead = AOMTodayLead.of(rows, ends: ends, now: now)

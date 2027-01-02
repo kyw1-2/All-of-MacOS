@@ -531,10 +531,10 @@ extension AOM918CodexSwitchTests {
 extension AOM918CodexSwitchTests {
     func testExternalOwnerAlertsFollowAliasesButNotOtherAgents() {
         let before = ["codex.300": 90, "codex.#aa.300": 70, "codex.#bb.300": 100, "codex.#other.300": 42,
-                      "harness.300": 71, "claude.300": 75]
+                      "antigravity.300": 71, "claude.300": 75]
         let next = AgentLimits.ownerChanged(before, leaving: "aa", arriving: "bb")
         XCTAssertEqual(next, ["codex.300": 100, "codex.#aa.300": 90, "codex.#other.300": 42,
-                              "harness.300": 71, "claude.300": 75])
+                              "antigravity.300": 71, "claude.300": 75])
         let unknown = AgentLimits.ownerChanged(before, leaving: nil, arriving: nil)
         XCTAssertNil(unknown["codex.300"])
         XCTAssertEqual(unknown.count, before.count - 1)

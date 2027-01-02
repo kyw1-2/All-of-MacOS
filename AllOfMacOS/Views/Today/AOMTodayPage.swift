@@ -16,7 +16,6 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
     let hasLive: Bool
     /// Why AOM isn't doing its work, first among what waits.
     let blocker: AOMTodayNote?
-    let statusText: String
     let fixes: [AOMTodayNote]
     /// The last line's words: which cards there still are.
     let customizeTitle: String
@@ -106,14 +105,8 @@ struct AOMTodaySection<Live: View, Actions: View, Folded: View>: View {
 
     private var head: some View {
         HStack(alignment: .top, spacing: AOMSpace.x4) {
-            VStack(alignment: .leading, spacing: AOMSpace.x0_5) {
-                Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).aomText(AOMFont.hero, AOMColor.text)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                // Why AOM stands still is the first line under this, with its button.
-                if blocker == nil {
-                    AOMTodayStatusText(work: work, showsWork: shows(.work), statusText: statusText)
-                }
-            }
+            Text(clock.formatted(.dateTime.weekday(.wide).month(.wide).day())).aomText(AOMFont.hero, AOMColor.text)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             .layoutPriority(1)
             Spacer(minLength: 0)
             AOMWeatherChip()
@@ -248,20 +241,6 @@ final class AOMTodayLook: ObservableObject {
 @MainActor
 enum AOMTodayMade {
     static let shared = WorkspaceValueProjection<AOMMadeDay>(clipboard: ClipboardStore.shared, captures: CaptureHistory.shared)
-}
-
-/// The one-line summary of what AOM did. It hears the work model, so the rest
-/// of the page doesn't redraw when a copy or a capture lands.
-private struct AOMTodayStatusText: View {
-    @ObservedObject var work: AOMWorkToday
-    let showsWork: Bool
-    let statusText: String
-
-    var body: some View {
-        Text(showsWork && work.work.isToday ? work.work.tally.sentence ?? statusText : statusText)
-            .aomText(AOMFont.body.monospacedDigit(), AOMColor.textGuide)
-            .fixedSize(horizontal: false, vertical: true)
-    }
 }
 
 /// The work card, hearing the shared model itself.

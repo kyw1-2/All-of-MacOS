@@ -3,10 +3,9 @@ import SwiftUI
 
 // Charts share the live readings and expand in place on demand.
 
-/// This Mac on one pane: processor, memory, free storage, battery and network
-/// in figures. 9.24: they were five buttons to one page with two more over
-/// them. All of it is one press to System Tools, and the charts are a choice in
-/// its menu and in Customize Today.
+/// This Mac on one pane: processor, memory and the battery (or storage).
+/// Storage, network and the full readings are one press away in System Tools;
+/// the charts are a choice in its menu and in Customize Today.
 /// Read only while the page is on screen.
 struct AOMTodayMacStrip: View {
     /// All in one row, or three to a row.
@@ -17,9 +16,6 @@ struct AOMTodayMacStrip: View {
     /// Heard only while Today is on screen (9.3.1): with figures in the menu
     /// bar the line was drawn every two seconds behind another page.
     @StateObject private var observation = AOMPageObservation([SystemStatusMonitor.shared.aomChanges, HardwareCareModel.shared.aomChanges])
-    /// Its own instrument listens to it (9.5.3): it reads every second, and
-    /// had all five drawn again each time.
-    @State private var network = NetworkThroughput()
     @State private var isVisible = false
     @AppStorage(AOMTodayMacStrip.chartsKey) private var expanded = false
 
@@ -28,17 +24,27 @@ struct AOMTodayMacStrip: View {
     private static let sensorsEvery = 10.0
 
     var body: some View {
-        let cells = AOMMacInstrument.all(monitor, care, network)
+        let cells = AOMMacInstrument.primary(monitor, care)
         Button(action: openPage) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: inOneRow ? cells.count : 3),
-                      alignment: .leading, spacing: AOMSpace.x3) {
-                ForEach(cells) { instrument($0) }
+            VStack(alignment: .leading, spacing: AOMSpace.x3) {
+                HStack(spacing: AOMSpace.x2) {
+                    Text("This Mac").aomText(AOMFont.section, AOMColor.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(AOMColor.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: AOMSpace.x2), count: inOneRow ? cells.count : 3),
+                          alignment: .leading, spacing: AOMSpace.x3) {
+                    ForEach(cells) { instrument($0) }
+                }
             }
-            .padding(.horizontal, AOMSpace.x4)
-            .padding(.vertical, AOMSpace.x3)
+            .padding(.horizontal, AOMSpace.x1)
+            .padding(.vertical, AOMSpace.x1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(AOMCardButtonStyle())
+        .buttonStyle(AOMRowButtonStyle(dips: true))
         .contextMenu {
             Toggle("Show Charts", isOn: $expanded)
             Button("Open System Tools", action: openPage)
@@ -54,7 +60,6 @@ struct AOMTodayMacStrip: View {
             isVisible = visible
             guard !PresetManager.isRunningTests, !PresetManager.isUIPreview else { return }
             monitor.follow("Today", visible)
-            if visible { network.start() } else { network.stop() }
         }
         .aomObserving(observation)
         .task(id: isVisible) {
@@ -69,21 +74,8 @@ struct AOMTodayMacStrip: View {
     }
 
     @ViewBuilder private func instrument(_ cell: AOMMacInstrument) -> some View {
-        if cell.id == AOMMacInstrument.networkID, !PresetManager.isUIPreview {
-            AOMNetworkInstrument(network: network, name: AOMMacInstrument.networkName(monitor), expanded: expanded)
-        } else {
-            AOMMacInstrumentView(cell: cell, expanded: expanded).equatable()
-        }
+        AOMMacInstrumentView(cell: cell, expanded: expanded).equatable()
     }
-}
-
-/// The network's, by the second.
-private struct AOMNetworkInstrument: View {
-    @ObservedObject var network: NetworkThroughput
-    let name: String?
-    let expanded: Bool
-
-    var body: some View { AOMMacInstrumentView(cell: .network(network.samples, name: name), expanded: expanded).equatable() }
 }
 
 /// One of them: what it is, what it says beside it, the figure and the ticks.
@@ -106,18 +98,20 @@ struct AOMMacInstrument: Identifiable, Equatable {
 }
 
 extension AOMMacInstrument {
-    /// The five of a running monitor; four on a Mac without a battery.
-    @MainActor static func all(_ monitor: SystemStatusMonitor, _ care: HardwareCareModel, _ network: NetworkThroughput) -> [Self] {
-        if PresetManager.isUIPreview { return sample }
+    /// Today shows only the three readings a glance is for: processor, memory
+    /// and the battery (or storage on a Mac without one). Storage, network and
+    /// the charts stay one press away in System Tools.
+    @MainActor static func primary(_ monitor: SystemStatusMonitor, _ care: HardwareCareModel) -> [Self] {
+        if PresetManager.isUIPreview { return [sample[0], sample[1], sample[3]] }
         let battery: AOMPanelStatus.Battery? = if let percent = care.power?.percent {
             .init(percent: percent, charging: care.power?.isCharging == true, limit: care.nativeLimit, onPower: care.power?.externalConnected)
         } else {
             monitor.battery.map { .init(percent: $0.percent, charging: $0.isCharging, limit: care.nativeLimit, onPower: $0.onPower) }
         }
+        let third = battery.map { Self.battery($0) } ?? storage(monitor.disk)
         return [cpu(monitor.cpuPercent, history: monitor.snapshot.cpuSamples.map(\.percent),
                     degrees: care.sample.sensors.first { $0.id == SensorMenuMetric.temperature.channel }?.value),
-                memory(monitor.memory), storage(monitor.disk)]
-            + [battery.map { Self.battery($0) }].compactMap { $0 } + [Self.network(network.samples, name: networkName(monitor))]
+                memory(monitor.memory), third]
     }
 
     static let networkID = "network"

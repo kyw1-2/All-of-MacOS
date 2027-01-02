@@ -183,7 +183,7 @@ struct AOMHomeView: View {
     private func today(_ hero: WorkspaceHeroState) -> some View {
         let running = sessions
         return AOMTodaySection(fit: fit, shows: layout.shows, hasLive: stores.value.recording || !running.isEmpty,
-                               blocker: blocker(hero), statusText: hero.sentence, fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
+                               blocker: blocker(hero), fixes: fixes(hero), customizeTitle: layout.customizeTitle, showsInvitation: layout.invites,
                                openPage: { appState.selectedMainTab = $0 }, newAutomation: newAutomation,
                                customize: { showsCustomize = true }, say: { toast.show($0, tone: $1) }) {
             if stores.value.recording { AOMTodayRecordingLine(stop: stopRecording) }

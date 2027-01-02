@@ -133,7 +133,7 @@ final class AOM95AgentAskTests: XCTestCase {
         XCTAssertEqual(cells[2].lines.map(\.isTight), [true, false])
         XCTAssertTrue(cells[2].help.contains("Gemini 5-hour limit: 92% used"), cells[2].help)
         XCTAssertTrue(cells[2].help.contains("Claude and GPT 5-hour limit: Limit reached"), cells[2].help)
-        XCTAssertEqual(Set(CodingAgent.allCases.map(\.tint)).count, 4)
+        XCTAssertEqual(Set(CodingAgent.allCases.map(\.tint)).count, CodingAgent.allCases.count)
     }
 
     func testAnAgentThatIsNotHereHasNoCell() {

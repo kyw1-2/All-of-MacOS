@@ -244,7 +244,7 @@ struct AOMTodayWorkCard: View {
     let openPage: (AOMMainTab) -> Void
     let newAutomation: () -> Void
 
-    static let limit = 6
+    static let limit = 3
 
     var body: some View {
         let shown = Array(work.lines.prefix(Self.limit))

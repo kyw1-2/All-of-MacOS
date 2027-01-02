@@ -35,7 +35,7 @@ final class AOM952AgentSetUpTests: XCTestCase {
         XCTAssertEqual(own["CLAUDE_CONFIG_DIR"], folder.path)
         XCTAssertEqual(AgentSignIn.environment(all, for: .claude), all, "asked as in Terminal")
         XCTAssertNil(AgentSignIn.environment(all, for: .antigravity)["AGY_ADC_AUTH"], "with it Google tells no limits")
-        XCTAssertEqual(CodingAgent.allCases.map { AgentSignIn.arguments($0).last }, ["--claudeai", "login", "login", "login"])
+        XCTAssertEqual(CodingAgent.allCases.map { AgentSignIn.arguments($0).last }, ["--claudeai", "login", "login"])
     }
 
     private func signIn(_ script: String, timeout: TimeInterval = 20, then: ((AgentSignInRun, URL) -> Void)? = nil) -> (end: AgentSignInRun.End?, page: URL?) {

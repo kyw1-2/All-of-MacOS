@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.28
+        Item(version: "9.28.0", symbol: "rectangle.3.group", title: "Today, Quieter",
+             detail: "Next leads. Agent Limits shows one figure per agent, This Mac shows three readings, and the secondary lists are shorter. The full details stay in the menu bar and Settings.",
+             note: "Improved"),
+        Item(version: "9.28.0", symbol: "chart.bar", title: "No DeepSeek Harness Usage",
+             detail: "AOM no longer reads or shows the DSH add-on's Codex usage. Claude Code, Codex and Antigravity are the agents in the limits table.",
+             note: "Removed"),
         // 9.27
         Item(version: "9.27.0", symbol: "folder.badge.plus", title: "Automations in Folders",
              detail: "Choose several in the Automations list and put them into a folder at once. Your folders fold, and nothing about how the automations run changes.",

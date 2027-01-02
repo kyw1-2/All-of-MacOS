@@ -48,7 +48,7 @@ final class AgentSetUp: ObservableObject {
     nonisolated static func guide(_ agent: CodingAgent) -> String {
         switch agent {
         case .claude: "https://code.claude.com/docs/en/setup"
-        case .codex, .harness: "https://developers.openai.com/codex/cli"
+        case .codex: "https://developers.openai.com/codex/cli"
         case .antigravity: "https://antigravity.google/docs/getting-started"
         }
     }

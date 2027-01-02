@@ -72,10 +72,9 @@ final class AOMSettingsDiscoverabilityUXTests: XCTestCase {
         XCTAssertEqual(AgentSettingsReading(invalid, now: now).status, "Usage unavailable")
     }
 
-    func testAccountScopesSeparateCurrentCodexFromSavedAndHarness() {
+    func testAccountScopesSeparateCurrentCodexFromSaved() {
         XCTAssertNotEqual(AgentSettingsScope.primary(.codex), AgentSettingsScope.saved(.codex))
         XCTAssertTrue(AgentSettingsScope.saved(.codex).contains("not in use"))
-        XCTAssertTrue(AgentSettingsScope.primary(.harness).contains("separate"))
     }
 
     func testDataAndAccountLabelsDoNotChangeCategoryRawKeysOrActions() {

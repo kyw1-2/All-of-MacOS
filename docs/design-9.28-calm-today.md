@@ -1,0 +1,38 @@
+# 9.28 — a quieter Today
+
+The goal was to remove the feeling of a dashboard that shows everything at once:
+one lead, a small number of secondary facts, and detail on request.
+
+## References and what was taken
+
+| Reference | Principle used in AOM |
+|---|---|
+| [Samsung One UI — One Thought, One UI](https://design.samsung.com/global/contents/one-ui/) | Remove decoration that does not help the task; let the essence stand out; make less important information quieter. |
+| [Samsung Developer — One UI overview](https://developer.samsung.com/one-ui/index.html) | Focus on the task at hand; use focus blocks to draw the eye to the content that should be emphasised. |
+| [One UI design guide](https://design.samsung.com/global/contents/one-ui/download/oneui_design_guide_eng.pdf) | A focus block is for a small number of related items. Important content is high; do not show several structural levels competing on one screen. |
+| [Samsung Developer — Visual depth](https://developer.samsung.com/one-ui/structure/visual-depth.html) | Do not overuse blur, dim or shadow; one clear hierarchy rather than layered effects. |
+| [One UI 4 — One Way, Your Way](https://design.samsung.com/global/contents/one-ui-4/) | Classify information in layers, make secondary information monotone, reserve strong colour for warnings or important actions. |
+| [LG webOS TV design principles](https://webostv.developer.lge.com/develop/guides/design-principles) | Keep it simple; fewer ideas on screen; fewer features and a flatter hierarchy; consistent controls and terminology. |
+| [Figma Learn — define your design system](https://help.figma.com/hc/en-us/articles/14552740206743-Lesson-2-Define-your-design-system) | Limit type and colour roles; use a consistent spacing/grid rhythm and functional hierarchy rather than decorative variety. |
+| [Figma — typography systems](https://www.figma.com/best-practices/typography-systems-in-figma/) | Use a small set of type styles and consistent line spacing; hierarchy comes from role, weight and space, not from more sizes. |
+
+## Applied to Today
+
+- The header is the date and weather. The four-part daily tally is gone; it
+  duplicated the Recent Activity rows.
+- Next is the only focus block. The secondary lines under it are plain time,
+  name and place, without a second row of coloured dots.
+- Agent Limits shows one number and one thin bar for the limit with the least
+  room. The 5-hour/weekly table and every reset stay in the menu bar and
+  Settings; Today writes a reset only when a limit is nearly used up.
+- DeepSeek Harness internal usage is no longer an agent source. AOM does not
+  read `dsh-codex.json`, and the three remaining agents are Claude Code,
+  Codex and Antigravity.
+- This Mac shows processor, memory and the battery (or storage) in a plain
+  section. Storage, network and charts remain in System Tools.
+- Secondary lists are capped: Next 3 before More, Made Today 4, Recent
+  Activity 3. The two side columns have no card surface, so the focus block
+  is the only strong container near the top.
+
+The existing design tokens, 8-point spacing rhythm and type styles are kept;
+no new colour or font is introduced.

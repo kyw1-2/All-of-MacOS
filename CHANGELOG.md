@@ -1,3 +1,11 @@
+## [9.28.0] - 2027-01-02 — A quieter Today
+
+- **DeepSeek Harness usage is gone from AOM.** Agent Limits, the menu bar rings, Settings, samples and the usage reader no longer include the DSH add-on or its `dsh-codex.json` file. Claude Code, Codex and Antigravity remain.
+- **Today leads with one thing.** The header no longer repeats the day's totals. Next stays the focus block; secondary lines under it lose their coloured dots.
+- **Agent Limits is one figure per agent.** The tightest limit is shown with a single bar. The two periods, every reset and the full table stay in the menu bar and Settings, and a reset is written on Today only when a limit is nearly used up.
+- **This Mac is three readings, not five.** Processor, memory and the battery (or storage) sit in a plain section; storage, network and charts stay in System Tools.
+- **Less at once:** Next lists three items before More, Made Today shows four tiles, Recent Activity shows three lines, and both secondary columns are borderless.
+
 ## [9.27.0] - 2027-01-02 — Automations in folders
 
 - **Several automations go into a folder at once.** Choose them in the Automations list, then **Move to Folder**: a new one that you name, or one there is. The button is beside − under the list, in the middle of the page while several are chosen, and in the right-click and ··· menus.

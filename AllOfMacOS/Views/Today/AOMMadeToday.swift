@@ -41,7 +41,7 @@ struct AOMMadeRow: View {
     @State private var copyGate = WorkspaceCopyGate()
     @Environment(\.aomPageActivity) private var pageActivity
 
-    static let limit = 6
+    static let limit = 4
 
     /// The moment the row is about.
     static func moment(_ look: Double?, now: Date) -> Date {

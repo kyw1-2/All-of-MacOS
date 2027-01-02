@@ -15,7 +15,6 @@ public enum AgentSignIn {
         case .claude: ["claude.ai", "claude.com", "platform.claude.com", "console.anthropic.com"]
         case .codex: ["auth.openai.com"]
         case .antigravity: ["accounts.google.com"]
-        case .harness: []
         }
         return text.split { $0.isWhitespace || "\"'<>\u{1B}\u{07}".contains($0) }.lazy
             .filter { $0.hasPrefix("https://") }
@@ -33,7 +32,7 @@ public enum AgentSignIn {
             guard let claudeFolder else { return all }
             all = all.filter { !$0.key.hasPrefix("ANTHROPIC_") && !$0.key.hasPrefix("CLAUDE") }
             all["CLAUDE_CONFIG_DIR"] = claudeFolder.path
-        case .codex, .harness: break
+        case .codex: break
         case .antigravity:
             all["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
             // Signed in through Google Cloud it knows of no limits.

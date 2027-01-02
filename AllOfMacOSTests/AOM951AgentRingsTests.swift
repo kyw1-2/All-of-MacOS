@@ -108,7 +108,8 @@ final class AOM951AgentRingsTests: XCTestCase {
     /// The owner's choice over a table by name (9.5.5).
     @MainActor func testThePanelTellsTheAgentsOnOneLine() {
         let cells = AOMAgentUsage.cells(AOMAgentUsage.sample(now), troubles: [:], present: [], now: now)
-        XCTAssertEqual(cells.count, 4)
+        XCTAssertEqual(cells.count, 3)
+        XCTAssertEqual(cells.map(\.agent), [.claude, .codex, .antigravity])
         func height(_ count: Int) -> CGFloat {
             NSHostingView(rootView: AOMAgentUsageLine(cells: Array(cells.prefix(count)), open: {}, refresh: {})
                 .frame(width: AOMSize.menuPanelWidth - 2 * AOMSpace.x3)).fittingSize.height
@@ -116,28 +117,17 @@ final class AOM951AgentRingsTests: XCTestCase {
         // 9.16: from three agents on the figures stand under the rings.
         XCTAssertEqual(height(2), height(1), accuracy: 0.5, "another agent stands beside the first, not under it")
         XCTAssertLessThan(height(3), height(1) + 45, "a third stands beside them too, with the figures under the rings")
-        XCTAssertEqual(height(4), height(3), accuracy: 0.5, "and so does a fourth")
         for cell in cells {
             let width = NSHostingView(rootView: AOMAgentRingCell(cell: cell, isNarrow: true)).fittingSize.width
             XCTAssertLessThanOrEqual(width, (AOMSize.menuPanelWidth - 2 * AOMSpace.x3 - 2 * AOMSpace.x1) / 4, cell.agent.name)
         }
     }
 
-    /// 9.13: the figures the add-on in DeepSeek Harness writes down.
-    func testTheHarnessTellsItsOwnCodexAccount() throws {
-        func read(_ text: String) -> [AgentLimit] { AgentLimits.harness(Data(text.utf8), now: now) }
-        let seen = now.addingTimeInterval(-30).ISO8601Format(), resets = now.addingTimeInterval(3_600).ISO8601Format()
-        let limits = read(#"{"seen":"\#(seen)","limits":[{"minutes":300,"used":41.5,"resets":"\#(resets)"},{"minutes":10080,"used":12,"resets":null},{"minutes":0,"used":9}]}"#)
-        XCTAssertEqual(limits.map(\.agent), [.harness, .harness])
-        XCTAssertEqual(limits.map(\.minutes), [300, 10_080])
-        XCTAssertEqual(limits.map(\.used), [41.5, 12])
-        XCTAssertEqual(try XCTUnwrap(limits.first?.resets).timeIntervalSince(now), 3_600, accuracy: 1)
-        let old = now.addingTimeInterval(-8 * 86_400).ISO8601Format()
-        XCTAssertTrue(read(#"{"seen":"\#(old)","limits":[{"minutes":300,"used":41}]}"#).isEmpty, "a week on, nobody uses it any more")
-        XCTAssertTrue(read("{}").isEmpty)
-        // Codex's own account keeps its own figures.
-        let own = AgentLimit(agent: .codex, minutes: 300, used: 100, resets: nil, seen: now)
-        XCTAssertEqual(AgentLimits.rings(AgentLimits.merged([own], limits), at: now).map(\.agent), [.codex, .harness])
+    /// The DSH usage add-on is no longer a source AOM reads or shows.
+    func testTheDeepSeekHarnessUsageIsNotAnAgent() {
+        XCTAssertEqual(CodingAgent.allCases, [.claude, .codex, .antigravity])
+        XCTAssertNil(CodingAgent(rawValue: "harness"))
+        XCTAssertNil(CodingAgent(rawValue: "dsh"))
     }
 
     func testUsageTableKeepsWeeklyZeroInItsOwnColumn() throws {
