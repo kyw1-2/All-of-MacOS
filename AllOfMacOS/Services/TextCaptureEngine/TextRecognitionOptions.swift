@@ -10,6 +10,9 @@ import NaturalLanguage
 struct TextRecognitionOptions: Hashable {
     /// Explicit language priority (Vision codes). Empty uses the settings.
     var languages: [String] = []
+    /// Instant Live Text needs the actual preferences, not the full list of
+    /// every language Vision supports used for the detailed fallback.
+    var instantPreferredLanguages: [String]? = nil
     var keepsLineBreaks = true
     var joinsHyphenatedWords = true
     var usesLanguageCorrection = true
@@ -35,6 +38,7 @@ struct TextRecognitionOptions: Hashable {
     static func fromSettings(_ settings: TextCaptureSettings = .shared, keepsLineBreaks: Bool? = nil) -> Self {
         var options = TextRecognitionOptions()
         options.languages = settings.recognitionLanguages
+        options.instantPreferredLanguages = settings.usesAutomaticLanguages ? Locale.preferredLanguages : settings.selectedLanguages
         options.keepsLineBreaks = keepsLineBreaks ?? settings.keepsLineBreaks
         options.joinsHyphenatedWords = settings.joinsHyphenatedWords
         options.usesLanguageCorrection = settings.usesLanguageCorrection
