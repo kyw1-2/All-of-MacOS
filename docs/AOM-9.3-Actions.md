@@ -42,6 +42,7 @@ there, and `AOM93ActionTableTests` holds this table to it. "On the screen" is a 
 | Show In |  |  | Clips |
 | Open With |  |  | On the screen |
 | Open Link | ⌘O |  | Clips |
+| Download Source… |  |  | Files (single local item) |
 | Show in Finder |  |  | Captures, Clips, Files, On the screen |
 | Keep in History |  |  | Captures |
 | Pin |  |  | Files |
