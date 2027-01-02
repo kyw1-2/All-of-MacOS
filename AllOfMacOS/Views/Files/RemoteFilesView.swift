@@ -173,6 +173,10 @@ struct RemoteFilesView: View {
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill").font(AOMFont.callout).foregroundStyle(AOMColor.dangerText)
             }
+            if model.listingIncomplete {
+                Label("Some server entries could not be verified. Refresh before relying on this list.", systemImage: "exclamationmark.triangle.fill")
+                    .font(AOMFont.callout).foregroundStyle(AOMColor.warningText)
+            }
             VStack(spacing: 0) {
                 AOMSortHeader($model.sort, [.init(column: .name, title: AOMFileColumn.name.title, fills: true),
                                             .init(column: .size, title: AOMFileColumn.size.title, width: Self.sizeWidth),
@@ -209,7 +213,7 @@ struct RemoteFilesView: View {
                 }
                 .overlay {
                     if model.listedLocation != nil, model.shownItems.isEmpty {
-                        Text("This folder is empty").aomText(AOMFont.callout, AOMColor.textGuide)
+                        Text(model.listingIncomplete ? "No entries could be verified" : "This folder is empty").aomText(AOMFont.callout, AOMColor.textGuide)
                     }
                 }
             }

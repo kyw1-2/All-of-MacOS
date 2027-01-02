@@ -178,24 +178,17 @@ enum RemoteTransfer {
     /// What is in the folder now; nil where a server takes files and shows
     /// none. 9.6.2: that passed for an empty folder.
     static func items(in folder: String, client: any RemoteClient) async throws -> [RemoteItem]? {
-        var items: [RemoteItem] = []
         var listing: RemoteDirectoryListing?
         do {
-            try await retrying {
-                if let s3 = client as? S3Client {
-                    listing = try await s3.listDirectory(folder)
-                } else {
-                    items = try await client.list(folder)
-                }
-            }
+            try await retrying { listing = try await client.listDirectory(folder) }
         } catch {
             guard !(error is CancellationError), !RemoteError.isOutOfReach(error), !RemoteError.mayPass(error) else { throw error }
             // A folder that isn't there yet holds nothing.
             if case RemoteError.notFound = error { return [] }
             return nil
         }
-        if let listing { return uploadListing(listing) }
-        return items
+        guard let listing else { return nil }
+        return uploadListing(listing)
     }
 
     /// S3 can return a truncated page without a continuation token. A missing
@@ -203,7 +196,7 @@ enum RemoteTransfer {
     /// upload asks as it does where a server shows nothing. A key with a name
     /// no file here can have stops nothing.
     static func uploadListing(_ listing: RemoteDirectoryListing) -> [RemoteItem]? {
-        listing.isCut ? nil : listing.items
+        listing.isCut || listing.mayHideAddressableItems ? nil : listing.items
     }
 
     /// Pure: a server may take "Report.pdf" and "report.pdf" for one file, and

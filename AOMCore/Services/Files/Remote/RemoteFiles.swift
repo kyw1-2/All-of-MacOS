@@ -118,6 +118,9 @@ public protocol RemoteClient: Sendable {
     func list(_ path: String) async throws -> [RemoteItem]
     /// One level, each row checked to be a child of the folder.
     func listDirectory(_ path: String) async throws -> RemoteDirectoryListing
+    /// The human browser may show entries that cannot be used to infer sync
+    /// absences (such as SFTP links), but retains the evidence of uncertainty.
+    func browseDirectory(_ path: String) async throws -> RemoteDirectoryListing
     /// Every file under `path`, keyed by its path relative to it. `found`: how
     /// many there are so far.
     func listRecursively(_ path: String, limit: Int, found: (Int) -> Void) async throws -> RemoteListing
@@ -143,12 +146,18 @@ public struct RemoteDirectoryListing: Sendable {
     /// The server had more than it gave. `complete` is false for a name that
     /// was left out too, and that name can't be one a file here would take.
     public let isCut: Bool
+    /// Some omitted rows may still occupy valid child names (e.g. conflicting
+    /// metadata, a DAV property failure or an SFTP link). Missing names in
+    /// such a listing do not authorize an unconditional upload.
+    public let mayHideAddressableItems: Bool
 
-    public init(items: [RemoteItem] = [], skippedUnsafeCount: Int = 0, complete: Bool = true) {
+    public init(items: [RemoteItem] = [], skippedUnsafeCount: Int = 0, complete: Bool = true,
+                mayHideAddressableItems: Bool = false) {
         isCut = !complete
         self.items = items
         self.skippedUnsafeCount = skippedUnsafeCount
-        self.complete = complete && skippedUnsafeCount == 0
+        self.mayHideAddressableItems = mayHideAddressableItems
+        self.complete = complete && skippedUnsafeCount == 0 && !mayHideAddressableItems
     }
 
     func checked(in folder: String) -> Self {
@@ -180,7 +189,8 @@ public struct RemoteDirectoryListing: Sendable {
             accepted[checked.path] = checked
         }
         return Self(items: accepted.values.sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) },
-                    skippedUnsafeCount: skipped, complete: complete || (!isCut && skippedUnsafeCount > 0))
+                    skippedUnsafeCount: skipped, complete: !isCut && (complete || skippedUnsafeCount > 0 || mayHideAddressableItems),
+                    mayHideAddressableItems: mayHideAddressableItems || !ambiguous.isEmpty)
     }
 }
 
@@ -194,6 +204,10 @@ public struct RemoteListing: Sendable {
 }
 
 extension RemoteClient {
+    public func browseDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        try await listDirectory(path)
+    }
+
     public func listDirectory(_ path: String) async throws -> RemoteDirectoryListing {
         guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
         return RemoteDirectoryListing(items: try await list(folder)).checked(in: folder)
@@ -557,9 +571,11 @@ public enum WebDAVParser {
         func isSelf(_ item: RemoteItem) -> Bool { item.isFolder && item.path.utf8.elementsEqual(folder.utf8) }
         // A successful HTTP response is not an authoritative Depth:1 listing
         // if it doesn't describe the actual requested collection itself.
-        page.complete = page.complete && page.items.contains(where: isSelf)
+        let sawCollection = page.items.contains(where: isSelf)
         page.items.removeAll(where: isSelf)
-        return page.checked(in: folder)
+        return RemoteDirectoryListing(items: page.items, skippedUnsafeCount: page.skippedUnsafeCount,
+                                      complete: !page.isCut && sawCollection,
+                                      mayHideAddressableItems: page.mayHideAddressableItems).checked(in: folder)
     }
 
     /// Split the encoded DAV path first; decoding a segment may never create
@@ -615,7 +631,7 @@ public enum WebDAVParser {
             return RemoteItem(path: path, name: name, isFolder: properties.isCollection == true, size: properties.length ?? 0,
                               modified: properties.modified.flatMap(httpDate))
         }
-        return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped)
+        return RemoteDirectoryListing(items: items, skippedUnsafeCount: skipped, mayHideAddressableItems: skipped > 0)
     }
 
     /// Why, in the server's own words: the message in its XML (Nextcloud,
@@ -1197,6 +1213,15 @@ public struct SFTPClient: RemoteClient {
         return SFTPListParser.syncListing(try await directoryText(folder), in: folder)
     }
 
+    public func browseDirectory(_ path: String) async throws -> RemoteDirectoryListing {
+        guard let folder = RemotePath.canonicalFolder(path) else { throw RemoteError.invalidPath }
+        let output = try await directoryText(folder)
+        let strict = SFTPListParser.syncListing(output, in: folder)
+        return RemoteDirectoryListing(items: SFTPListParser.items(output, in: folder),
+                                      skippedUnsafeCount: strict.skippedUnsafeCount, complete: !strict.isCut,
+                                      mayHideAddressableItems: strict.mayHideAddressableItems).checked(in: folder)
+    }
+
     private func directoryText(_ path: String) async throws -> String {
         let argument = try Self.quoteAbsolutePath(path, allowsFolderSuffix: true, allowsRoot: true)
         let output: String
@@ -1359,7 +1384,8 @@ public enum SFTPListParser {
             else { skipped += 1; continue }
             result.append(RemoteItem(path: prefix + leaf, name: leaf, isFolder: kind == "d", size: size, modified: modified))
         }
-        return RemoteDirectoryListing(items: result, skippedUnsafeCount: skipped, complete: sawSelf || !result.isEmpty).checked(in: root)
+        return RemoteDirectoryListing(items: result, skippedUnsafeCount: skipped, complete: sawSelf || !result.isEmpty,
+                                      mayHideAddressableItems: skipped > 0).checked(in: root)
     }
 
     /// "Nov 28 12:00" (this year, or last year if that is in the future) or "Nov 28 2025".
