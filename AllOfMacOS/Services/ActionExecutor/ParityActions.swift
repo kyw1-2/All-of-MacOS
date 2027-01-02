@@ -121,11 +121,8 @@ enum ParityActions {
         // Clipboard
         case .pasteClipboardItem: pasteHistoryItem(p, completion)
         case .transformClipboardText:
-            let pasteboard = NSPasteboard.general
-            guard let transform = TextTransform(rawValue: p.textTransform ?? ""),
-                  let text = pasteboard.string(forType: .string) else { log("The clipboard holds no text"); completion(false); return }
-            pasteboard.clearContents()
-            completion(pasteboard.setString(transform.apply(text), forType: .string))
+            guard let transform = TextTransform(rawValue: p.textTransform ?? "") else { completion(false); return }
+            completion(transformClipboard(.general, using: transform, isCancelled: isCancelled))
         case .saveClipboard:
             PasteboardSnapshot.capture(.general) { copy in
                 guard let copy else { log("The clipboard changed while it was being saved"); completion(false); return }
@@ -393,6 +390,22 @@ enum ParityActions {
     }
 
     // MARK: Clipboard
+
+    @MainActor
+    static func transformClipboard(_ board: NSPasteboard, using transform: TextTransform,
+                                   isCancelled: () -> Bool = { false }) -> Bool {
+        let version = board.changeCount
+        guard let text = board.string(forType: .string) else { log("The clipboard holds no text"); return false }
+        let result = transform.apply(text)
+        let expiry = PasteboardSnapshot.expiryType
+        var entry = [NSPasteboard.PasteboardType.string.rawValue: Data(result.utf8)]
+        if AOMPasteboardPrivacy.isMarkedPrivate(board) {
+            entry = PasteboardSnapshot.privateText(result)
+            entry[expiry] = board.data(forType: NSPasteboard.PasteboardType(expiry))
+        }
+        guard !isCancelled(), version == board.changeCount else { return false }
+        return PasteboardSnapshot(items: [entry]).restore(to: board)
+    }
 
     @MainActor
     private static func pasteHistoryItem(_ p: ActionParameters, _ completion: @escaping (Bool) -> Void) {
