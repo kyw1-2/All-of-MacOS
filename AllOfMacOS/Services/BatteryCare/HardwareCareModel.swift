@@ -170,6 +170,9 @@ final class HardwareCareModel: ObservableObject {
         if let state = reading.state {
             let limit = state.enabled ? state.percent : nil
             if nativeLimit != limit { nativeLimit = limit }
+            // Top Up owns only the temporary Off state, not a limit chosen
+            // later in System Settings (including while AOM was closed).
+            if state.enabled, !busy, topUpRestore != nil { setTopUpRestore(nil) }
         }
         if !busy, helperBattery == .off {
             let next: BatteryCareMode = reading.state?.enabled == true && reading.state?.percent == 80 ? .limit80 : .off
@@ -356,9 +359,12 @@ final class HardwareCareModel: ObservableObject {
             // 7.27: the message once the limit is really back (it was set at
             // once and then replaced by setLimit's own message).
             let note = percent >= 100 ? "Topped up to 100%; the \(restore)% limit is back" : "Unplugged; the \(restore)% limit is back"
-            setLimit(restore, endingTopUp: true) { [weak self] result in
+            changeLimit(restore, operation: .restore) { [weak self] result in
                 guard let self else { return }
-                guard self.topUpRestore != nil else { self.message = note; return }
+                guard self.topUpRestore != nil else {
+                    if self.nativeLimit == restore { self.message = note }
+                    return
+                }
                 guard !self.restoreRetry.refused(at: Date()) else { return }
                 // Asked often enough: the Top Up ends without its limit, and says so.
                 self.setTopUpRestore(nil)
@@ -381,18 +387,38 @@ final class HardwareCareModel: ObservableObject {
 
     /// The native macOS limit (80–100 %), or off with nil. `done` gets the
     /// result as shown to the user, once macOS has confirmed (or refused) it.
-    func setLimit(_ percent: Int?, endingTopUp: Bool = true, done: ((String) -> Void)? = nil) {
+    func setLimit(_ percent: Int?, done: ((String) -> Void)? = nil) {
+        changeLimit(percent, operation: .manual, done: done)
+    }
+
+    private enum LimitOperation: Sendable {
+        case manual, topUp(previous: Int), restore
+    }
+
+    private func changeLimit(_ percent: Int?, operation: LimitOperation, done: ((String) -> Void)?) {
         guard !PresetManager.isUIPreview, !PresetManager.isRunningTests else { done?("Not available in previews"); return }
-        guard !busy else { done?("Another battery change is still running"); return }
+        guard !busy, !terminating else { done?("Another battery change is still running"); return }
         let asked = percent.map { "\($0)%" } ?? "Off"
         pendingNativeLimit = asked
         refusedNativeLimit = nil
         busy = true
+        if case .topUp(let previous) = operation { setTopUpRestore(previous) }
         worker.async {
             if !self.nativeChecked { self.native = NativeChargeLimit(); self.nativeChecked = true }
             let result = Result { () throws -> NativeChargeLimit.State in
                 guard let native = self.native else {
                     throw HardwareControlError.unavailable("This Mac's macOS has no native charge limit (macOS 26.4 or later)")
+                }
+                switch operation {
+                case .manual: break
+                case .topUp(let previous):
+                    let live = try native.state()
+                    guard live.enabled, live.percent == previous else {
+                        throw HardwareControlError.unavailable("The charge limit changed. Check it before topping up.")
+                    }
+                case .restore:
+                    let live = try native.state()
+                    if live.enabled { return live }
                 }
                 return try percent.map(native.setLimit) ?? native.disableLimit()
             }
@@ -402,10 +428,14 @@ final class HardwareCareModel: ObservableObject {
                 case .success(let state):
                     // 7.1: the Top Up ends once the limit is really back; a
                     // failed restore keeps it, to be tried again (`restoreRetry`).
-                    if endingTopUp { self.setTopUpRestore(nil) }
+                    if case .topUp(let previous) = operation {
+                        self.message = "Topping up to 100%; \(previous)% comes back when full or unplugged"
+                    } else {
+                        self.setTopUpRestore(nil)
+                        self.message = state.enabled ? "Charging stops at \(state.percent)% (macOS's own limit)" : "Charge limit off"
+                    }
                     self.nativeLimit = state.enabled ? state.percent : nil
                     self.battery = state.enabled && state.percent == 80 ? .limit80 : .off
-                    self.message = state.enabled ? "Charging stops at \(state.percent)% (macOS's own limit)" : "Charge limit off"
                 case .failure(let error):
                     self.message = error.localizedDescription
                     self.refusedNativeLimit = asked
@@ -415,6 +445,7 @@ final class HardwareCareModel: ObservableObject {
                 // What was refused changed nothing. 9.2: reading again at once
                 // had a refused restore asked for again without a pause.
                 if case .success = result { self.sampleNow([.battery, .limit]) }
+                else if case .topUp = operation { self.sampleNow(.limit) }
             }
         }
     }
@@ -442,14 +473,9 @@ final class HardwareCareModel: ObservableObject {
 
     /// Charge to 100 % once, then put the limit back.
     func topUp(done: ((String) -> Void)? = nil) {
+        guard topUpRestore == nil else { done?("Top Up is already running"); return }
         guard let limit = nativeLimit else { message = "No limit is set, so the battery already charges to 100%"; done?(message); return }
-        setTopUpRestore(limit)
-        setLimit(nil, endingTopUp: false) { [weak self] result in
-            guard let self else { return }
-            guard self.nativeLimit == nil else { self.setTopUpRestore(nil); done?(result); return }
-            self.message = "Topping up to 100%; \(limit)% comes back when full or unplugged"
-            done?(self.message)
-        }
+        changeLimit(nil, operation: .topUp(previous: limit), done: done)
     }
 
     private func setTopUpRestore(_ value: Int?) {
