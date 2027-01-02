@@ -74,20 +74,34 @@ enum ShareMetadataReview {
         }
     }
 
+    /// Guard the actual open/read as well as the preflight. A cloud provider
+    /// can evict the file between metadata and opening the descriptor.
+    private static func localOnly<T>(_ body: () throws -> T) throws -> T {
+        let prior = getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+        guard prior >= 0, setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
+                                       IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0 else {
+            throw Failure.refused("Could not disable cloud materialization.")
+        }
+        defer { _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD, prior) }
+        return try body()
+    }
+
     static func inspect(_ item: SubmissionCheck.Item, mounts: SubmissionInspector.Mounts) -> Entry {
         do {
-            try Task.checkCancellation()
-            // The shelf itself does not hydrate remote/cloud files; neither does this action.
-            guard UTType(filenameExtension: item.url.pathExtension)?.conforms(to: .image) == true else {
-                throw Failure.refused("Not a supported static image; its contents and metadata are not inspected.")
+            return try localOnly {
+                try Task.checkCancellation()
+                // The shelf itself does not hydrate remote/cloud files; neither does this action.
+                guard UTType(filenameExtension: item.url.pathExtension)?.conforms(to: .image) == true else {
+                    throw Failure.refused("Not a supported static image; its contents and metadata are not inspected.")
+                }
+                guard SubmissionInspector.look(item.url, mounts).mark != nil,
+                      let stamp = Stamp.at(item.url), stamp.kind == S_IFREG else {
+                    throw Failure.refused("File unavailable, online-only, on a server or not a regular local file.")
+                }
+                let data = try read(item.url, expected: stamp)
+                let (_, facts) = try source(data)
+                return Entry(item: item, stamp: stamp, facts: facts, problem: nil)
             }
-            guard SubmissionInspector.look(item.url, mounts).mark != nil,
-                  let stamp = Stamp.at(item.url), stamp.kind == S_IFREG else {
-                throw Failure.refused("File unavailable, online-only, on a server or not a regular local file.")
-            }
-            let data = try read(item.url, expected: stamp)
-            let (_, facts) = try source(data)
-            return Entry(item: item, stamp: stamp, facts: facts, problem: nil)
         } catch {
             return Entry(item: item, stamp: nil, facts: nil, problem: error.localizedDescription)
         }
@@ -137,8 +151,17 @@ enum ShareMetadataReview {
             }
         }
         collect(raw, depth: 0)
+        // Root metadata tags include XMP information not necessarily reflected
+        // in the ordinary property dictionaries. Keep names only, never values.
+        if let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil),
+           let tags = CGImageMetadataCopyTags(metadata) as? [CGImageMetadataTag] {
+            for tag in tags {
+                if let name = CGImageMetadataTagCopyName(tag) { keys.insert((name as String).lowercased()) }
+                if let namespace = CGImageMetadataTagCopyNamespace(tag) { keys.insert((namespace as String).lowercased()) }
+            }
+        }
         let gps = keys.contains { $0 == "{gps}" || $0.hasPrefix("gps") }
-        let time = keys.contains { $0.contains("datetime") || $0 == "creationtime" || $0 == "modificationtime" }
+        let time = keys.contains { $0.contains("datetime") || ["creationtime", "modificationtime", "createdate", "modifydate", "metadatadate"].contains($0) }
         let device = keys.contains { ["make", "model", "serialnumber", "bodyserialnumber", "lensserialnumber", "lensmodel", "lensmake", "cameramodel"].contains($0) }
         let other = keys.contains { $0.contains("makernote") || $0.contains("iptc") || $0.contains("xmp") || $0 == "artist" || $0 == "copyright" || $0 == "description" || $0 == "usercomment" }
         return (source, Facts(width: width, height: height, type: type as String, gps: gps, time: time, device: device, otherMetadata: other))
@@ -190,15 +213,17 @@ enum ShareMetadataReview {
     /// Different source file versions never share a review. The destination is
     /// a pinned directory and existing names are never replaced.
     static func prepare(_ entry: Entry, folder: URL, destination: Stamp) throws -> Output {
-        guard entry.eligible, let stamp = entry.stamp,
-              SubmissionInspector.look(entry.item.url, .now()).mark != nil else {
-            throw Failure.refused("The reviewed source is no longer available.")
-        }
-        let data = try read(entry.item.url, expected: stamp)
-        let image = try raster(data)
-        let png = try self.png(image)
-        return try publish(png, image: image, name: entry.item.name, folder: folder, destination: destination) {
-            Stamp.at(entry.item.url) == stamp
+        try localOnly {
+            guard entry.eligible, let stamp = entry.stamp,
+                  SubmissionInspector.look(entry.item.url, .now()).mark != nil else {
+                throw Failure.refused("The reviewed source is no longer available.")
+            }
+            let data = try read(entry.item.url, expected: stamp)
+            let image = try raster(data)
+            let png = try self.png(image)
+            return try publish(png, image: image, name: entry.item.name, folder: folder, destination: destination) {
+                Stamp.at(entry.item.url) == stamp
+            }
         }
     }
 
