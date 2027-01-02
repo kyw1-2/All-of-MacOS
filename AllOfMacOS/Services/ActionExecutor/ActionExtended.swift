@@ -314,8 +314,10 @@ enum ExtendedActions {
         down.timestamp = DispatchTime.now().uptimeNanoseconds
         guard SyntheticInput.post(down, tap: .cghidEventTap) else { release(false); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            // The pressed window of a slow app may not be in front yet: it is
+            // held, and goes along all the same.
             guard !isCancelled(), !ScreenLock.isLocked, target.isCurrent,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid,
+                  supplied != nil || NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid,
                   SyntheticInput.key(key.keyCode, flags: key.flags, tap: .cghidEventTap) else {
                 release(false); return
             }
@@ -478,8 +480,10 @@ enum ExtendedActions {
 
     private static func runScript(kind: String, source: String, timeout: Double, owner: UUID?, _ completion: @escaping (Bool) -> Void) {
         guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { log("Script is empty"); completion(false); return }
-        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout, owner: owner) { code, _, timedOut in
+        ScriptRunnerClient.shared.run(kind: kind, source: source, timeout: timeout, owner: owner) { code, output, timedOut in
             log(timedOut ? "Script timed out" : "Script completed (exit \(code))", error: code != 0 || timedOut)
+            // Why a shortcut failed, unless it holds a key.
+            if code != 0, !output.isEmpty, !ClipboardSecretScanner.containsAISecret(inText: output) { log(String(output.prefix(300))) }
             completion(code == 0 && !timedOut)
         }
     }
