@@ -147,7 +147,7 @@ struct PasteboardSnapshot: Equatable {
             // Many apps offer a type that they then don't deliver (Office,
             // some browsers): the rest is worth keeping, as before.
             let copy = read(board, limit: limit)
-            AOMMain.async { then(pasteboard.changeCount == change ? copy : nil) }
+            AOMMain.async { then(NSPasteboard(name: name).changeCount == change ? copy : nil) }
         }
     }
 

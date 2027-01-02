@@ -234,7 +234,10 @@ final class ClipboardMCPServer {
     ///   `write` into SIGPIPE, whose default action terminated all of AOM
     ///   (audit F02). The socket carries SO_NOSIGPIPE, as Apple recommends for
     ///   BSD sockets, so EPIPE just closes this one connection.
-    final class Connection {
+    ///
+    /// Unchecked: each property belongs to `queue` or to the main actor, as
+    /// marked below, and is touched only there.
+    final class Connection: @unchecked Sendable {
         let fd: Int32
         private let queue: DispatchQueue
         private let readSource: DispatchSourceRead
@@ -248,8 +251,8 @@ final class ClipboardMCPServer {
         /// output waits for the socket to become writable.
         private var writeSuspended = true
         private var shutDown = false
-        private var started = false
         // Main-actor state.
+        private var started = false
         private var closed = false
         private var batch: Task<Void, Never>?
         var toolID: UUID?
