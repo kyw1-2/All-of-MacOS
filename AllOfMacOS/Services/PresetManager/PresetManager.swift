@@ -485,7 +485,8 @@ class PresetManager {
     /// Whether a settings file holds exactly the settings of now: the same
     /// values and the same ones unset.
     static func settingsMatch(_ saved: SettingsSnapshot, _ current: CurrentSettings) -> Bool {
-        saved.format >= 2 && Set(saved.unsetKeys) == Set(current.unset)
+        saved.format == settingsFormat && Set(saved.families) == Set(backedUpSettingPrefixes)
+            && Set(saved.unsetKeys) == Set(current.unset)
             && NSDictionary(dictionary: saved.values).isEqual(to: current.values)
     }
 
@@ -603,9 +604,14 @@ class PresetManager {
                 as? [String: Any] else { return nil }
         let format = dict[backupFormatKey] as? Int ?? 0
         let values = dict.filter { isBackedUpSetting($0.key) }
-        // Format 1 and the 3.3.0 file do not say what was unset.
-        let unset = format >= 2 ? (dict[backupUnsetKeysKey] as? [String] ?? []).filter(isBackedUpSetting) : []
-        let families = format >= 2 ? (dict[backupFamiliesKey] as? [String] ?? []).filter(backedUpSettingPrefixes.contains) : []
+        // Only a known format can declare a whole family complete. An older
+        // or newer file can still supply individual settings without erasing
+        // unlisted ones. A value always wins over a conflicting unset marker.
+        let complete = format == settingsFormat
+        let unset = complete ? (dict[backupUnsetKeysKey] as? [String] ?? []).filter {
+            isBackedUpSetting($0) && values[$0] == nil
+        } : []
+        let families = complete ? (dict[backupFamiliesKey] as? [String] ?? []).filter(backedUpSettingPrefixes.contains) : []
         return SettingsSnapshot(values: values, unsetKeys: unset, families: families, format: format,
                                 madeBy: dict[backupAppVersionKey] as? String)
     }
@@ -624,8 +630,8 @@ class PresetManager {
         var changedAreas: [String] = []
         /// "3.3.1 (2026102802)" for backups written by 3.3.1 or later.
         var madeBy: String?
-        /// The file does not say which settings were unset (written before
-        /// format 2): settings it does not hold keep their current values.
+        /// The file has no recognized unset list: settings it does not hold
+        /// keep their current values.
         var partialSettings = false
 
         var summary: String {
@@ -663,7 +669,7 @@ class PresetManager {
             if let settings {
                 preview.hasSettings = true
                 preview.madeBy = settings.madeBy
-                preview.partialSettings = settings.format < PresetManager.settingsFormat
+                preview.partialSettings = settings.format != PresetManager.settingsFormat
                 let changes = settings.changes(against: defaults)
                 preview.changedSettings = changes.count
                 preview.changedAreas = Array(Set(changes.map(PresetManager.settingArea))).sorted()
@@ -674,6 +680,7 @@ class PresetManager {
 
     static func prepareRestore(of url: URL, readSidecar: Bool = true) throws -> PreparedRestore {
         let preset = try decodePresetFile(url, isOwn: true)
+        _ = try verifiedMasterData(preset)
         let sidecar = settingsURL(forBackup: url)
         var settings: SettingsSnapshot?
         if readSidecar,
@@ -881,15 +888,20 @@ class PresetManager {
         return persistError
     }
 
+    // A compact import can fit the reader's limit but exceed it once the
+    // master includes indentation and defaults omitted by an older version.
+    // Check the actual master representation before replacing either copy.
+    private static func verifiedMasterData(_ preset: Preset) throws -> Data {
+        let data = try PresetCodec.encode(preset)
+        // A half-typed pattern can be saved even though it cannot run yet.
+        _ = try PresetCodec.decode(data, isOwn: true)
+        return data
+    }
+
     private func persist(_ preset: Preset, createBackup: Bool) {
         do {
             guard !masterWritesBlocked else { throw PresetWriteBlocked() }
-            let data = try PresetCodec.encode(preset)
-            // 9.4: its own file. One step that can't run as it is (a variable
-            // called "점수", half a pattern) had the whole save refused, and
-            // every change after it was gone at the next launch. Reading,
-            // backups and a restore take the same: they change together.
-            _ = try PresetCodec.decode(data, isOwn: true)
+            let data = try Self.verifiedMasterData(preset)
             try data.write(to: masterPresetURL, options: .atomic)
             trackpadStore?.saveAsync(preset, verified: data)
             if createBackup {
@@ -962,7 +974,9 @@ class PresetManager {
     }
 
     func importPreset(from url: URL) throws -> Preset {
-        try Self.decodePresetFile(url)
+        let preset = try Self.decodePresetFile(url)
+        _ = try Self.verifiedMasterData(preset)
+        return preset
     }
 
     /// The confirmation must not accept a larger file than Restore can open.
@@ -980,7 +994,7 @@ class PresetManager {
     @discardableResult
     func snapshotBeforeReplacing(_ preset: Preset, reason: String, directory: URL = PresetManager.backupDirectory,
                                  settings defaults: UserDefaults = .standard, protecting: URL? = nil) -> URL? {
-        guard let data = try? PresetCodec.encode(preset) else { return nil }
+        guard let data = try? Self.verifiedMasterData(preset) else { return nil }
         return Self.saveBackup(data: data, reason: reason, directory: directory, settings: defaults, protecting: protecting)
     }
 }

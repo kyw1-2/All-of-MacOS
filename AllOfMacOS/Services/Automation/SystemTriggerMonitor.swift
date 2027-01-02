@@ -12,14 +12,17 @@ struct ScheduleMemory {
     /// does. The time of day alone would suppress every later day.
     private var ranAt: [UUID: Int] = [:]
     private var counts: [UUID: (minutes: Int, since: Date)] = [:]
+    private var activeIntervals = Set<UUID>()
 
     /// The automations registered now that run every so many minutes. One that
     /// is new, changed, or was due while AOM was off counts from now.
     mutating func adopt(_ intervals: [UUID: Int], now: Date) {
         for (id, minutes) in intervals {
-            if let count = counts[id], count.minutes == minutes, now.timeIntervalSince(count.since) < Double(minutes + 1) * 60 { continue }
+            if let count = counts[id], count.minutes == minutes, now >= count.since,
+               activeIntervals.contains(id) || now.timeIntervalSince(count.since) < (Double(minutes) + 1) * 60 { continue }
             counts[id] = (minutes, now)
         }
+        activeIntervals = Set(intervals.keys)
         counts = counts.filter { intervals[$0.key] != nil || now.timeIntervalSince($0.value.since) < 86_400 }
     }
 
@@ -32,7 +35,7 @@ struct ScheduleMemory {
 
     mutating func runs(_ id: UUID, every minutes: Int, now: Date) -> Bool {
         guard minutes > 0 else { return false }
-        guard let count = counts[id] else { counts[id] = (minutes, now); return false }
+        guard let count = counts[id], now >= count.since else { counts[id] = (minutes, now); return false }
         guard now.timeIntervalSince(count.since) >= Double(minutes) * 60 else { return false }
         counts[id] = (minutes, now)
         return true
@@ -43,6 +46,8 @@ struct ScheduleMemory {
     struct Seen: Codable, Equatable {
         var time: String
         var since: Date
+        /// The local day already accounted for, even after a zone change or relaunch.
+        var scheduledDay: Int?
     }
     var seen: [UUID: Seen] = [:]
 
@@ -56,14 +61,25 @@ struct ScheduleMemory {
         }
     }
 
-    mutating func ran(_ id: UUID, now: Date) { seen[id]?.since = now }
+    mutating func ran(_ id: UUID, now: Date, day: Int? = nil) {
+        seen[id]?.since = now
+        seen[id]?.scheduledDay = day
+    }
 
     /// The time that passed unseen before this minute. It is told of once,
     /// however many there were.
     mutating func missed(_ id: UUID, _ kind: SystemTriggerKind, now: Date, calendar: Calendar = .current) -> Date? {
-        guard let since = seen[id]?.since, let due = next(id, kind, after: since, calendar: calendar),
+        guard let previous = seen[id], var due = next(id, kind, after: previous.since, calendar: calendar),
               let minute = calendar.dateInterval(of: .minute, for: now)?.start, due < minute else { return nil }
-        seen[id]?.since = now
+        // Moving west can make the same local 09:00 appear after the absolute
+        // checkpoint. Skip that occurrence, not a later day slept through.
+        if let day = previous.scheduledDay, day == calendar.ordinality(of: .day, in: .era, for: due) {
+            guard let end = calendar.dateInterval(of: .day, for: due)?.end,
+                  let following = next(id, kind, after: end.addingTimeInterval(-1), calendar: calendar),
+                  following < minute else { return nil }
+            due = following
+        }
+        ran(id, now: now, day: calendar.ordinality(of: .day, in: .era, for: due))
         return due
     }
 
@@ -107,7 +123,10 @@ struct ScheduleMemory {
 
     private func counted(_ id: UUID, _ minutes: Int, after now: Date) -> Date? {
         guard minutes > 0 else { return nil }
-        return max(now, (counts[id]?.since ?? now).addingTimeInterval(Double(minutes) * 60))
+        let since = min(counts[id]?.since ?? now, now)
+        let due = since.addingTimeInterval(Double(minutes) * 60)
+        guard due <= Date.distantFuture else { return nil }
+        return max(now, due)
     }
 }
 
@@ -356,6 +375,7 @@ final class SystemTriggerMonitor {
     func unregisterAll() {
         lateRuns.removeAll()
         stopSources()
+        schedule.adopt([:], now: Date())
         followSchedule()
     }
 
@@ -401,17 +421,16 @@ final class SystemTriggerMonitor {
                     self?.lookAtClock()
                 }))
             }
-            lookAtClock()
-        } else if let timer, timer.fireDate <= Date() {
-            lookAtClock()
-        } else {
-            planNextLook()
         }
+        // A newly registered rule may be due in the current minute even if
+        // another rule already has a timer for later.
+        lookAtClock()
     }
 
     private func lookAtClock() {
-        tick()
-        planNextLook()
+        let now = Date()
+        tick(now: now)
+        planNextLook(now: now)
     }
 
     /// 9.2 (re-review 08-18): one timer, for the next time anything is due. It
@@ -427,30 +446,38 @@ final class SystemTriggerMonitor {
     }
 
     /// Evaluates the clock against every scheduled entry.
-    func tick(now: Date = Date()) {
-        let calendar = Calendar.current
+    func tick(now: Date = Date(), calendar: Calendar = .current) {
         let components = calendar.dateComponents([.hour, .minute, .weekday, .year, .day], from: now)
         guard let hour = components.hour, let minute = components.minute,
               let weekday = components.weekday else { return }
-        let minuteStamp = hour * 60 + minute
+        let start = calendar.dateInterval(of: .minute, for: now)?.start ?? now
+        let before = start.addingTimeInterval(-1)
+        let jumpedForward = calendar.timeZone.secondsFromGMT(for: start) > calendar.timeZone.secondsFromGMT(for: before)
         // A day-scoped stamp so "09:00" on one day is distinct from "09:00" on
         // the next, while still collapsing repeat ticks within one minute.
         let dayStamp = calendar.ordinality(of: .day, in: .era, for: now) ?? 0
 
         for entry in entries {
             switch entry.kind {
-            case .daily(let h, let m):
-                guard h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { makeUp(entry, now: now); continue }
-                schedule.ran(entry.id, now: now)
-                fire(entry, reason: "daily \(String(format: "%02d:%02d", h, m))")
-
-            case .weekly(let days, let h, let m):
-                guard days.contains(weekday), h == hour, m == minute, schedule.runs(entry.id, at: dayStamp * 1440 + minuteStamp) else { makeUp(entry, now: now); continue }
-                schedule.ran(entry.id, now: now)
-                fire(entry, reason: "weekly")
+            case .daily(let h, let m), .weekly(_, let h, let m):
+                let weekly: Bool
+                if case .weekly(let days, _, _) = entry.kind {
+                    guard days.contains(weekday) else { makeUp(entry, now: now, calendar: calendar); continue }
+                    weekly = true
+                } else { weekly = false }
+                // The timer uses .nextTime for a nonexistent spring-forward
+                // minute. Accept exactly that same minute when the timer fires.
+                guard (h == hour && m == minute) || (jumpedForward && schedule.next(entry.id, entry.kind, after: before, calendar: calendar) == start) else {
+                    makeUp(entry, now: now, calendar: calendar); continue
+                }
+                guard schedule.seen[entry.id]?.scheduledDay != dayStamp,
+                      schedule.runs(entry.id, at: dayStamp * 1440 + h * 60 + m) else { continue }
+                lateRuns.removeValue(forKey: entry.id)
+                schedule.ran(entry.id, now: now, day: dayStamp)
+                fire(entry, reason: weekly ? "weekly" : "daily \(String(format: "%02d:%02d", h, m))")
 
             case .everyMinutes(let interval), .everyMinutesInWindow(let interval, _):
-                if case .everyMinutesInWindow(_, let window) = entry.kind, !window.contains(now) { continue }
+                if case .everyMinutesInWindow(_, let window) = entry.kind, !window.contains(now, calendar: calendar) { continue }
                 guard schedule.runs(entry.id, every: interval, now: now) else { continue }
                 fire(entry, reason: "every \(interval)m")
 
@@ -462,8 +489,8 @@ final class SystemTriggerMonitor {
     }
 
     /// 9.5: runs an automation whose time passed while nobody looked.
-    private func makeUp(_ entry: Entry, now: Date) {
-        guard entry.runsLate, let due = schedule.missed(entry.id, entry.kind, now: now) else { return }
+    private func makeUp(_ entry: Entry, now: Date, calendar: Calendar) {
+        guard entry.runsLate, let due = schedule.missed(entry.id, entry.kind, now: now, calendar: calendar) else { return }
         let run = LateRun(entry: entry, group: group(for: entry))
         lateRuns[entry.id] = run
         scheduler(Self.lateDelay) { [weak self] in
