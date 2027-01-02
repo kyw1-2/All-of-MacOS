@@ -147,30 +147,93 @@ public enum WholeFileNames {
         }
     }
 
+    /// Swift String equality is canonical-equivalence, not directory-entry
+    /// equality. Two names can be different hard links to one inode on a
+    /// normalization-sensitive filesystem. Require the original spelling
+    /// and no separate destination spelling before staging an alias rename.
+    static func hasSingleSpelling(_ names: [String], from: String, to: String) -> Bool {
+        let old = Array(from.utf8), wanted = Array(to.utf8)
+        return old != wanted && names.contains { $0.utf8.elementsEqual(old) }
+            && !names.contains { $0.utf8.elementsEqual(wanted) }
+    }
+
+    /// Read directory entry bytes, not normalized NSString/URL paths. Do
+    /// not collect unrelated names, and distinguish EOF from a partial read.
+    private static func diskHasSingleSpelling(_ folder: String, from: String, to: String) throws -> Bool {
+        guard let stream = opendir(folder) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { closedir(stream) }
+        var relevant: [String] = []
+        let old = Array(from.utf8), wanted = Array(to.utf8)
+        while true {
+            errno = 0
+            guard let entry = readdir(stream) else {
+                let code = errno
+                guard code == 0 else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+                break
+            }
+            let length = Int(entry.pointee.d_namlen)
+            withUnsafePointer(to: &entry.pointee.d_name) { pointer in
+                pointer.withMemoryRebound(to: UInt8.self, capacity: length + 1) { bytes in
+                    let name = UnsafeBufferPointer(start: bytes, count: length)
+                    if name.elementsEqual(old) { relevant.append(from) }
+                    else if name.elementsEqual(wanted) { relevant.append(to) }
+                }
+            }
+        }
+        return hasSingleSpelling(relevant, from: from, to: to)
+    }
+
     /// One file or folder.
     public static func repair(_ path: String) -> Outcome {
         guard let name = storedName(path) else { return .failed("it isn't there any more") }
         guard WindowsNames.isInPieces(name) else { return .wasWhole }
         let folder = (path as NSString).deletingLastPathComponent, whole = WindowsNames.whole(name)
         let from = "\(folder)/\(name)", to = "\(folder)/\(whole)"
-        // To most disks both are the same name. One that keeps them apart may
-        // hold another file under the whole one, which a rename would replace.
-        var old = stat(), there = stat()
-        guard lstat(from, &old) == 0 else { return .failed(String(cString: strerror(errno))) }
-        if lstat(to, &there) == 0 {
-            guard old.st_dev == there.st_dev, old.st_ino == there.st_ino else { return .failed("another file already has that name") }
-            guard rename(from, to) == 0 else { return .failed(String(cString: strerror(errno))) }
-        } else {
+        guard let before = AOMFileSlot.stamp(from) else { return .failed("it isn't there any more") }
+        var there = stat()
+        if lstat(to, &there) != 0 {
+            let code = errno
+            guard code == ENOENT else { return .failed(String(cString: strerror(code))) }
+            guard AOMFileSlot.stamp(from) == before else { return .failed("the file changed meanwhile") }
             do { try AOMFileSlot.nameNew(from, to) } catch { return .failed(error.localizedDescription) }
+            return storedName(to).map(WindowsNames.isInPieces) == false ? .renamed : .failed("this disk writes names in pieces")
         }
-        if storedName(to).map(WindowsNames.isInPieces) == false { return .renamed }
-        // One that keeps the old spelling for a file it finds is told in two steps.
-        let between = "\(folder)/.\(UUID().uuidString.prefix(8)).renaming"
-        guard rename(to, between) == 0 else { return .failed(String(cString: strerror(errno))) }
+
+        guard before.device == there.st_dev, before.file == there.st_ino else {
+            return .failed("another file already has that name")
+        }
+        // A normalization-insensitive volume can resolve both names to one
+        // place, but inode equality alone does not prove they are aliases.
+        // A one-link non-directory inode cannot be two directory entries;
+        // skip a full parent scan in the ordinary Downloads watcher path.
+        if there.st_nlink != 1 || before.kind == S_IFDIR {
+            do {
+                guard try diskHasSingleSpelling(folder, from: name, to: whole) else {
+                    return .failed("couldn't prove the two spellings are one name")
+                }
+            } catch { return .failed("couldn't check the other name: \(error.localizedDescription)") }
+        }
+        guard AOMFileSlot.stamp(from) == before, AOMFileSlot.stamp(to) == before else {
+            return .failed("the file changed meanwhile")
+        }
+
+        // Never use a replacing rename, even when the names first looked
+        // equivalent. The target could have gained a different directory
+        // entry after the lookup. The staging name is exclusive too.
+        let betweenName = ".\(UUID().uuidString).renaming"
+        let between = "\(folder)/\(betweenName)"
+        do { try AOMFileSlot.nameNew(from, between) } catch { return .failed(error.localizedDescription) }
+        guard let staged = AOMFileSlot.stamp(between), staged.device == before.device,
+              staged.file == before.file, staged.kind == before.kind else {
+            return .failed("couldn't verify the staged file at “\(betweenName)”; inspect it before moving anything")
+        }
+        guard AOMFileSlot.stamp(between) == staged else {
+            return .failed("the staged file at “\(betweenName)” changed meanwhile")
+        }
         do { try AOMFileSlot.nameNew(between, to) } catch {
             // Its old name back, unless somebody has taken that as well.
-            if (try? AOMFileSlot.nameNew(between, from)) == nil {
-                return .failed("it is in the same folder as “\((between as NSString).lastPathComponent)” now; both of its names were taken")
+            if AOMFileSlot.stamp(between) != staged || (try? AOMFileSlot.nameNew(between, from)) == nil {
+                return .failed("check the same folder for “\(betweenName)”; the original name couldn't be restored safely")
             }
             return .failed(error.localizedDescription)
         }
@@ -191,12 +254,24 @@ public enum WholeFileNames {
         var seen: Int64 = 0
         for item in items {
             var inside: [String] = []
-            if (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
-               let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: nil) {
+            // Walk only a directory leaf, never a symlink to one. An
+            // unreadable subtree is not a complete recursive name repair.
+            if AOMFileSlot.stamp(item.path)?.kind == S_IFDIR {
+                var scanFailed = false
+                let walker = FileManager.default.enumerator(at: item, includingPropertiesForKeys: nil, options: []) { url, error in
+                    scanFailed = true
+                    result.failures.append(AOMJobFailure(url.lastPathComponent, error.localizedDescription))
+                    return false
+                }
+                guard let walker else {
+                    if !scanFailed { result.failures.append(AOMJobFailure(item.lastPathComponent, "couldn't read the folder")) }
+                    continue
+                }
                 for case let url as URL in walker {
                     if isCancelled() { return result }
                     inside.append(url.path)
                 }
+                guard !scanFailed else { continue }
             }
             for path in inside.reversed() + [item.path] {
                 if isCancelled() { return result }
