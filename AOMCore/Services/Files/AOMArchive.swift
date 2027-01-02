@@ -590,7 +590,9 @@ public enum AOMArchive {
             // 9.2: a pool for each chunk, so a large file isn't in memory
             // whole before the next one is read.
             while try autoreleasepool(invoking: { () throws -> Bool in
-                guard let chunk = try handle.read(upToCount: 256 * 1024), !chunk.isEmpty else { return false }
+                // Only as far as it was listed: what a log gets meanwhile doesn't fit the entry.
+                let left = Int64(status.st_size) - supplied
+                guard left > 0, let chunk = try handle.read(upToCount: Int(min(left, 256 * 1024))), !chunk.isEmpty else { return false }
                 if isCancelled() { throw Failure.cancelled }
                 let written = chunk.withUnsafeBytes { archive_write_data(writer, $0.baseAddress, chunk.count) }
                 guard written == chunk.count else { throw Failure.write(errorString(writer)) }

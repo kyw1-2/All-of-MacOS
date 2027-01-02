@@ -248,7 +248,7 @@ final class AgentAccounts: ObservableObject {
                 // Two Codex workspaces can share an address, so theirs are told
                 // apart by the sign-ins; the live watcher knows Codex's own.
                 let twin = self.all.first { $0.id != id && $0.agent == account.agent && $0.email?.lowercased() == own.lowercased()
-                    && !(twins.map { kept in !kept.contains($0.id) } ?? false) }?.title
+                    && twins?.contains($0.id) != false }?.title
                     ?? (agents?.lowercased() == own.lowercased() ? "\(account.agent.name) on this Mac" : nil)
                 if let twin { self.change(id) { $0.problem = "The same account as \(twin). To add another, press Sign In and choose it on the page." } }
             }
