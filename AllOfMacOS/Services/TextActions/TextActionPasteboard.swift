@@ -123,7 +123,7 @@ enum TextActionPasteboard {
             completion(nil, [])
             return
         }
-        func originalFieldStillFocused() -> Bool {
+        @MainActor func originalFieldStillFocused() -> Bool {
             guard !interrupted, canRead(from: app) else { return false }
             guard let focus else { return true }
             let current = AOMAX.focusedElement(timeout: 0.08, pid: app.processIdentifier)
@@ -131,7 +131,7 @@ enum TextActionPasteboard {
         }
         var releaseHistory: (() -> Void)?
         var restoredOriginal = false
-        func finish(_ text: String?, _ types: [String] = [], saved: PasteboardSnapshot? = nil, restore version: Int? = nil) {
+        @MainActor func finish(_ text: String?, _ types: [String] = [], saved: PasteboardSnapshot? = nil, restore version: Int? = nil) {
             guard !finished else { return }
             finished = true
             restoredOriginal = pasteboard.changeCount == original
@@ -169,7 +169,10 @@ enum TextActionPasteboard {
             guard pasteboard.changeCount == original, press(keyC, in: app) else { finish(nil); return }
             let deadline = ProcessInfo.processInfo.systemUptime + 0.6
             var seen: Int?
-            func poll() {
+            // The asynchronous capture completion and every scheduled
+            // poll run on the main actor, including the shared reservation,
+            // interruption flag and exactly-once finish state.
+            @MainActor func poll() {
                 // Once the probe's origin is uncertain, don't read or restore
                 // any clipboard item, even if the original app later returns.
                 guard !interrupted, canRead(from: app) else { finish(nil); return }
