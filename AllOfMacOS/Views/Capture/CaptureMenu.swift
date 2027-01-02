@@ -217,6 +217,7 @@ enum CaptureMenu {
                             shortcut: textShortcuts.shortcut(for: .captureTextToggledLineBreaks)) {
             coordinator.captureText(keepsLineBreaks: !keepsBreaks)
         })
+        menu.addItem(action("Review Text Before Copying…", "text.viewfinder") { coordinator.reviewTextBeforeCopying() })
         menu.addItem(action("Capture Text from Clipboard Image", "doc.on.clipboard",
                             shortcut: textShortcuts.shortcut(for: .captureTextFromClipboard)) {
             coordinator.captureTextFromClipboardImage()

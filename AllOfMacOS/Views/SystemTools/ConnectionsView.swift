@@ -8,7 +8,34 @@ import SwiftUI
 struct ConnectionsView: View {
     @ObservedObject var map: ConnectionMap
     @State private var filter = ""
-    @State private var expanded: Set<Int> = []
+    @State private var expanded: Set<String> = []
+    @ObservedObject private var servers = LocalServersModel.shared
+    @ObservedObject private var traffic = AppTraffic.shared
+    @State private var trafficOwner = UUID()
+    @State private var mode: Mode = .connected
+    @State private var listenerRefresh = 0
+    @State private var visible = false
+    @State private var screenActive = true
+    @State private var identity: ProcessIdentity?
+
+    enum Mode: String, CaseIterable {
+        case connected = "Connected", listening = "Listening", traffic = "Recent Rate"
+    }
+
+    struct ProcessIdentity: Equatable {
+        let pid: Int
+        let started: UInt64
+        func matches(pid: Int, started: UInt64?) -> Bool { self.pid == pid && self.started == started }
+    }
+
+    private var listeningDemand: Bool { visible && screenActive && mode == .listening }
+    private func admits(_ pid: Int, _ started: UInt64?) -> Bool { identity?.matches(pid: pid, started: started) ?? true }
+    private func follow(pid: Int, started: UInt64?, to mode: Mode) {
+        guard let started else { return }
+        identity = ProcessIdentity(pid: pid, started: started)
+        filter = ""
+        self.mode = mode
+    }
 
     @State private var sort = AOMColumnSort<Column>()
 
@@ -29,39 +56,123 @@ struct ConnectionsView: View {
 
     private var shown: [ConnectionMap.ProcessRow] {
         let needle = self.needle.lowercased()
-        guard !needle.isEmpty else { return Self.sorted(map.processes, by: sort) }
+        let candidates = map.processes.filter { admits($0.pid, $0.started) }
+        guard !needle.isEmpty else { return Self.sorted(candidates, by: sort) }
         // 9.16: word by word, the app in one and its address or port in another ("chrome 443").
         let found = HangulLayoutConverter.found(needle) { text in
-            map.processes.filter { process in
-                if PaletteApplications.isCalled(process.name, text) { return true }
+            candidates.filter { process in
+                if PaletteApplications.isCalled(process.name, text) || String(process.pid) == text { return true }
                 let rest = text.split(whereSeparator: \.isWhitespace).map(String.init).filter { !PaletteApplications.isCalled(process.name, $0) }
-                return process.connections.contains { one in rest.allSatisfy { one.remoteHost.contains($0) || one.remotePort == $0 } }
+                return process.connections.contains { one in rest.allSatisfy { one.remoteHost.contains($0) || one.remotePort == $0 || one.local.contains($0) } }
             }
         }
         return Self.sorted(found, by: sort)
     }
 
     var body: some View {
-        let shown = self.shown
         VStack(alignment: .leading, spacing: 10) {
+            Picker("Network View", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+            }.pickerStyle(.segmented).labelsHidden()
             HStack {
-                TextField("Filter by app, address or port", text: $filter).aomSearchBox($filter)
+                TextField(mode == .traffic ? "Filter by app or PID" : "Filter by app, address or port", text: $filter).aomSearchBox($filter)
                 Toggle("Alert on new connections", isOn: Binding(get: { map.watches }, set: { map.setWatching($0) }))
                     .toggleStyle(.switch).controlSize(.small)
             }
-            if let problem = map.problem { Text(problem).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
-            List {
+            if let identity {
+                HStack {
+                    Text("Exact observed process · PID \(identity.pid)").font(AOMFont.caption)
+                    Spacer()
+                    Button("Clear Process Filter") { self.identity = nil }
+                }
+            }
+            switch mode {
+            case .connected:
+                snapshotStatus(at: map.lastRead, problem: map.problem)
+                connectionsList
+                AOMFootnote("Connections are observed by nettop; direction and public exposure are unverified.",
+                            detail: "Peer and local endpoint are shown, including loopback. AOM cannot infer who initiated a connection or whether a port is reachable from the internet. The existing opt-in alert excludes loopback.")
+            case .listening:
+                snapshotStatus(at: servers.lastRead, problem: nil, attemptedOnly: true)
+                listeningList
+                AOMFootnote("TCP listeners visible to this user. A bind is not a reachability test.",
+                            detail: "The kernel may not report processes of other users, protected processes or every open descriptor. No listener observed does not prove the port is closed. Loopback, wildcard and specific addresses describe the observed bind only; firewall and routing are unverified.")
+            case .traffic:
+                snapshotStatus(at: traffic.lastReadAt, problem: traffic.problem)
+                trafficList
+                AOMFootnote("Top measured processes, not traffic by port.",
+                            detail: "The rates are process-wide deltas from matching process identities. Processes whose identity or prior sample could not be established are not counted as measured traffic. AOM does not attribute a process rate to a specific connection. No packet capture or DNS lookup.")
+            }
+        }
+        .padding(14)
+        .frame(minWidth: 580, minHeight: 450)
+        .aomOnWindowVisibilityChange { visible = $0; updateDemand() }
+        .onChange(of: mode) { _, _ in updateDemand() }
+        .onReceive(AOMScreenUse.shared.$isInUse) { active in
+            screenActive = active
+            updateDemand()
+        }
+        .task(id: "\(listeningDemand)-\(listenerRefresh)") {
+            guard listeningDemand else { return }
+            while !Task.isCancelled {
+                await servers.refresh()
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+        }
+        .onDisappear {
+            visible = false
+            map.endViewing()
+            traffic.stop(view: trafficOwner)
+        }
+    }
+
+    private func updateDemand() {
+        if visible && screenActive && mode == .connected { map.startViewing() } else { map.stopViewing() }
+        if visible && screenActive && mode == .traffic { traffic.start(view: trafficOwner) } else { traffic.stop(view: trafficOwner) }
+    }
+
+    private func snapshotStatus(at: Date?, problem: String?, attemptedOnly: Bool = false) -> some View {
+        HStack {
+            Text(at.map { (attemptedOnly ? "Last scan attempt: " : "Last observation: ") + $0.formatted(date: .omitted, time: .standard) } ?? "Waiting for an observation…")
+                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            if let problem { Text(problem + (at == nil ? "" : " · previous snapshot shown")).font(AOMFont.caption).foregroundStyle(AOMColor.warningText) }
+            Spacer()
+            Button("Refresh") {
+                switch mode {
+                case .connected: map.refresh()
+                case .listening:
+                    guard listeningDemand else { return }
+                    listenerRefresh += 1
+                case .traffic: traffic.refresh()
+                }
+            }.controlSize(.small).disabled(!visible || !screenActive)
+        }
+    }
+
+    private func processKey(_ process: ConnectionMap.ProcessRow) -> String { "\(process.pid).\(process.started ?? 0)" }
+    private func endpointLabel(_ connection: ConnectionMap.Connection) -> String {
+        let host = connection.remoteHost.contains(":") ? "[\(connection.remoteHost)]" : connection.remoteHost
+        return "\(host):\(connection.remotePort)"
+    }
+    private func confirmQuit(pid: Int, started: UInt64?, name: String) {
+        guard AOMDelete.ask(.several, "Quit \(name)?", "The current process identity is checked before AOM asks it to quit.", button: "Quit") else { return }
+        map.quit(pid: pid, started: started, name: name)
+    }
+
+    private var connectionsList: some View {
+        let shown = self.shown
+        return List {
                 if !map.events.isEmpty {
                     Section {
                         ForEach(map.events.prefix(20)) { event in
                             HStack {
                                 Text(event.date.aomTime).font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                 Text(event.process).font(AOMFont.callout.weight(.medium))
-                                Image(systemName: "arrow.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("to")
+                                Image(systemName: "arrow.left.and.right").font(AOMFont.badge).foregroundStyle(AOMColor.textSecondary).accessibilityLabel("Observed peer")
                                 Text(event.remote).font(AOMFont.mono)
                                 Spacer()
-                                Button("Quit") { map.quit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
-                                    .disabled(!ConnectionMap.canQuit(pid: event.pid))
+                                Button("Quit") { confirmQuit(pid: event.pid, started: event.started, name: event.process) }.controlSize(.small)
+                                    .disabled(event.started == nil || !ConnectionMap.canQuit(pid: event.pid))
                                     .help(ConnectionMap.canQuit(pid: event.pid) ? "Asks \(event.process) to quit" : "AOM doesn't quit itself or the system from here")
                                     .accessibilityLabel("Quit \(event.process)")
                             }
@@ -71,16 +182,20 @@ struct ConnectionsView: View {
                     }
                 }
                 Section {
-                    if shown.isEmpty, let line = ConnectionMap.emptyLine(filter: needle, hasRows: !map.processes.isEmpty, foundNone: map.foundNone) {
+                    if shown.isEmpty, let line = identity != nil && map.lastRead != nil ? "No observed connections for this exact process" : ConnectionMap.emptyLine(filter: needle, hasRows: !map.processes.isEmpty, foundNone: map.foundNone) {
                         Text(line).font(AOMFont.callout).foregroundStyle(AOMColor.textGuide)
                     }
                     ForEach(shown) { process in
-                        DisclosureGroup(isExpanded: Binding(get: { expanded.contains(process.pid) },
-                                                            set: { if $0 { expanded.insert(process.pid) } else { expanded.remove(process.pid) } })) {
+                        DisclosureGroup(isExpanded: Binding(get: { expanded.contains(processKey(process)) },
+                                                            set: { if $0 { expanded.insert(processKey(process)) } else { expanded.remove(processKey(process)) } })) {
                             ForEach(process.connections) { connection in
                                 HStack {
                                     Text(connection.proto).font(AOMFont.caption.monospaced()).foregroundStyle(AOMColor.textGuide).frame(width: 46, alignment: .leading)
-                                    Text("\(connection.remoteHost):\(connection.remotePort)").font(AOMFont.mono).textSelection(.enabled)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(endpointLabel(connection)).font(AOMFont.mono).textSelection(.enabled)
+                                        Text("Local: \(connection.local) · \(ConnectionMap.isLoopback(connection.remoteHost) ? "Loopback" : "Peer address observed")")
+                                            .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide).textSelection(.enabled)
+                                    }
                                     Spacer()
                                     if !connection.state.isEmpty { Text(connection.state).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide) }
                                 }
@@ -92,8 +207,11 @@ struct ConnectionsView: View {
                                 Spacer()
                                 Text("\(process.connections.count)").font(AOMFont.timestamp).foregroundStyle(AOMColor.textGuide)
                                     .accessibilityLabel("\(process.connections.count) connections")
-                                Button("Quit") { map.quit(pid: process.pid, started: process.started, name: process.name) }.controlSize(.small)
-                                    .disabled(!ConnectionMap.canQuit(pid: process.pid))
+                                Button("Listening") { follow(pid: process.pid, started: process.started, to: .listening) }
+                                    .controlSize(.small).disabled(process.started == nil)
+                                    .help("Find observed listening sockets of this exact process")
+                                Button("Quit") { confirmQuit(pid: process.pid, started: process.started, name: process.name) }.controlSize(.small)
+                                    .disabled(process.started == nil || !ConnectionMap.canQuit(pid: process.pid))
                                     .help(ConnectionMap.canQuit(pid: process.pid) ? "Asks \(process.name) to quit" : "AOM doesn't quit itself or the system from here")
                                     .accessibilityLabel("Quit \(process.name)")
                             }
@@ -110,15 +228,68 @@ struct ConnectionsView: View {
                 }
             }
             .listStyle(.inset)
-            AOMFootnote("Updated every 3 s; AOM can show and quit, not block", detail: "Read from nettop every 3 s while open. Blocking a connection needs a Network Extension that only a Developer ID app can load, so AOM shows and quits instead.")
-                .font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
-        }
-        .padding(14)
-        .frame(minWidth: 520, minHeight: 420)
-        // 9.3.1: it ran nettop every 3 s in a minimized window too, and behind others.
-        .aomOnWindowVisibilityChange { if $0 { map.startViewing() } else { map.stopViewing() } }
-        .onDisappear { map.endViewing() }
     }
+
+    private var listeningList: some View {
+        let found = servers.servers.filter { server in
+            admits(Int(server.pid), server.started) && (needle.isEmpty || server.matches(needle) || String(server.pid) == needle ||
+            server.endpoints.contains { $0.address?.localizedCaseInsensitiveContains(needle) == true })
+        }
+        return List {
+            if found.isEmpty {
+                Text(servers.hasRead ? "No matching listeners observed (coverage is limited)." : "Reading listeners…").foregroundStyle(AOMColor.textGuide)
+            }
+            ForEach(found) { server in
+                Section {
+                    ForEach(server.endpoints, id: \.self) { endpoint in
+                        HStack {
+                            Text(endpoint.address.map { $0.contains(":") ? "[\($0)]:\(endpoint.port)" : "\($0):\(endpoint.port)" } ?? "Unknown address :\(endpoint.port)")
+                                .font(AOMFont.mono).textSelection(.enabled)
+                            Spacer()
+                            Text(endpoint.scope.rawValue).font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                        }
+                    }
+                    if server.endpoints.isEmpty {
+                        ForEach(server.ports, id: \.self) { port in Text("Port \(port.port) · bind address unknown").font(AOMFont.caption) }
+                    }
+                } header: {
+                    HStack {
+                        Text("\(server.name) · PID \(server.pid)")
+                        Spacer()
+                        Button("Connections") { follow(pid: Int(server.pid), started: server.started, to: .connected) }.controlSize(.small)
+                        Button("Rate") { follow(pid: Int(server.pid), started: server.started, to: .traffic) }.controlSize(.small)
+                    }
+                }
+            }
+        }.listStyle(.inset)
+    }
+
+    private var trafficList: some View {
+        let found = traffic.rows.filter { row in admits(row.pid, row.started) &&
+            (needle.isEmpty || row.name.localizedCaseInsensitiveContains(needle) || String(row.pid) == needle) }
+        return List {
+            if let seconds = traffic.sampleSeconds {
+                Text("Rate over \(seconds.formatted(.number.precision(.fractionLength(1)))) seconds · process totals").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+            }
+            if found.isEmpty {
+                Text(traffic.hasRead ? "No matching measured process above 1 B/s in the top 12." : "Collecting two counter samples…").foregroundStyle(AOMColor.textGuide)
+            }
+            ForEach(found) { row in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(row.name).font(AOMFont.callout.weight(.medium))
+                        Text("PID \(row.pid)").font(AOMFont.caption).foregroundStyle(AOMColor.textGuide)
+                    }
+                    Spacer()
+                    Label(NetworkThroughput.format(row.received), systemImage: "arrow.down")
+                    Label(NetworkThroughput.format(row.sent), systemImage: "arrow.up")
+                    Button("Connections") { follow(pid: row.pid, started: row.started, to: .connected) }
+                        .controlSize(.small).disabled(row.started == nil)
+                }
+            }
+        }.listStyle(.inset)
+    }
+
 }
 
 /// 7.28 (AirBuddy): battery levels, the connect HUD, the low-battery alert
@@ -205,8 +376,8 @@ struct BluetoothBatteriesView: View {
 
 extension AOMFileToolsLauncher {
     static func connections() {
-        AOMToolWindows.shared.show("connections", title: "Network Connections", size: NSSize(width: 640, height: 560),
-                                   minSize: NSSize(width: 520, height: 420), autosave: "AOMConnectionsWindow") {
+        AOMToolWindows.shared.show("connections", title: "Network Connections", size: NSSize(width: 730, height: 590),
+                                   minSize: NSSize(width: 580, height: 450), autosave: "AOMConnectionsWindow") {
             ConnectionsView(map: ConnectionMap.shared)
         }
     }

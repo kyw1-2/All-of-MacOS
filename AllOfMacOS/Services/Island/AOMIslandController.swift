@@ -316,7 +316,9 @@ final class AOMIslandController: ObservableObject {
             ClipboardPanelController.shared.showStack(startCollecting: false)
         case .transfer:
             guard activity.id == DownloadNotice.shared.done?.activityID else { refresh(); return }
-            if action == "shelf" { DownloadNotice.shared.putOnShelf() } else { DownloadNotice.shared.open() }
+            if action == "shelf" { DownloadNotice.shared.putOnShelf() }
+            else if action == "source" { DownloadNotice.shared.openSource() }
+            else { DownloadNotice.shared.open() }
         }
         setHovering(false)
     }

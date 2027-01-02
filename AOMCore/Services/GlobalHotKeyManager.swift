@@ -252,12 +252,23 @@ public final class GlobalHotKeyManager: ObservableObject {
         registeredLauncher = nil
     }
 
-    private func deliver(_ number: UInt32) {
+    /// A diagnostic pins the actual registration number; replacing a key
+    /// cannot redirect an explanation to its new binding.
+    public var launcherDiagnosticTarget: ShortcutDiagnosticSession.Target { .launcher(launcher.registeredToken?.number) }
+    public var quickEntryDiagnosticTarget: ShortcutDiagnosticSession.Target { .quickEntry(quickEntry.registeredToken?.number) }
+
+    private func deliver(_ number: UInt32, diagnostic: ShortcutDiagnosticSession.Ticket?) {
+        let recorder = ShortcutDiagnosticSession.shared
+        recorder.note(diagnostic, .matched)
         switch HotKeyEventIdentity.route(number, launcher: launcher.registeredToken?.number,
                                          quickEntry: quickEntry.registeredToken?.number) {
-        case .launcher: onTrigger?()
-        case .quickEntry: onQuickEntry?()
-        case nil: break
+        case .launcher:
+            recorder.note(diagnostic, .dispatched)
+            onTrigger?()
+        case .quickEntry:
+            recorder.note(diagnostic, .dispatched)
+            onQuickEntry?()
+        case nil: recorder.note(diagnostic, .changed)
         }
     }
 
@@ -270,8 +281,9 @@ public final class GlobalHotKeyManager: ObservableObject {
             guard let id = EventHotKeyID.read(from: event), id.signature == 0x414F_4D4C else { return OSStatus(eventNotHandledErr) }
             let manager = Unmanaged<GlobalHotKeyManager>.fromOpaque(context).takeUnretainedValue()
             let number = id.id
+            let diagnostic = ShortcutDiagnosticSession.shared.forCarbon(number)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { manager.deliver(number) }
+                MainActor.assumeIsolated { manager.deliver(number, diagnostic: diagnostic) }
             }
             return noErr
         }, 1, &spec, context, &handlerRef)

@@ -16,6 +16,7 @@ final class LocalServersModel: ObservableObject {
     @Published private(set) var servers: [LocalServer]
     @Published private(set) var ending: [String: Ending] = [:]
     @Published private(set) var hasRead = false
+    @Published private(set) var lastRead: Date?
 
     private struct Scan {
         let number: Int
@@ -71,6 +72,7 @@ final class LocalServersModel: ObservableObject {
         let ids = Set(found.map(\.id))
         if ending.keys.contains(where: { !ids.contains($0) }) { ending = ending.filter { ids.contains($0.key) } }
         if !hasRead { hasRead = true }
+        lastRead = Date()
     }
 
     /// The person's own processes that listen, projects first, by port.
@@ -78,18 +80,20 @@ final class LocalServersModel: ObservableObject {
         let user = getuid()
         return PaletteProcesses.allPIDs().compactMap { pid -> LocalServer? in
             guard pid > 1, let process = PaletteProcesses.bsd(pid), process.uid == user, !process.zombie else { return nil }
-            let ports = ListeningSockets.ports(of: pid)
-            guard !ports.isEmpty else { return nil }
+            let endpoints = ListeningSockets.endpoints(of: pid)
+            let ports = ListeningSockets.ports(from: endpoints)
+            guard !ports.isEmpty, PaletteProcesses.bsd(pid)?.started == process.started else { return nil }
             let path = PaletteProcesses.path(pid)
             let app = apps[pid]
             let program = path.map { ($0 as NSString).lastPathComponent } ?? process.name
             let isSystem = LocalServer.isSystem(path: path)
             let name = app?.name ?? (isSystem ? PaletteProcesses.outerApp(of: path) : nil)
                 ?? LocalServer.name(program: program, arguments: LocalServer.arguments(of: pid))
+            let folder = isSystem ? nil : AgentProcessPeek.workingFolder(pid).map { LocalServer.project(of: $0) }
+            guard PaletteProcesses.bsd(pid)?.started == process.started else { return nil }
             return LocalServer(pid: pid, started: process.started, name: name, ports: ports,
-                               folder: isSystem ? nil : AgentProcessPeek.workingFolder(pid).map { LocalServer.project(of: $0) },
-                               isSystem: isSystem,
-                               isProtected: PaletteProcesses.isProtected(pid: pid, name: process.name, path: path, bundleID: app?.bundleID))
+                               folder: folder, isSystem: isSystem,
+                               isProtected: PaletteProcesses.isProtected(pid: pid, name: process.name, path: path, bundleID: app?.bundleID), endpoints: endpoints)
         }.sorted { ($0.isSystem ? 1 : 0, $0.ports[0].port, $0.pid) < ($1.isSystem ? 1 : 0, $1.ports[0].port, $1.pid) }
     }
 

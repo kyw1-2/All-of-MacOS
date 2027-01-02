@@ -1,6 +1,7 @@
 import AOMCore
 import AppKit
 import Combine
+import Darwin
 
 /// 7.28 (DeepSeek roadmap-16 §2.1, Little Snitch, unsigned form): which
 /// process talks to which address, from `nettop -L 1 -n -x -J state`
@@ -25,7 +26,7 @@ final class ConnectionMap: ObservableObject {
         var remoteHost: String
         var remotePort: String
         var state: String
-        var id: String { "\(proto) \(local) \(remoteHost) \(remotePort)" }
+        var id: String { "\(proto) \(local) \(remoteHost) \(remotePort) \(state)" }
     }
 
     struct ProcessRow: Identifiable, Equatable {
@@ -52,6 +53,9 @@ final class ConnectionMap: ObservableObject {
     @Published private(set) var problem: String?
     /// The last reading for the window held no connection at all.
     @Published private(set) var foundNone = false
+    @Published private(set) var lastRead: Date?
+    private var viewGeneration: UInt64 = 0
+    private var watchGeneration: UInt64 = 0
 
     private var viewTimer: Timer?
     private var screenUse: AnyCancellable?
@@ -76,14 +80,22 @@ final class ConnectionMap: ObservableObject {
 
     private func resumeView() {
         guard viewTimer == nil else { return }
-        refresh()
-        let timer = Timer(timeInterval: 3, repeats: true) { _ in MainActor.assumeIsolated { ConnectionMap.shared.refresh() } }
+        viewGeneration &+= 1
+        let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refresh() } }
         timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         viewTimer = timer
+        refresh()
     }
 
-    private func pauseView() { viewTimer?.invalidate(); viewTimer = nil }
+    private func pauseView() {
+        if viewTimer != nil { viewGeneration &+= 1 }
+        viewTimer?.invalidate(); viewTimer = nil
+        if !processes.isEmpty { processes = [] }
+        if foundNone { foundNone = false }
+        problem = nil
+        lastRead = nil
+    }
 
     func stopViewing() {
         screenUse = nil
@@ -102,10 +114,11 @@ final class ConnectionMap: ObservableObject {
         if watches, !PresetManager.isRunningTests, !PresetManager.isUIPreview {
             guard watchTimer == nil else { return }
             known = nil
-            let timer = Timer(timeInterval: Self.watchInterval, repeats: true) { _ in
+            watchGeneration &+= 1
+            let timer = Timer(timeInterval: Self.watchInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     // The open window reads more often than this.
-                    if ConnectionMap.shared.viewTimer == nil { ConnectionMap.shared.refresh() }
+                    if let self, self.viewTimer == nil { self.refresh() }
                 }
             }
             timer.tolerance = 5
@@ -113,6 +126,7 @@ final class ConnectionMap: ObservableObject {
             watchTimer = timer
             refresh()
         } else {
+            if watchTimer != nil { watchGeneration &+= 1 }
             watchTimer?.invalidate(); watchTimer = nil
             known = nil
         }
@@ -125,37 +139,63 @@ final class ConnectionMap: ObservableObject {
     }
 
     func refresh() {
-        guard !reading, !PresetManager.isRunningTests else { return }
+        guard !reading, !PresetManager.isRunningTests, viewTimer != nil || watchTimer != nil else { return }
         reading = true
-        Task.detached(priority: .utility) {
+        let viewTicket = viewTimer != nil ? viewGeneration : nil
+        let watchTicket = watchTimer != nil ? watchGeneration : nil
+        let includeLoopback = viewTicket != nil
+        let began = Date()
+        Task.detached(priority: .utility) { [weak self] in
             let result = await AOMProcessRunner.run("/usr/bin/nettop", ["-L", "1", "-n", "-x", "-J", "state"],
                                               timeout: 5, outputLimit: 8 << 20)
-            let parsed = result.succeeded && !result.stdoutIncomplete ? Self.parse(result.stdoutText).map { row in
+            let parsed = result.succeeded && !result.stdoutIncomplete ? Self.completeRows(result.stdoutText, includeLoopback: includeLoopback)?.map { row in
                 var row = row
-                row.started = PaletteProcesses.bsd(pid_t(row.pid))?.started
+                if let pid = Int32(exactly: row.pid), let observed = PaletteProcesses.bsd(pid)?.started,
+                   Double(observed) / 1_000_000 <= began.timeIntervalSince1970 { row.started = observed }
                 return row
             } : nil
             await MainActor.run {
-                let map = ConnectionMap.shared
+                guard let map = self else { return }
                 map.reading = false
+                guard map.viewTimer != nil || map.watchTimer != nil else { return }
+                let currentView = Self.currentTicket(viewTicket, generation: map.viewGeneration, active: map.viewTimer != nil)
+                let currentWatch = Self.currentTicket(watchTicket, generation: map.watchGeneration, active: map.watchTimer != nil)
                 map.take(parsed?.map { process in
                     var named = process
-                    if let app = NSRunningApplication(processIdentifier: pid_t(process.pid)), let name = app.localizedName { named.name = name }
+                    if let pid = Int32(exactly: process.pid), let started = process.started, PaletteProcesses.bsd(pid)?.started == started,
+                       let app = NSRunningApplication(processIdentifier: pid), let name = app.localizedName { named.name = name }
                     return named
-                })
+                }, forView: currentView, forWatch: currentWatch, at: Date())
+                if (map.viewTimer != nil && !currentView) || (map.watchTimer != nil && !currentWatch) { map.refresh() }
             }
         }
     }
 
+    /// A result may update only the consumer that requested this reading.
+    nonisolated static func currentTicket(_ ticket: UInt64?, generation: UInt64, active: Bool) -> Bool {
+        active && ticket == generation
+    }
+
     /// What was read; nil when nettop didn't answer. The list is published for
     /// an open window only, and nothing when it is the same.
-    func take(_ read: [ProcessRow]?) {
-        let problem = read == nil ? "nettop didn't answer" : nil
-        if problem != self.problem { self.problem = problem }
-        guard let read else { return }
-        if viewTimer != nil, read != processes { processes = read }
-        if viewTimer != nil, read.isEmpty != foundNone { foundNone = read.isEmpty }
-        noticeNew(read)
+    func take(_ read: [ProcessRow]?, forView: Bool = true, forWatch: Bool = true, at: Date = Date()) {
+        if forView, viewTimer != nil {
+            let problem = read == nil ? "nettop did not return a complete connection list" : nil
+            if problem != self.problem { self.problem = problem }
+            if let read {
+                if read != processes { processes = read }
+                if read.isEmpty != foundNone { foundNone = read.isEmpty }
+                lastRead = at
+            }
+        }
+        guard forWatch, let read else { return }
+        // Viewing may include loopback; the pre-existing alert contract does not.
+        let external = read.compactMap { row -> ProcessRow? in
+            var row = row
+            row.connections.removeAll { Self.isLoopback($0.remoteHost) }
+            return row.connections.isEmpty ? nil : row
+        }
+        noticeNew(external)
     }
 
     private func noticeNew(_ processes: [ProcessRow]) {
@@ -171,7 +211,7 @@ final class ConnectionMap: ObservableObject {
             let more = batch.count > 1 ? " and \(batch.count - 1) more" : ""
             // 9.3.1: an alert that was switched on is no completion, which the
             // default feedback leaves out: it never showed.
-            GestureHUD.shared.show(title: "New connection", detail: "\(first.process) → \(first.remote)\(more)",
+            GestureHUD.shared.show(title: "New connection", detail: "\(first.process) · Peer \(first.remote)\(more)",
                                    icon: "point.3.connected.trianglepath.dotted", kind: .explicit)
         }
     }
@@ -261,50 +301,128 @@ final class ConnectionMap: ObservableObject {
         return result
     }
 
-    /// Parses nettop's CSV: a "name.pid,," line per process, then a
-    /// "proto local<->remote,state," line per socket. Sockets without a
-    /// remote end (listening, unbound UDP) and loopback are dropped, and so
-    /// are processes left with none. IPv4 ends are "a.b.c.d:port", IPv6
-    /// "addr.port".
-    nonisolated static func parse(_ text: String) -> [ProcessRow] {
-        var processes: [ProcessRow] = []
+    /// A complete reading fails closed on structural ambiguity. The older
+    /// tolerant parser also clears scope on malformed process records.
+    nonisolated static func completeRows(_ text: String, includeLoopback: Bool) -> [ProcessRow]? {
+        parseRows(text, includeLoopback: includeLoopback, strict: true)
+    }
+
+    nonisolated static func parse(_ text: String, includeLoopback: Bool = false) -> [ProcessRow] {
+        parseRows(text, includeLoopback: includeLoopback, strict: false) ?? []
+    }
+
+    private nonisolated static func parseRows(_ text: String, includeLoopback: Bool, strict: Bool) -> [ProcessRow]? {
+        var processes: [ProcessRow] = [], seen = Set<Int>()
+        var current: Int?, hasHeader = false
         for raw in text.split(whereSeparator: \.isNewline) {
-            let line = String(raw)
-            if line.hasPrefix(",") { continue }
-            let fields = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-            guard let first = fields.first, !first.isEmpty else { continue }
+            guard let fields = NettopCSV.fields(raw), let first = fields.first else {
+                current = nil
+                if strict { return nil }
+                continue
+            }
+            if first.isEmpty {
+                if fields.count >= 2, fields[1] == "state", fields.dropFirst(2).allSatisfy(\.isEmpty) {
+                    hasHeader = true
+                    current = nil; processes = []; seen = []
+                } else {
+                    current = nil
+                    if strict { return nil }
+                }
+                continue
+            }
+            if strict && !hasHeader { return nil }
             if let arrow = first.range(of: "<->") {
-                guard !processes.isEmpty, let space = first.firstIndex(of: " ") else { continue }
+                guard let index = current, let space = first.firstIndex(of: " "), space < arrow.lowerBound,
+                      first.index(after: space) < arrow.lowerBound,
+                      fields.count >= 2, fields.dropFirst(2).allSatisfy(\.isEmpty) else {
+                    current = nil
+                    if strict { return nil }
+                    continue
+                }
                 let proto = String(first[..<space])
+                guard ["tcp4", "tcp6", "udp4", "udp6", "quic4", "quic6"].contains(proto) else {
+                    current = nil
+                    if strict { return nil }
+                    continue
+                }
                 let local = String(first[first.index(after: space)..<arrow.lowerBound])
                 let remote = String(first[arrow.upperBound...])
-                guard let (host, port) = endpoint(remote, ipv6: proto.hasSuffix("6")), !isLoopback(host) else { continue }
-                let connection = Connection(proto: proto, local: local, remoteHost: host, remotePort: port,
-                                            state: fields.count > 1 ? fields[1] : "")
-                if !processes[processes.count - 1].connections.contains(connection) {
-                    processes[processes.count - 1].connections.append(connection)
+                if unbound(remote, ipv6: proto.hasSuffix("6")) { continue }
+                guard validLocal(local, ipv6: proto.hasSuffix("6")) else {
+                    current = nil
+                    if strict { return nil }
+                    continue
                 }
-            } else if let dot = first.lastIndex(of: "."), let pid = Int(first[first.index(after: dot)...]) {
-                processes.append(ProcessRow(name: String(first[..<dot]), pid: pid, connections: []))
+                guard let (host, port) = endpoint(remote, ipv6: proto.hasSuffix("6")) else {
+                    current = nil
+                    if strict { return nil }
+                    continue
+                }
+                guard includeLoopback || !isLoopback(host) else { continue }
+                let connection = Connection(proto: proto, local: local, remoteHost: host, remotePort: port, state: fields[1])
+                if !processes[index].connections.contains(connection) { processes[index].connections.append(connection) }
+            } else {
+                guard fields.count >= 2, fields.dropFirst().allSatisfy(\.isEmpty),
+                      let process = NettopCSV.process(first), seen.insert(process.pid).inserted else {
+                    current = nil
+                    if strict { return nil }
+                    continue
+                }
+                current = processes.count
+                processes.append(ProcessRow(name: process.name, pid: process.pid, connections: []))
             }
         }
+        guard !strict || hasHeader else { return nil }
         return processes.filter { !$0.connections.isEmpty }
             .sorted { $0.connections.count != $1.connections.count ? $0.connections.count > $1.connections.count : $0.name < $1.name }
     }
 
-    /// "17.57.145.25:5223" → ("17.57.145.25", "5223"); "fe80::1%en0.54318" →
-    /// ("fe80::1%en0", "54318"); a wildcard end ("*:*", "*.*") → nil.
+    private nonisolated static func unbound(_ text: String, ipv6: Bool) -> Bool {
+        let separator: Character = ipv6 ? "." : ":"
+        if text == "*" || text == "*\(separator)*" { return true }
+        return text.hasPrefix("*\(separator)") && UInt16(text.dropFirst(2)) != nil
+    }
+
+    private nonisolated static func validLocal(_ text: String, ipv6: Bool) -> Bool {
+        if unbound(text, ipv6: ipv6) { return true }
+        let separator: Character = ipv6 ? "." : ":"
+        guard let index = text.lastIndex(of: separator) else { return false }
+        return UInt16(text[text.index(after: index)...]) != nil &&
+            numericAddress(String(text[..<index]), ipv6: ipv6) != nil
+    }
+
+    /// IPv4 peers use a colon before the port, IPv6 peers a dot. Strip an
+    /// IPv6 scope suffix only for validation, not for display.
     nonisolated static func endpoint(_ text: String, ipv6: Bool) -> (String, String)? {
-        guard !text.hasPrefix("*") else { return nil }
         let separator: Character = ipv6 ? "." : ":"
         guard let index = text.lastIndex(of: separator) else { return nil }
-        let host = String(text[..<index])
-        let port = String(text[text.index(after: index)...])
-        guard !host.isEmpty, port != "*" else { return nil }
-        return (host, port)
+        let host = String(text[..<index]), port = String(text[text.index(after: index)...])
+        guard let number = UInt16(port), number > 0, numericAddress(host, ipv6: ipv6) != nil else { return nil }
+        return (host, String(number))
+    }
+
+    private nonisolated static func numericAddress(_ host: String, ipv6: Bool) -> [UInt8]? {
+        let address = host.split(separator: "%", omittingEmptySubsequences: false)
+        guard !address.isEmpty, !address[0].isEmpty, address.count <= 2,
+              address.count == 1 || (ipv6 && !address[1].isEmpty &&
+                address[1].utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0) }))
+        else { return nil }
+        let value = String(address[0])
+        if ipv6 {
+            var bytes = in6_addr()
+            guard inet_pton(AF_INET6, value, &bytes) == 1 else { return nil }
+            return withUnsafeBytes(of: &bytes) { Array($0) }
+        }
+        var bytes = in_addr()
+        guard inet_pton(AF_INET, value, &bytes) == 1 else { return nil }
+        return withUnsafeBytes(of: &bytes) { Array($0) }
     }
 
     nonisolated static func isLoopback(_ host: String) -> Bool {
-        host.hasPrefix("127.") || host == "::1" || host.hasPrefix("::1%")
+        if let ipv4 = numericAddress(host, ipv6: false) { return ipv4.first == 127 }
+        guard let bytes = numericAddress(host, ipv6: true), bytes.count == 16 else { return false }
+        if bytes.dropLast().allSatisfy({ $0 == 0 }) { return bytes[15] == 1 }
+        return bytes.prefix(10).allSatisfy { $0 == 0 } && bytes[10] == 0xff && bytes[11] == 0xff && bytes[12] == 127
     }
+
 }

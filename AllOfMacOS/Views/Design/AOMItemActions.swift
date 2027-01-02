@@ -15,9 +15,9 @@ import SwiftUI
 enum AOMVerb: String, CaseIterable {
     // With the thing itself. The bar shows the first of these.
     case run, turnOn, turnOff, paste, pastePlain, pasteAs, open, copy, copyAsSteps, copyPlain, addToStack, edit, annotate, editRecording
-    case save, saveAs, pinToScreen, share, airDrop, makeZip, forWindows, forExcel, asMarkdown, withoutLocation, searchable, convert, fitSize, compare, checkSubmission, remindMe
+    case save, saveAs, dragAsFile, pinToScreen, share, airDrop, makeZip, forWindows, forExcel, asMarkdown, withoutLocation, searchable, convert, fitSize, compare, checkSubmission, remindMe
     // A look at it, and where it is.
-    case quickLook, openInWindow, showIn, openWith, openLink, showInFinder
+    case quickLook, openInWindow, showIn, openWith, openLink, downloadSource, showInFinder
     // What AOM does with it.
     case keep, pin, pinToToday, pinboards, pinAsCard, tags, clearNote, rename, duplicate, expire, reopen, choose
     // Something made of it.
@@ -58,6 +58,7 @@ enum AOMVerb: String, CaseIterable {
         case .editRecording: ("Edit Recording", "scissors")
         case .save: ("Save", "square.and.arrow.down")
         case .saveAs: ("Save As…", "square.and.arrow.down.on.square")
+        case .dragAsFile: ("Drag as File…", "doc.badge.plus")
         case .pinToScreen: ("Pin to Screen", "pin")
         case .share: ("Share…", "square.and.arrow.up")
         case .airDrop: ("AirDrop…", "dot.radiowaves.left.and.right")
@@ -77,6 +78,7 @@ enum AOMVerb: String, CaseIterable {
         case .showIn: ("Show In", "tray.full")
         case .openWith: ("Open With", "arrow.up.forward.square")
         case .openLink: ("Open Link", "safari")
+        case .downloadSource: ("Download Source…", "arrow.down.circle")
         case .showInFinder: ("Show in Finder", "folder")
         case .keep: ("Keep in History", "bookmark")
         case .pin: ("Pin", "pin")

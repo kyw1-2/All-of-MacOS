@@ -99,15 +99,53 @@ public enum FilesDualPanePlan {
     /// of Swift's few threads.
     static let disk = DispatchQueue(label: "AOM.FilesPane.plan", qos: .userInitiated)
 
+    /// What the Compare window is told about a taken name. Only that window
+    /// reads the stamps; the transfer itself goes by `reviewed`, as before.
+    struct Review: Sendable {
+        var taken: [String]
+        var reviewed: [String: String]
+        var sources: [Data: AOMFileSlot.Stamp]
+        var destinations: [String: AOMFileSlot.Stamp]
+        var folderIdentity: String?
+    }
+
+    /// Directory identity (not mtime, which changes as the batch progresses).
+    static func directoryIdentity(_ folder: URL) -> String? {
+        var info = stat()
+        guard stat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return "\(info.st_dev):\(info.st_ino)"
+    }
+
+    static func review(_ sources: [URL], in folder: URL) -> Review {
+        let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
+        // Nothing to compare: no more questions to the disk than before.
+        guard !taken.isEmpty else { return Review(taken: [], reviewed: [:], sources: [:], destinations: [:]) }
+        var reviewed: [String: String] = [:], destinations: [String: AOMFileSlot.Stamp] = [:]
+        let names = Set(taken)
+        for name in names {
+            let url = folder.appendingPathComponent(name)
+            reviewed[name] = FileTools.anyIdentity(url)
+            destinations[name] = AOMFileSlot.stamp(url.path)
+        }
+        var versions: [Data: AOMFileSlot.Stamp] = [:]
+        for source in sources where names.contains(source.lastPathComponent) {
+            versions[Data(source.path.utf8)] = AOMFileSlot.stamp(source.path)
+        }
+        return Review(taken: taken, reviewed: reviewed, sources: versions, destinations: destinations,
+                      folderIdentity: directoryIdentity(folder))
+    }
+
+    static func lookUpReviewed(_ sources: [URL], in folder: URL, _ answer: @escaping @MainActor (Review) -> Void) {
+        disk.async {
+            let review = review(sources, in: folder)
+            AOMMain.async { answer(review) }
+        }
+    }
+
     /// The names in `sources` taken in `folder`, and what has each of them now.
     public static func lookUp(_ sources: [URL], in folder: URL,
                               _ answer: @escaping @MainActor (_ taken: [String], _ reviewed: [String: String]) -> Void) {
-        disk.async {
-            let taken = conflicts(sources, in: folder) { FolderRulesSafety.exists($0.path) }
-            var reviewed: [String: String] = [:]
-            for name in Set(taken) { reviewed[name] = FileTools.anyIdentity(folder.appendingPathComponent(name)) }
-            AOMMain.async { [reviewed] in answer(taken, reviewed) }
-        }
+        lookUpReviewed(sources, in: folder) { answer($0.taken, $0.reviewed) }
     }
 }
 
@@ -221,11 +259,13 @@ public final class FilesTransferQueue: ObservableObject {
             self.runNext()
         }
         tasks.add(task, inPlaceOf: old)
-        FilesDualPanePlan.lookUp(drop.sources, in: drop.folder) { taken, reviewed in
+        FilesDualPanePlan.lookUpReviewed(drop.sources, in: drop.folder) { review in
             guard !task.state.isEnded else { return }
-            guard !taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
-            task.ask(FilesDualPanePlan.question(taken, in: drop.folder)) { answer in
-                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: reviewed)
+            guard !review.taken.isEmpty else { return self.enqueue(task, drop, choice: nil) }
+            let question = FilesDualPanePlan.question(review.taken, in: drop.folder)
+            let conflictReview = FileConflictReview(sources: drop.sources, folder: drop.folder, review: review)
+            task.ask(question, conflictReview: conflictReview) { answer in
+                self.enqueue(task, drop, choice: FilesConflictChoice(rawValue: answer), reviewed: review.reviewed)
             }
         }
     }
@@ -271,6 +311,7 @@ public final class FilesTransferQueue: ObservableObject {
         guard working == nil, !waiting.isEmpty else { return }
         let (task, drop) = waiting.removeFirst()
         working = task
+        task.activeFileLocations = drop.items.map(\.source) + [drop.folder]
         task.begin()
         let line = task.line, trash = trash
         Task.detached(priority: .userInitiated) {
