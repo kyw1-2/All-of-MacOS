@@ -186,8 +186,9 @@ final class AOM931Read07Tests: XCTestCase {
         vault.lock()
     }
 
-    func testSecretsWithoutANameCanBeToldApart() throws {
+    func testSecretsWithoutANameCanBeToldApart() async throws {
         let vault = TwoFactorVault(fileURL: folder.appendingPathComponent("accounts.json"), keychain: Keychain())
+        _ = await vault.unlock()
         XCTAssertEqual(try vault.add(link: "JBSWY3DPEHPK3PXP").title, "Unnamed Account")
         XCTAssertThrowsError(try vault.add(link: "GEZDGNBVGY3TQOJQ")) {
             XCTAssertEqual($0 as? TwoFactorVault.AddError, .needsName)

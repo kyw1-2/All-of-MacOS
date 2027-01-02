@@ -50,13 +50,14 @@ final class AOM736Tests: XCTestCase {
     private final class Switch { var on = false }
 
     @MainActor
-    func testTwoFactorChangesThatCannotBeSavedAreUndone() throws {
+    func testTwoFactorChangesThatCannotBeSavedAreUndone() async throws {
         let keychain = FakeKeychain(), failing = Switch()
         let url = temporary.appendingPathComponent("accounts.json")
         let vault = TwoFactorVault(fileURL: url, keychain: keychain, writeFile: { data, url in
             if failing.on { throw CocoaError(.fileWriteNoPermission) }
             try data.write(to: url)
         })
+        _ = await vault.unlock()
         let account = try vault.add(link: "otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub")
         XCTAssertEqual(keychain.items.count, 1)
         failing.on = true
@@ -69,6 +70,7 @@ final class AOM736Tests: XCTestCase {
         failing.on = false
         let reopened = TwoFactorVault(fileURL: url, keychain: keychain)
         XCTAssertEqual(reopened.accounts.map(\.issuer), ["GitHub"], "what was reported saved is still there")
+        _ = await reopened.unlock()
         XCTAssertTrue(reopened.remove(reopened.accounts[0]))
         XCTAssertTrue(keychain.items.isEmpty)
     }
@@ -79,6 +81,7 @@ final class AOM736Tests: XCTestCase {
         let keychain = FakeKeychain()
         let url = temporary.appendingPathComponent("accounts.json")
         let first = TwoFactorVault(fileURL: url, keychain: keychain)
+        _ = await first.unlock()
         let account = try first.add(link: "otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub")
         let kept = keychain.items
         keychain.items = [:]
@@ -98,15 +101,17 @@ final class AOM736Tests: XCTestCase {
     }
 
     @MainActor
-    func testAnUnreadableAccountListIsNeverWrittenOver() throws {
+    func testAnUnreadableAccountListIsNeverWrittenOver() async throws {
         let url = temporary.appendingPathComponent("accounts.json")
         let keychain = FakeKeychain()
         let first = TwoFactorVault(fileURL: url, keychain: keychain)
+        _ = await first.unlock()
         _ = try first.add(link: "otpauth://totp/GitHub:me?secret=JBSWY3DPEHPK3PXP&issuer=GitHub")
         let before = try Data(contentsOf: url)
         try lock(url)
         let vault = TwoFactorVault(fileURL: url, keychain: keychain)
         try XCTSkipUnless(vault.storageState != .ok, "this runner can read a 000 file (running as root)")
+        _ = await vault.unlock()
         XCTAssertThrowsError(try vault.add(link: "otpauth://totp/Other:me?secret=GEZDGNBVGY3TQOJQ&issuer=Other"))
         try unlock(url)
         XCTAssertEqual(try Data(contentsOf: url), before)

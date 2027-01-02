@@ -25,7 +25,7 @@ struct TwoFactorView: View {
         // 9.3.1: a secret pasted and not added stayed in the window's memory
         // behind the lock, and its popover opened again with the next unlock.
         .onChange(of: vault.unlockedUntil == nil) { _, isLocked in
-            if isLocked { link = ""; name = ""; adding = false }
+            if isLocked { link = ""; name = ""; adding = false; confirmRemoval = nil; copied = nil }
         }
         .alert("Remove this account?", isPresented: Binding(get: { confirmRemoval != nil }, set: { if !$0 { confirmRemoval = nil } })) {
             Button("Remove", role: .destructive) { if let account = confirmRemoval { remove(account) }; confirmRemoval = nil }

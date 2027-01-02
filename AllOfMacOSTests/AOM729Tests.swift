@@ -55,9 +55,9 @@ final class AOM729Tests: XCTestCase {
     /// 9.3.1: with an account. An empty vault holds no secret at any time.
     func testVaultSecretsLeaveMemoryWhenTheUnlockEnds() async throws {
         let vault = TwoFactorVault(fileURL: try temporaryFolder().appendingPathComponent("accounts.json"), keychain: OneSecret())
-        let account = try vault.add(link: "otpauth://totp/GitHub:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub")
         let unlocked = await vault.unlock()
         XCTAssertTrue(unlocked)
+        let account = try vault.add(link: "otpauth://totp/GitHub:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GitHub")
         XCTAssertTrue(vault.isUnlocked)
         XCTAssertNotNil(vault.code(for: account))
         XCTAssertEqual(vault.cachedSecretCount, 1)

@@ -1,5 +1,6 @@
 import AOMCore
 import AppKit
+import Combine
 import LocalAuthentication
 import ScreenCaptureKit
 import Vision
@@ -19,7 +20,7 @@ extension AOMKeychain: TwoFactorSecretStore {}
 /// concealed (clipboard histories skip them) and cleared after 30 seconds.
 @MainActor
 final class TwoFactorVault: ObservableObject {
-    static let shared = TwoFactorVault()
+    static let shared = TwoFactorVault(screen: .shared)
     nonisolated static let keychain = AOMKeychain(service: "com.kyw.allofmacos.totp")
     /// How long an unlock lasts without the window open.
     static let unlockLifetime: TimeInterval = 300
@@ -59,16 +60,24 @@ final class TwoFactorVault: ObservableObject {
     private let fileURL: URL
     private let keychain: TwoFactorSecretStore
     private let writeFile: (Data, URL) throws -> Void
+    private let screen: AOMScreenUse?
+    private var screenUse: AnyCancellable?
+    private var authorization: UUID?
 
     init(fileURL: URL? = nil, keychain: TwoFactorSecretStore = TwoFactorVault.keychain,
+         screen: AOMScreenUse? = nil,
          writeFile: @escaping (Data, URL) throws -> Void = { try AOMAtomicFileStore.write($0, to: $1) }) {
         self.fileURL = fileURL ?? AOMSupportDirectory.file("TwoFactor/accounts.json")
         self.keychain = keychain
         self.writeFile = writeFile
+        self.screen = screen
         load()
+        screenUse = screen?.$isInUse.removeDuplicates().sink { [weak self] active in
+            MainActor.assumeIsolated { if !active { self?.lock() } }
+        }
     }
 
-    var isUnlocked: Bool { (unlockedUntil ?? .distantPast) > Date() }
+    var isUnlocked: Bool { authorization != nil && screen?.isInUse != false && (unlockedUntil ?? .distantPast) > Date() }
 
     // MARK: Storage
 
@@ -136,6 +145,7 @@ final class TwoFactorVault: ObservableObject {
 
     /// Touch ID, a watch or the login password. Tests and previews skip it.
     func unlock() async -> Bool {
+        guard screen?.isInUse != false, !Task.isCancelled else { return false }
         if isUnlocked { return true }
         if PresetManager.isRunningTests || PresetManager.isUIPreview { didUnlock(); return true }
         guard unlockContext == nil else { return false }
@@ -149,7 +159,7 @@ final class TwoFactorVault: ObservableObject {
         defer { if unlockContext === context { unlockContext = nil } }
         do {
             let ok = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "show your two-factor codes")
-            guard unlockContext === context, !Task.isCancelled else { return false }
+            guard unlockContext === context, screen?.isInUse != false, !Task.isCancelled else { return false }
             if ok { didUnlock() }
             return ok
         } catch {
@@ -165,6 +175,7 @@ final class TwoFactorVault: ObservableObject {
         // The list may be readable by now.
         if case .unreadable = storageState { load() }
         message = storageNote
+        authorization = UUID()
         unlockedUntil = Date().addingTimeInterval(Self.unlockLifetime)
         scheduleRelock()
     }
@@ -182,6 +193,7 @@ final class TwoFactorVault: ObservableObject {
         let pending = unlockContext
         unlockContext = nil
         pending?.invalidate()
+        authorization = nil
         unlockedUntil = nil
         forgetSecrets()
         relockTask?.cancel(); relockTask = nil
@@ -206,9 +218,8 @@ final class TwoFactorVault: ObservableObject {
 
     /// Clears the cached secrets once the unlock has run out.
     func expireIfNeeded(now: Date = Date()) {
-        guard (unlockedUntil ?? .distantPast) <= now else { return }
-        unlockedUntil = nil
-        forgetSecrets()
+        guard let unlockedUntil, unlockedUntil <= now else { return }
+        lock()
     }
 
     private func forgetSecrets() {
@@ -236,6 +247,7 @@ final class TwoFactorVault: ObservableObject {
             vault.secrets[account.id] = TOTP.base32Decode(secret)
         }
         vault.accounts.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        vault.authorization = UUID()
         vault.unlockedUntil = Date().addingTimeInterval(unlockLifetime)
         return vault
     }
@@ -263,7 +275,9 @@ final class TwoFactorVault: ObservableObject {
             if unlockedUntil != nil { Task { @MainActor [weak self] in self?.expireIfNeeded() } }
             return nil
         }
-        guard accounts.contains(where: { $0.id == account.id }) else { return nil }
+        // A stale launcher row or a removed account must not read an orphaned
+        // keychain item or return its still-cached code.
+        guard let account = accounts.first(where: { $0.id == account.id }) else { return nil }
         let counter = TOTP.counter(at: date, period: account.period)
         if let known = codes[account.id], known.counter == counter { return known.code }
         guard let secret = secret(for: account) else { return nil }
@@ -294,9 +308,10 @@ final class TwoFactorVault: ObservableObject {
     // MARK: Adding and removing
 
     enum AddError: LocalizedError, Equatable {
-        case notALink, duplicate, needsName, keychain(OSStatus), storage(String)
+        case locked, notALink, duplicate, needsName, keychain(OSStatus), storage(String)
         var errorDescription: String? {
             switch self {
+            case .locked: return "Unlock the two-factor vault before changing accounts."
             case .notALink: return "That isn't an otpauth://totp link or a base32 secret."
             case .duplicate: return "That account is already in the list."
             case .needsName: return "One account without a name is in the list already. Type a name for this one."
@@ -309,6 +324,7 @@ final class TwoFactorVault: ObservableObject {
     /// Adds an `otpauth://` link, or a bare base32 secret with a name.
     @discardableResult
     func add(link: String, fallbackName: String = "") throws -> Account {
+        guard isUnlocked else { throw AddError.locked }
         var parsed: TOTP.Parsed
         if let link = TOTP.parse(link) {
             parsed = link
@@ -348,6 +364,7 @@ final class TwoFactorVault: ObservableObject {
     /// leave the keychain. A list that can't be saved keeps the account.
     @discardableResult
     func remove(_ account: Account) -> Bool {
+        guard isUnlocked else { message = AddError.locked.localizedDescription; return false }
         guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return false }
         let removed = accounts.remove(at: index)
         do { try save() } catch {
@@ -368,20 +385,39 @@ final class TwoFactorVault: ObservableObject {
     /// Reads every QR code on the display under the pointer (AOM's own
     /// windows left out) and adds the otpauth links among them.
     func scanScreen() async -> String {
-        do {
+        let admitted = authorization
+        return await scanScreen(readPayloads: {
             let capture = try await ScreenCaptureService.shared.captureDisplayUnderPointerWithoutAOM()
+            try Task.checkCancellation()
+            guard self.isUnlocked, self.authorization == admitted else { throw CancellationError() }
             let codes = try await TextRecognitionEngine.detectBarcodes(capture.image, symbologies: [.qr])
-            let links = codes.map(\.payload).filter { $0.lowercased().hasPrefix("otpauth://totp") }
+            return codes.map(\.payload)
+        })
+    }
+
+    /// The unlock that initiated an asynchronous scan is the only one allowed
+    /// to commit it. A subsequent unlock is not authorization for old pixels.
+    func scanScreen(readPayloads: () async throws -> [String]) async -> String {
+        guard isUnlocked, let ticket = authorization, !Task.isCancelled else { return "Unlock the vault before scanning." }
+        do {
+            let codes = try await readPayloads()
+            guard isUnlocked, authorization == ticket, !Task.isCancelled else { return "Scan ended. Nothing was added." }
+            let links = codes.filter { $0.lowercased().hasPrefix("otpauth://totp") }
             guard !links.isEmpty else {
                 return codes.isEmpty ? "No QR code on this screen." : "The QR code on screen isn't a two-factor link."
             }
             var added: [String] = []
             var failures: [String] = []
             for link in links {
+                guard isUnlocked, authorization == ticket, !Task.isCancelled else {
+                    failures.append("The scan ended before this account was added.")
+                    break
+                }
                 do { added.append(try add(link: link).title) } catch { failures.append(error.localizedDescription) }
             }
             return Self.scanSummary(added: added, failures: failures)
         } catch {
+            guard isUnlocked, authorization == ticket, !Task.isCancelled else { return "Scan ended. Nothing was added." }
             return "The screen couldn't be read: \(error.localizedDescription) Screen Recording permission is needed."
         }
     }
