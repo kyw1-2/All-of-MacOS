@@ -119,6 +119,7 @@ final class AOMTodaySource: ObservableObject {
             guard let event = event(of: item) else { return nil }
             return { [weak self] in
                 guard let self, self.schedule.checkAccess() == .granted, self.event(of: item) == event else { return }
+                guard self.loadedAt != nil else { self.refresh(); return }
                 MeetingAlerts.joins(event, now: Date()) ? MeetingAlerts.open(event) : PaletteSchedule.open(event)
             }
         }

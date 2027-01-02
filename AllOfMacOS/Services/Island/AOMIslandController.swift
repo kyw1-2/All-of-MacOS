@@ -301,7 +301,7 @@ final class AOMIslandController: ObservableObject {
             // Never another meeting than the row's (9.3.1): one that ended
             // under the pointer gives way to the next.
             guard let event = MeetingAlerts.shared.upcoming, activity.id == "class." + MeetingAlerts.key(event) else { refresh(); return }
-            MeetingAlerts.open(event)
+            MeetingAlerts.shared.openUpcoming(event)
         case .focus:
             if FocusSession.shared.awaitsNextRound { FocusSession.shared.startNextRound() }
             else { AppDelegate.current?.showMainWindow(on: .focus) }

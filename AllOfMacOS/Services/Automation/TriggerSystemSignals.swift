@@ -338,6 +338,20 @@ struct ScreenHoverRecognizer {
 
 // MARK: - Live provider
 
+/// A restarted HAL can reuse a handle or give the same output a new one.
+/// Only the default-device callback can confirm a transition to no output;
+/// a wake snapshot may simply be too early for the devices to be back.
+struct AudioOutputTurns {
+    private var last: AudioOutputOrigin?
+
+    mutating func changed(to next: AudioOutputOrigin?, recovering: Bool = false) -> Bool {
+        guard let next, !recovering || next.device != nil else { return false }
+        defer { self.last = next }
+        guard let last else { return false }
+        return last.device?.uid != next.device?.uid
+    }
+}
+
 /// Real OS observers. Each source is installed only when requested and removed
 /// on `stop()`. Nothing here is exercised by tests (they inject a fake provider).
 final class LiveSystemSignalProvider: SystemSignalProvider {
@@ -358,7 +372,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     private var audioListener: AOMPropertyListener?
     /// The listener that counts; see `observeAudioOutput`.
     private var audioListening = 0
-    private var audioRestarts: NSObjectProtocol?
+    private var audioRecovery: AnyCancellable?
+    private var audioTurns = AudioOutputTurns()
     private var fileWatchers: [String: ResilientFileWatcher] = [:]
     private var clipboardSink: AnyCancellable?
     private var pointerMonitors: [Any] = []
@@ -434,6 +449,8 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
         bluetoothDisconnectTokens.values.forEach { $0.unregister() }; bluetoothDisconnectTokens.removeAll()
         audioListener?.remove()
         audioListener = nil
+        audioRecovery = nil
+        audioTurns = AudioOutputTurns()
         audioListening += 1
         fileWatchers.values.forEach { $0.stop() }; fileWatchers.removeAll()
         clipboardSink = nil
@@ -592,24 +609,31 @@ final class LiveSystemSignalProvider: SystemSignalProvider {
     // MARK: Audio output (CoreAudio)
 
     private func observeAudioOutput() {
-        if audioRestarts == nil {
-            // 9.3.1: the audio service starts again without its listeners, and
-            // the automation stood still until the next edit.
-            audioRestarts = NotificationCenter.default.addObserver(forName: AudioServiceRestart.didRestart, object: nil, queue: .main) { [weak self] _ in
-                guard let self, self.audioListener != nil else { return }
-                self.observeAudioOutput()
+        MainActor.assumeIsolated { AudioServiceRestart.watch() }
+        // A route-only trigger doesn't need every volume and mute callback.
+        let mine = audioListening
+        audioRecovery = NotificationCenter.default.publisher(for: AudioServiceRestart.didRestart)
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification))
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.audioListening == mine else { return }
+                self.bindAudioOutput()
+                if self.audioTurns.changed(to: AudioOutputOrigin.current, recovering: true) { self.send(.audioOutputChanged) }
             }
-            MainActor.assumeIsolated { AudioServiceRestart.watch() }
-        }
+        bindAudioOutput()
+        _ = audioTurns.changed(to: AudioOutputOrigin.current) // new registration: baseline only
+    }
+
+    private func bindAudioOutput() {
+        audioListener?.remove()
         let address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         // 9.3.1: only the listener of this start speaks. All automations register
         // again with every edit, and each one left would run the automation once more.
-        audioListening += 1
         let mine = audioListening
         audioListener = AOMPropertyListener(AudioObjectID(kAudioObjectSystemObject), address) { [weak self] in
-            guard let self, self.audioListening == mine else { return }
+            guard let self, self.audioListening == mine, self.audioTurns.changed(to: AudioOutputOrigin.current) else { return }
             self.send(.audioOutputChanged)
         }
     }

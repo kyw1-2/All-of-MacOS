@@ -300,6 +300,13 @@ final class MeetingAlerts: NSObject {
     /// 8.18 (spec UI 2): the next timed event in the two hours the alerts read.
     var upcoming: PaletteSchedule.Event? { Self.next(feed, now: Date(), window: 2 * 3600) }
 
+    /// The Island may still display the old occurrence while a calendar edit
+    /// is being read. Don't use that copy's link or substitute the next one.
+    func openUpcoming(_ event: PaletteSchedule.Event) {
+        guard feedLoadedAt != nil, upcoming == event else { return }
+        Self.open(event)
+    }
+
     /// Opens the event's meeting link, or the event in Calendar.
     /// Whether pressing an event joins its call: from two hours before it
     /// starts until it is over. At any other time Calendar shows it.
