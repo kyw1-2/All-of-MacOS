@@ -263,7 +263,7 @@ final class ClipboardMCPServer {
             connection.close(); return
         }
         ClipboardMCPSettings.shared.markUsed(toolID)
-        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: tool.automationAccess),
+        if let response = await ClipboardMCPHandler.respond(to: object, store: .shared, automationAccess: tool.allowsAutomation),
            !Task.isCancelled, connection.isOpen, connection.toolID == toolID, ClipboardMCPSettings.shared.enabled,
            ClipboardMCPSettings.shared.tools.contains(where: { $0.id == toolID && $0.automationAccess == tool.automationAccess }) {
             connection.send(response)
