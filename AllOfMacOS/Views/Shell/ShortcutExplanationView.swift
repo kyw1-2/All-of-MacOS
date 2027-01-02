@@ -22,7 +22,7 @@ struct ShortcutExplanationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Explain this shortcut").font(.headline)
-            Text("Pick one saved AOM shortcut or gesture, then reproduce it in the app where it should work. This only observes AOM’s existing dispatch; it neither intercepts keys nor changes any shortcuts.")
+            Text("Pick one saved AOM shortcut or gesture, then reproduce it in the app where it should work. This only observes AOM’s existing dispatch; it neither intercepts keys nor changes any shortcuts. The selected action can still run normally, so reproduce it only when that action is safe.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Picker("AOM binding", selection: $selection) {
                 Text("Launcher").tag(Choice.launcher)
