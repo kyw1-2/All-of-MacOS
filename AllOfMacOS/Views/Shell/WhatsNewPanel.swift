@@ -29,6 +29,13 @@ enum WhatsNew {
     /// sections, bundled so the panel works offline. Newest first. 7.65: the
     /// releases from 7.55 on; Full Release Notes has the rest.
     static let items: [Item] = [
+        // 9.30
+        Item(version: "9.30.0", symbol: "photo.badge.arrow.down", title: "Converted Photos Keep Their Date",
+             detail: "The day a photo was taken, its camera and its resolution go along when it is converted. A transparent background is white in a JPEG.",
+             note: "Improved"),
+        Item(version: "9.30.0", symbol: "macwindow.on.rectangle", title: "No Window Left Behind",
+             detail: "If AOM ended while windows waited in another workspace or at the edge, they come back also when their app was slow to answer or the monitor is gone.",
+             note: "Improved"),
         // 9.29.1
         Item(version: "9.29.1", symbol: "text.viewfinder", title: "Capture Text with Live Text",
              detail: "Press ⇧⌘2 and drag over text to copy it. Instant capture tries macOS Live Text first for supported languages. Vision takes over if needed.",

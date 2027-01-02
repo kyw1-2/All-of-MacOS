@@ -127,6 +127,21 @@ final class ServiceTransitionTests: XCTestCase {
         XCTAssertNil(Workspaces.takeParkedWindow(pid: getpid(), parked: corner, from: &windows))
     }
 
+    func testARecoveredWindowIsNotPutOnAMonitorThatIsGone() {
+        let laptop = CGRect(x: 0, y: 0, width: 1440, height: 900), screens = [(frame: laptop, visible: laptop)]
+        let near = CGRect(x: 100, y: 100, width: 600, height: 400), far = CGRect(x: 2000, y: 100, width: 600, height: 400)
+        XCTAssertEqual(Workspaces.reachable(near, screens: screens), near)
+        XCTAssertTrue(laptop.contains(Workspaces.reachable(far, screens: screens)))
+        XCTAssertEqual(Workspaces.reachable(far, screens: []), far)
+    }
+
+    func testWorkspaceRecoveryKeepsAWindowWhoseAppDidNotAnswer() {
+        let corner = CGRect(x: 999, y: 799, width: 400, height: 300)
+        XCTAssertTrue(Workspaces.stillWaits(pid: 7, parked: corner, among: [(7, corner.offsetBy(dx: 3, dy: -2))]))
+        XCTAssertFalse(Workspaces.stillWaits(pid: 7, parked: corner, among: [(8, corner)]), "another app's")
+        XCTAssertFalse(Workspaces.stillWaits(pid: 7, parked: corner, among: [(7, corner.offsetBy(dx: -500, dy: -400))]), "moved by hand")
+    }
+
     @MainActor
     func testQuitRestoresOffMainInPIDOrderAndKeepsOnlyFailures() async {
         let items = [1, 2, 1, 2].map { pid in

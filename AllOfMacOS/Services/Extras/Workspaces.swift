@@ -87,11 +87,15 @@ final class Workspaces: ObservableObject, AOMExtraService {
             observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { note in MainActor.assumeIsolated { act(.shared, note) } }))
         }
         on(workspace, NSWorkspace.didActivateApplicationNotification) { all, note in
-            (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication).map(all.activated)
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            all.activated(app)
+            // 9.30: it answers now, or shows itself again.
+            if all.owed.contains(where: { $0.pid == app.processIdentifier }) { all.restoreOwed() }
         }
         on(workspace, NSWorkspace.didTerminateApplicationNotification) { all, note in
             guard let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier else { return }
             all.away = all.away.mapValues { $0.filter { $0.target.pid != pid } }.filter { !$0.value.isEmpty }
+            all.owed.removeAll { $0.pid == pid }
             all.save()
         }
         on(.default, NSApplication.didChangeScreenParametersNotification) { all, _ in all.displaysChanged() }
@@ -424,8 +428,13 @@ final class Workspaces: ObservableObject, AOMExtraService {
     }
 
     private static func home(of item: Item, screens: [(frame: CGRect, visible: CGRect)]) -> CGRect {
-        guard !screens.contains(where: { $0.frame.intersects(item.home.insetBy(dx: 40, dy: 40)) }), let first = screens.first?.visible else { return item.home }
-        return WindowGeometry.moved(item.home, into: first, maximize: false)
+        reachable(item.home, screens: screens)
+    }
+
+    /// Pure. 9.30: also for what a crashed AOM left: its monitor may be gone by now.
+    nonisolated static func reachable(_ home: CGRect, screens: [(frame: CGRect, visible: CGRect)]) -> CGRect {
+        guard !screens.contains(where: { $0.frame.intersects(home.insetBy(dx: 40, dy: 40)) }), let first = screens.first?.visible else { return home }
+        return WindowGeometry.moved(home, into: first, maximize: false)
     }
 
     /// The corner may be in the middle of the desktop now.
@@ -526,6 +535,13 @@ final class Workspaces: ObservableObject, AOMExtraService {
         return windows.remove(at: index)
     }
 
+    /// Pure: 9.30: a window that wasn't read (its app is hidden or didn't answer
+    /// in time) but still stands behind the corner. It was forgotten, and
+    /// stayed there for good.
+    nonisolated static func stillWaits(pid: pid_t, parked: CGRect, among windows: [(pid: pid_t, frame: CGRect)]) -> Bool {
+        windows.contains { $0.pid == pid && SwitcherWindowList.close($0.frame, parked, tolerance: 12) }
+    }
+
     /// Windows that an AOM that crashed left behind the corner.
     func recover() {
         unreadableRecovery = false
@@ -553,9 +569,15 @@ final class Workspaces: ObservableObject, AOMExtraService {
             // Nothing was read: they stay written down.
             guard epoch == self.epoch, request == recoveryRead, AXIsProcessTrusted(), var windows else { return }
             recoveryPending = false
+            // What waits in a workspace now is no window of the time before.
+            windows.removeAll { holds($0.target) }
+            let standing = SwitcherWindowReader.serverWindows().filter { $0.layer == 0 && !isParked($0.pid, at: $0.frame) }.map { (pid: $0.pid, frame: $0.frame) }
+            let screens = WindowManager.shared.screens()
             owed = owed.filter { one in
-                guard let window = Self.takeParkedWindow(pid: one.pid, parked: one.parked, from: &windows) else { return false }
-                return !Self.write(one.home.origin, to: window.target.window, within: 0.3)
+                guard let window = Self.takeParkedWindow(pid: one.pid, parked: one.parked, from: &windows) else {
+                    return Self.stillWaits(pid: one.pid, parked: one.parked, among: standing)
+                }
+                return !Self.write(Self.reachable(one.home, screens: screens).origin, to: window.target.window, within: 0.3)
             }
             save()
         }

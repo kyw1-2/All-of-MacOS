@@ -408,14 +408,14 @@ final class WindowStash: ObservableObject {
         defaults.set(data, forKey: Self.savedKey)
     }
 
-    nonisolated static func restore(_ saved: [Saved], from snapshot: [WindowManager.OpenWindow],
+    nonisolated static func restore(_ saved: [Saved], from snapshot: [WindowManager.OpenWindow], screens: [(frame: CGRect, visible: CGRect)] = [],
                                     write: (CGPoint, WindowManager.OpenWindow) -> Bool) -> [Saved] {
         var windows = snapshot
         return saved.filter { one in
             guard let index = windows.firstIndex(where: {
                 $0.target.pid == one.pid && $0.bundleID == one.bundleID && SwitcherWindowList.close($0.frame, one.hidden, tolerance: 12)
             }) else { return true }
-            return !write(one.original.origin, windows.remove(at: index))
+            return !write(Workspaces.reachable(one.original, screens: screens).origin, windows.remove(at: index))
         }
     }
 
@@ -434,8 +434,9 @@ final class WindowStash: ObservableObject {
             guard let self, let windows, AXIsProcessTrusted() else { return }
             let previous = self.owed
             let available = windows.filter { !self.holds($0.target) }
+            let screens = WindowManager.shared.screens()
             self.queue.async { [weak self] in
-                let pending = Self.restore(previous, from: available) { point, window in
+                let pending = Self.restore(previous, from: available, screens: screens) { point, window in
                     let target = window.target.window
                     AXUIElementSetMessagingTimeout(target, 0.3)
                     defer { AXUIElementSetMessagingTimeout(target, 0) }

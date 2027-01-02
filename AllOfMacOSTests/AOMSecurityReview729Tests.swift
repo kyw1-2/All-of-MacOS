@@ -204,4 +204,38 @@ final class AOMSecurityReview729Tests: XCTestCase {
         let converted = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
         XCTAssertEqual([converted.width, converted.height], [20, 40], "upright, not left on its side")
     }
+
+    /// 9.30: the day it was taken and the resolution go along, the place
+    /// doesn't, and what was transparent is white in a JPEG.
+    func testAConvertedPictureKeepsItsDateAndGetsAWhiteBackground() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aom-convert-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let context = try XCTUnwrap(CGContext(data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let clear = try XCTUnwrap(context.makeImage())
+        let source = folder.appendingPathComponent("Photo.png")
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(source as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, clear, [
+            kCGImagePropertyDPIWidth: 144, kCGImagePropertyDPIHeight: 144,
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:05:04 12:30:00"],
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 37.5, kCGImagePropertyGPSLatitudeRef: "N"]
+        ] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let preset = try XCTUnwrap(MediaConverter.imagePresets.first { $0.fileExtension == "jpg" })
+        let output = try await MediaConverter.convert(source, preset: preset)
+        let made = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let properties = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(made, 0, nil) as? [CFString: Any])
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        XCTAssertEqual(exif?[kCGImagePropertyExifDateTimeOriginal] as? String, "2026:05:04 12:30:00")
+        XCTAssertEqual((properties[kCGImagePropertyDPIWidth] as? NSNumber)?.doubleValue ?? 0, 144, accuracy: 1)
+        XCTAssertNil(properties[kCGImagePropertyGPSDictionary])
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(made, 0, nil))
+        let reading = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        reading.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        XCTAssertGreaterThan(pixel[0], 245, "white, not black")
+    }
 }

@@ -296,6 +296,28 @@ enum MediaConverter {
         ] as CFDictionary)
     }
 
+    /// Pure: what goes along with the pixels. 9.30: a converted photo lost the
+    /// day it was taken and its camera, and a screenshot its resolution, so it
+    /// was pasted twice as large. The place it was taken stays out.
+    static func keptProperties(_ source: [CFString: Any]) -> [CFString: Any] {
+        func only(_ keys: [CFString], of dictionary: CFString) -> [CFString: Any]? {
+            guard let all = source[dictionary] as? [CFString: Any] else { return nil }
+            let kept = all.filter { keys.contains($0.key) }
+            return kept.isEmpty ? nil : kept
+        }
+        var kept = source.filter { [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight].contains($0.key) }
+        if let exif = only([
+            kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifDateTimeDigitized,
+            kCGImagePropertyExifOffsetTime, kCGImagePropertyExifOffsetTimeOriginal, kCGImagePropertyExifOffsetTimeDigitized,
+            kCGImagePropertyExifSubsecTimeOriginal, kCGImagePropertyExifLensMake, kCGImagePropertyExifLensModel,
+            kCGImagePropertyExifFNumber, kCGImagePropertyExifExposureTime, kCGImagePropertyExifISOSpeedRatings,
+            kCGImagePropertyExifFocalLength
+        ], of: kCGImagePropertyExifDictionary) { kept[kCGImagePropertyExifDictionary] = exif }
+        if let tiff = only([kCGImagePropertyTIFFDateTime, kCGImagePropertyTIFFMake, kCGImagePropertyTIFFModel],
+                           of: kCGImagePropertyTIFFDictionary) { kept[kCGImagePropertyTIFFDictionary] = tiff }
+        return kept
+    }
+
     private static func image(_ source: URL, to output: URL, preset: Preset) async throws {
         guard let input = CGImageSourceCreateWithURL(source as CFURL, nil),
               let image = uprightImage(input) else { throw Failure.unsupported(source.lastPathComponent) }
@@ -316,7 +338,13 @@ enum MediaConverter {
             }
             let buffer = NSMutableData()
             guard let destination = CGImageDestinationCreateWithData(buffer, type as CFString, 1, nil) else { throw Failure.cannotEncode }
-            CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            var properties = keptProperties(CGImageSourceCopyPropertiesAtIndex(input, 0, nil) as? [CFString: Any] ?? [:])
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
+            // JPEG has no transparency: white behind it, as in Folder Rules, not black.
+            if preset.fileExtension == "jpg", ![CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo) {
+                properties[kCGImageDestinationBackgroundColor] = CGColor(gray: 1, alpha: 1)
+            }
+            CGImageDestinationAddImage(destination, image, properties as CFDictionary)
             guard CGImageDestinationFinalize(destination) else { throw Failure.cannotEncode }
             data = buffer as Data
         }

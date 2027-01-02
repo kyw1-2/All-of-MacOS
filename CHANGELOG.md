@@ -1,3 +1,9 @@
+## [9.30.0] - 2027-01-02 — Nothing is left behind
+
+- **A converted picture keeps its day.** Convert keeps the date a photo was taken, its camera and its resolution; the place stays out. What is transparent in a PNG is white in the JPEG, as in Folder Rules, not black.
+- **Windows come back after a crash.** A window that waited in another workspace is no longer forgotten when its app was hidden or slow to answer at the next start: it comes back when the app does. If its monitor is gone by then, it comes to the display that is left; a window stashed at the edge does too.
+- **Top Up gives the limit back.** After charging to 100% once, AOM sets the charge limit from before again, unless another one was chosen in System Settings meanwhile. Top Up pressed twice no longer takes 100% for the limit to go back to.
+
 ## [9.29.1] - 2027-01-02 — Capture Text with macOS Live Text
 
 - **Select and copy with ⇧⌘2.** Instant capture now asks the Mac's Live Text recognizer first for any supported primary language, not just Korean, Japanese and Chinese. If Live Text is unsupported, returns no text, or takes more than two seconds, AOM uses local Vision instead.
