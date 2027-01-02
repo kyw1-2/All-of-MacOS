@@ -319,7 +319,8 @@ FIXTURES = {
     # Today's two lists in both widths, and with every card turned on. How many rows are
     # still ahead depends on the hour the picture is taken, so the wide one counts them all.
     "today-lists": page(1, "Today", SIZES[1], "today.board", dict(live=False, rows=6)),
-    "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, shown=4)),
+    "today-narrow": page(1, "Today", SIZES[0], "today.board", dict(live=False, rows=6)),
+    "today-empty": page(1, "Today", SIZES[1], "today.board", dict(live=False, rows=0), "--aom-preview-today-empty"),
     "today-cards": page(1, "Today", SIZES[1], "today.sky", dict(weather=True), "--aom-preview-today-cards",
         "--aom-preview-scroll-bottom"),
     "menu-context-draft": Fixture(("--aom-preview-menu-editor", "--aom-preview-menu-context-draft"),

@@ -1,9 +1,10 @@
 import AOMCore
 import SwiftUI
 
-/// The weather in Today's headline (9.4): a symbol and the temperature on one
-/// small button. A press shows the hours and the week. With no city it offers
-/// to choose one, just as small.
+/// The weather in Today's headline: the symbol, the temperature and what it is
+/// like, over the day's range and the city (9.24: a capsule with a figure
+/// said neither). A press shows the hours and the week. With no city it offers
+/// to choose one.
 struct AOMWeatherChip: View {
     @ObservedObject private var weather = MenuBarWeather.shared
     @State private var showsForecast = false
@@ -12,12 +13,21 @@ struct AOMWeatherChip: View {
         if let reading = weather.forToday {
             let words = MenuBarWeather.describe(code: reading.code)
             Button { showsForecast.toggle() } label: {
-                HStack(spacing: AOMSpace.x1) {
-                    WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.hourGlyph)
-                    Text(AOMSkyNow.degrees(reading.temperature)).font(AOMFont.metric)
+                HStack(spacing: AOMSpace.x3) {
+                    WeatherGlyph(code: reading.code, isDay: reading.isDay, size: AOMDisplaySize.glyph)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .firstTextBaseline, spacing: AOMSpace.x2) {
+                            Text(AOMSkyNow.degrees(reading.temperature)).aomText(AOMFont.display, AOMColor.text)
+                            Text(words).aomText(AOMFont.body.weight(.medium), AOMColor.text)
+                        }
+                        Text([range(reading), weather.city?.name].compactMap { $0 }.joined(separator: AOMMeta.separator))
+                            .aomText(AOMFont.callout.monospacedDigit(), AOMColor.textGuide)
+                    }
                 }
+                .lineLimit(1)
+                .contentShape(Rectangle())
             }
-            .buttonStyle(AOMSoftButtonStyle())
+            .buttonStyle(AOMPressStyle())
             .fixedSize()
             .aomPopover(isPresented: $showsForecast, arrowEdge: .bottom) {
                 WeatherMenuCard(city: weather.city, reading: weather.current, problem: weather.problem)
@@ -29,6 +39,14 @@ struct AOMWeatherChip: View {
             AOMCardLink("Add Weather…", symbol: nil) { MenuBarWeather.openCityPicker() }
                 .help("Choose a city. Only its name and place are sent, to Open-Meteo.")
         }
+    }
+}
+
+extension AOMWeatherChip {
+    /// "H −4°  L −11°"; how it feels is in the forecast.
+    private func range(_ reading: WeatherReading) -> String? {
+        let parts = [reading.high.map { "H \(AOMSkyNow.degrees($0))" }, reading.low.map { "L \(AOMSkyNow.degrees($0))" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: "  ")
     }
 }
 

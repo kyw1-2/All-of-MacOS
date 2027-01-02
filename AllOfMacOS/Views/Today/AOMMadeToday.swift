@@ -56,14 +56,19 @@ struct AOMMadeRow: View {
         let shown = AOMDayRuler.made(marks, by: Self.moment(look, now: now), limit: columns)
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
-                Text(look.map { "Made by \(AOMDayRibbon.clock($0))" } ?? "Made Today").aomText(AOMFont.cardTitle, AOMColor.text)
+                Text(look.map { "Made by \(AOMDayRibbon.clock($0))" } ?? "Made Today").aomText(AOMFont.section, AOMColor.text)
                     .contentTransition(.numericText())
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if look != nil { Button("Back to Now") { look = nil } }
-                Button("Captures") { openPage(.capture) }
-                Button("Clipboard") { openPage(.clipboard) }
-                AOMIconButton("eye", label: "Hide Previews") { hidePreviews() }
+            }
+            .contentShape(Rectangle())
+            // 9.24: both pages stand in the sidebar, and Customize Today has the previews.
+            .contextMenu {
+                Button("Open Capture") { openPage(.capture) }
+                Button("Open Clipboard") { openPage(.clipboard) }
+                Divider()
+                Button("Hide Previews", action: hidePreviews)
             }
             .controlSize(.small)
             .frame(minHeight: AOMIcon.hitArea)

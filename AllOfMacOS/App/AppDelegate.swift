@@ -217,6 +217,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDele
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         startedAtLogin = Self.opensAtLogin()
+        if !PresetManager.isRunningTests, !PresetManager.isUIPreview { AOMWorkspaceDestination.startOnToday() }
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         MainActor.assumeIsolated { AOMOverlayPreviewReplay.shared.watchLoginStartIfRequested() }
 #endif

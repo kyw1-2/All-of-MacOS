@@ -235,40 +235,27 @@ struct AOMTodayRecentCard: View {
 
 /// The automations that ran, the files the rules sorted, the captures and the
 /// copies of today, the latest first and each once with how often; on a day
-/// without any, the week's (9.4). Over them the tasks that take a while. With
-/// nothing at all, three things to begin with.
+/// without any, the week's (9.4). With nothing at all, three things to begin
+/// with. 9.24: every line is there without a press, the tasks that take a while
+/// stand over the page (`AOMTodayJobsCard`).
 struct AOMTodayWorkCard: View {
     let work: AOMWorkToday.Work
     let now: Date
-    var compact = false
-    @State private var expandedActivity = false
-    @Environment(\.aomReduceMotion) private var reduceMotion
     let openPage: (AOMMainTab) -> Void
     let newAutomation: () -> Void
-    @ObservedObject private var jobs = AOMJobs.shared
 
     static let limit = 6
-    static let jobLimit = 2
 
     var body: some View {
-        let tasks = Array(jobs.listed.prefix(Self.jobLimit))
-        let capacity = Self.limit - tasks.count * 2
-        let shown = Array(work.lines.prefix(compact && !expandedActivity ? min(3, capacity) : capacity))
+        let shown = Array(work.lines.prefix(Self.limit))
         VStack(alignment: .leading, spacing: AOMSpace.x2) {
             HStack(spacing: AOMSpace.x2) {
                 Text(work.lines.isEmpty ? "Get Started" : work.isToday ? "Recent Activity" : "This Week")
-                    .aomText(AOMFont.cardTitle, AOMColor.text).accessibilityAddTraits(.isHeader)
+                    .aomText(AOMFont.section, AOMColor.text).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if compact, min(capacity, work.lines.count) > 3 {
-                    Button(expandedActivity ? "Show Less" : "Show All (\(min(capacity, work.lines.count)))") {
-                        withAnimation(AOMMotion.rowChange(AOMMotion.inlineFold, reduceMotion: reduceMotion)) { expandedActivity.toggle() }
-                    }
-                    .controlSize(.small)
-                }
-                Button("Recap") { openPage(.insights) }.controlSize(.small).accessibilityLabel("Open Recap")
+                AOMCardLink("Recap") { openPage(.insights) }.padding(.trailing, -AOMSpace.x2).accessibilityLabel("Open Recap")
             }
-            if !tasks.isEmpty { VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } } }
-            if shown.isEmpty, tasks.isEmpty {
+            if shown.isEmpty {
                 VStack(spacing: AOMSpace.x1) { ForEach(starters) { AOMTodayNoteRow(note: $0) } }
             } else {
                 // A row's own margin stands outside the card's, so its words
@@ -277,7 +264,8 @@ struct AOMTodayWorkCard: View {
             }
         }
         .padding(AOMSpace.x4)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .aomCardBackground()
         .accessibilityElement(children: .contain)
 #if DEBUG || AOM_INTERNAL_PREVIEWS
         .aomPreviewSection("today.work", ["lines": work.lines.count, "shown": shown.count, "today": work.isToday])
@@ -329,6 +317,21 @@ struct AOMTodayWorkCard: View {
             AOMTodayNote(id: "start.rules", symbol: AOMModule.folderRules.identity.symbol, tint: AOMModule.folderRules.tint, title: "Folder Rules",
                          detail: "Set conditions and actions for selected folders", button: "Set Up") { openPage(.folderRules) },
         ]
+    }
+}
+
+/// The tasks that take a while, where they are seen first; nothing without one.
+struct AOMTodayJobsCard: View {
+    @ObservedObject private var jobs = AOMJobs.shared
+    static let limit = 2
+
+    var body: some View {
+        let tasks = Array(jobs.listed.prefix(Self.limit))
+        if !tasks.isEmpty {
+            VStack(spacing: AOMSpace.x3) { ForEach(tasks) { AOMJobRow(job: $0) } }
+                .padding(AOMSpace.x4)
+                .aomCardBackground()
+        }
     }
 }
 
