@@ -485,7 +485,8 @@ class PresetManager {
     /// Whether a settings file holds exactly the settings of now: the same
     /// values and the same ones unset.
     static func settingsMatch(_ saved: SettingsSnapshot, _ current: CurrentSettings) -> Bool {
-        saved.format >= 2 && Set(saved.unsetKeys) == Set(current.unset)
+        saved.format == settingsFormat && Set(saved.families) == Set(backedUpSettingPrefixes)
+            && Set(saved.unsetKeys) == Set(current.unset)
             && NSDictionary(dictionary: saved.values).isEqual(to: current.values)
     }
 
@@ -603,9 +604,14 @@ class PresetManager {
                 as? [String: Any] else { return nil }
         let format = dict[backupFormatKey] as? Int ?? 0
         let values = dict.filter { isBackedUpSetting($0.key) }
-        // Format 1 and the 3.3.0 file do not say what was unset.
-        let unset = format >= 2 ? (dict[backupUnsetKeysKey] as? [String] ?? []).filter(isBackedUpSetting) : []
-        let families = format >= 2 ? (dict[backupFamiliesKey] as? [String] ?? []).filter(backedUpSettingPrefixes.contains) : []
+        // Only a known format can declare a whole family complete. An older
+        // or newer file can still supply individual settings without erasing
+        // unlisted ones. A value always wins over a conflicting unset marker.
+        let complete = format == settingsFormat
+        let unset = complete ? (dict[backupUnsetKeysKey] as? [String] ?? []).filter {
+            isBackedUpSetting($0) && values[$0] == nil
+        } : []
+        let families = complete ? (dict[backupFamiliesKey] as? [String] ?? []).filter(backedUpSettingPrefixes.contains) : []
         return SettingsSnapshot(values: values, unsetKeys: unset, families: families, format: format,
                                 madeBy: dict[backupAppVersionKey] as? String)
     }
@@ -624,8 +630,8 @@ class PresetManager {
         var changedAreas: [String] = []
         /// "3.3.1 (2026102802)" for backups written by 3.3.1 or later.
         var madeBy: String?
-        /// The file does not say which settings were unset (written before
-        /// format 2): settings it does not hold keep their current values.
+        /// The file has no recognized unset list: settings it does not hold
+        /// keep their current values.
         var partialSettings = false
 
         var summary: String {
@@ -663,7 +669,7 @@ class PresetManager {
             if let settings {
                 preview.hasSettings = true
                 preview.madeBy = settings.madeBy
-                preview.partialSettings = settings.format < PresetManager.settingsFormat
+                preview.partialSettings = settings.format != PresetManager.settingsFormat
                 let changes = settings.changes(against: defaults)
                 preview.changedSettings = changes.count
                 preview.changedAreas = Array(Set(changes.map(PresetManager.settingArea))).sorted()
