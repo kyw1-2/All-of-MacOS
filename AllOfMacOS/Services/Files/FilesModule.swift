@@ -16,11 +16,29 @@ enum FilesModule {
     /// for the Workspace count without a first-time privacy prompt at launch.
     static let downloadsReadKey = "AOMFilesDownloadsRead"
 
+    static func connectFileMoves() {
+        FilesTransfer.onMoves = { moves in
+            FilesShelfStore.shared.follow(moves)
+            CaptureHistory.shared.follow(moves)
+            ClipboardStore.shared.follow(moves)
+            ItemLinks.shared.follow(moves)
+            AOMJobs.shared.follow(moves)
+            let recent = FilesRecentModel.shared
+            if recent.loaded, moves.contains(where: { move in
+                [move.from, move.to].contains {
+                    let folder = $0.deletingLastPathComponent().path
+                    return folder == recent.downloadsFolder.path || folder == recent.screenshotFolder.path
+                }
+            }) { recent.refresh() }
+        }
+    }
+
     /// Called once at launch (never in UI previews or unit tests). Starts only
     /// what the saved settings turn on.
     static func start() {
         guard !started else { return }
         started = true
+        connectFileMoves()
         FilesDialogHelper.shared.suspended = false
         let settings = FilesSettings.shared
         settings.didChange

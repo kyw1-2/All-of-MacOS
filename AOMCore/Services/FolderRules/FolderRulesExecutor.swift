@@ -273,6 +273,17 @@ public struct FolderRuleExecutor {
 
     public func perform(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
                         interactive: Bool) throws -> Step {
+        let follows = action.kind == .move || action.kind == .rename || action.kind == .optimizeImage
+        let identity = follows ? FolderRulesSafety.identity(item) : nil
+        let step = try execute(action, item: item, info: info, counter: counter, interactive: interactive)
+        if follows, step.record.result == .done, let next = step.next {
+            FilesTransfer.Move.report(from: item, to: next, sourceIdentity: identity)
+        }
+        return step
+    }
+
+    private func execute(_ action: FolderRuleAction, item: URL, info: FolderRuleFileInfo, counter: Int,
+                         interactive: Bool) throws -> Step {
         let context = FolderRulePatterns.Context(info: info, now: environment.now(), counter: counter)
         switch action.kind {
         case .move, .copy:
@@ -573,7 +584,19 @@ public struct FolderRuleExecutor {
         for index in records.indices.reversed() where records[index].canUndo {
             guard let undo = records[index].undo else { continue }
             do {
+                let source: URL?
+                switch undo {
+                case .moveBack(let path, _, _) where records[index].action == .move || records[index].action == .rename:
+                    source = URL(fileURLWithPath: path)
+                case .restoreOriginal(_, _, let path, _, _):
+                    source = URL(fileURLWithPath: path)
+                default: source = nil
+                }
+                let identity = source.flatMap(FolderRulesSafety.identity)
                 let place = try reverse(undo)
+                if let source, let identity {
+                    FilesTransfer.Move.report(from: source, to: place, sourceIdentity: identity)
+                }
                 records[index].undone = true
                 places.append(place)
                 for earlier in 0..<index { records[earlier].undo = records[earlier].undo?.following(undo.original, to: place) }

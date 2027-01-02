@@ -235,6 +235,32 @@ final class ItemLinks: ObservableObject {
 
     func item(_ id: UUID) -> Item? { library.items.first { $0.id == id } }
 
+    func follow(_ moves: [FilesTransfer.Move]) {
+        func destination(_ url: URL) -> URL {
+            moves.reduce(url) { $1.destination(for: $0) ?? $0 }
+        }
+        func moved(_ item: Item) -> Item {
+            guard let url = URL(string: item.url), url.isFileURL else { return item }
+            let next = destination(url)
+            guard next.path != url.path else { return item }
+            var result = item
+            result.url = next.absoluteString
+            if result.title == url.lastPathComponent { result.title = next.lastPathComponent }
+            result.bookmark = try? next.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            return result
+        }
+        if let marked { self.marked = (moved(marked.item), marked.at) }
+        var next = library
+        next.items = library.items.map(moved)
+        if next != library, !save(next) { return }
+        if let relatedTo, relatedTo.isFileURL {
+            let target = destination(relatedTo)
+            if relatedTitle == relatedTo.lastPathComponent { relatedTitle = target.lastPathComponent }
+            self.relatedTo = target
+        }
+        refreshRelated()
+    }
+
     private func refresh(_ item: Item, to url: URL) {
         guard let index = library.items.firstIndex(where: { $0.id == item.id }) else { return }
         var next = library
