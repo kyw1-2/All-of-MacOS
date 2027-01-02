@@ -241,6 +241,18 @@ final class AOM931Read14Tests: XCTestCase {
         await store.flush()
     }
 
+    func testHistoryPasteRechecksCancellationAndBoardLock() async throws {
+        let store = try await store(["fixture"])
+        let entry = try XCTUnwrap(store.entries.first)
+        let board = store.createBoard(name: "Fixture")
+        store.pin(entryID: entry.id, boardID: board.id)
+        XCTAssertTrue(ParityActions.canPaste(entry, from: board.id, store: store, cancelled: false))
+        XCTAssertFalse(ParityActions.canPaste(entry, from: board.id, store: store, cancelled: true))
+        store.setBoardLocked(id: board.id, locked: true)
+        XCTAssertFalse(ParityActions.canPaste(entry, from: nil, store: store, cancelled: false))
+        await store.flush()
+    }
+
     func testMCPExcludesExpiredAndLockedRowsFromReadsAndCounts() async throws {
         let past = Date().addingTimeInterval(-7200)
         let store = ClipboardStore(now: { past })
