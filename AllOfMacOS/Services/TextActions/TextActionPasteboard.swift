@@ -45,8 +45,9 @@ enum TextActionPasteboard {
 
     /// Whether a selection is being read with ⌘C now, here or for an
     /// automation: a second one would take the first one's copy for the
-    /// person's clipboard, and put that back.
-    static var isReading = false
+    /// person's clipboard, and put that back. On the main thread only, like
+    /// everything here.
+    nonisolated(unsafe) static var isReading = false
 
     /// Calls `done` once the clipboard changes after `before` and has been
     /// still for a moment (some apps write in steps), or with false after
