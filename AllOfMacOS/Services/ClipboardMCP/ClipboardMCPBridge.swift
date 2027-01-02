@@ -168,7 +168,7 @@ enum ClipboardMCPBridge {
                     ended = true
                     // Preserve readLine's final unterminated stdin line only.
                     guard count == 0, fd == STDIN_FILENO, !lines.pending.isEmpty else { return nil }
-                    return String(decoding: lines.pending, as: UTF8.self)
+                    return String(data: lines.pending, encoding: .utf8)
                 }
                 guard let batch = lines.append(chunk[..<count]) else { ended = true; return nil }
                 ready = batch[...]
