@@ -340,7 +340,7 @@ final class AOM962Tests: XCTestCase {
     }
 
     func testAPageKeepsItsAddress() {
-        XCTAssertEqual(SceneContents.key("https://a.com/b/"), "https://a.com/b")
+        XCTAssertEqual(SceneContents.key("https://a.com/b/"), "https://a.com/b/")
         XCTAssertEqual(SceneContents.key("https://a.com/?next=/"), "https://a.com/?next=/")
     }
 

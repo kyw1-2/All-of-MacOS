@@ -17,6 +17,7 @@ enum SceneReader {
         if PresetManager.isUIPreview { return sample }
         var found = Found()
         let open = await windows()
+        guard !Task.isCancelled else { return Found(problems: ["Reading the scene was stopped"]) }
         let windows = open ?? []
         if open == nil { found.problems.append("Windows: AOM is moving some right now; read again in a moment") }
         if !AXIsProcessTrusted() { found.problems.append("Windows and documents: allow AOM in System Settings › Privacy & Security › Accessibility") }
@@ -35,7 +36,8 @@ enum SceneReader {
         let terminalApps = NSWorkspace.shared.runningApplications.filter { terminals.contains($0.bundleIdentifier ?? "") }
             .map { (id: $0.bundleIdentifier ?? "", name: $0.localizedName ?? "Terminal", pid: $0.processIdentifier) }
         async let shells = Task.detached {
-            terminalApps.map { SceneContents.Paths(bundleID: $0.id, name: $0.name, paths: shellFolders(under: [$0.pid])) }.filter { !$0.paths.isEmpty }
+            let found = shellPaths(under: terminalApps.map(\.pid))
+            return terminalPaths(apps: terminalApps, paths: found)
         }.value
 
         let scan = await tabs
@@ -112,29 +114,72 @@ enum SceneReader {
     /// The folder of each tab's shell: the first shell under the terminal, not
     /// one that a program inside it started.
     nonisolated static func shellFolders(under terminals: [pid_t]) -> [String] {
+        shellPaths(under: terminals).map(\.path)
+    }
+
+    struct ShellPath: Equatable {
+        var terminal: pid_t
+        var path: String
+    }
+
+    /// Shared process graph, rather than re-enumerating the entire Mac once
+    /// for each terminal app or process. Pin the shell launch before and
+    /// after reading its working folder so a recycled PID isn't saved.
+    nonisolated static func shellPaths(under terminals: [pid_t]) -> [ShellPath] {
         guard !terminals.isEmpty else { return [] }
         let user = getuid()
         var processes: [pid_t: (parent: pid_t, name: String)] = [:]
+        var starts: [pid_t: UInt64] = [:]
         for pid in PaletteProcesses.allPIDs() where pid > 1 {
-            // `login`, between Terminal and the shell, is root's.
+            guard !Task.isCancelled else { return [] }
+            // login, between Terminal and the shell, is root's.
             guard let process = PaletteProcesses.bsd(pid), !process.zombie else { continue }
             processes[pid] = (process.ppid, process.uid == user || process.name == "login" ? process.name : "")
+            if process.uid == user, process.started != 0 { starts[pid] = process.started }
         }
-        return firstShells(under: Set(terminals), processes: processes).compactMap(AgentProcessPeek.workingFolder)
+        return firstShellOwners(under: Set(terminals), processes: processes).compactMap { pair in
+            guard !Task.isCancelled, let start = starts[pair.shell],
+                  PaletteProcesses.bsd(pair.shell)?.started == start,
+                  let path = AgentProcessPeek.workingFolder(pair.shell),
+                  PaletteProcesses.bsd(pair.shell)?.started == start else { return nil }
+            return ShellPath(terminal: pair.terminal, path: path)
+        }
+    }
+
+    /// Several processes of one terminal app form one scene step. Preserve
+    /// its first name and order, then append its window paths.
+    nonisolated static func terminalPaths(apps: [(id: String, name: String, pid: pid_t)], paths: [ShellPath]) -> [SceneContents.Paths] {
+        let byPID = Dictionary(grouping: paths, by: \.terminal)
+        var groups: [SceneContents.Paths] = [], indexes: [String: Int] = [:]
+        for app in apps {
+            guard let seen = byPID[app.pid], !seen.isEmpty else { continue }
+            if let index = indexes[app.id] {
+                groups[index].paths.append(contentsOf: seen.map(\.path))
+            } else {
+                indexes[app.id] = groups.count
+                groups.append(.init(bundleID: app.id, name: app.name, paths: seen.map(\.path)))
+            }
+        }
+        return groups
     }
 
     /// Pure.
     nonisolated static func firstShells(under terminals: Set<pid_t>, processes: [pid_t: (parent: pid_t, name: String)]) -> [pid_t] {
+        firstShellOwners(under: terminals, processes: processes).map(\.shell)
+    }
+
+    nonisolated static func firstShellOwners(under terminals: Set<pid_t>, processes: [pid_t: (parent: pid_t, name: String)])
+        -> [(shell: pid_t, terminal: pid_t)] {
         func isShell(_ name: String) -> Bool { shells.contains(name.hasPrefix("-") ? String(name.dropFirst()) : name) }
-        return processes.keys.sorted().filter { pid in
-            guard let process = processes[pid], isShell(process.name) else { return false }
+        return processes.keys.sorted().compactMap { pid in
+            guard let process = processes[pid], isShell(process.name) else { return nil }
             var parent = process.parent
             for _ in 0..<16 {
-                if terminals.contains(parent) { return true }
-                guard let next = processes[parent], !isShell(next.name) else { return false }
+                if terminals.contains(parent) { return (pid, parent) }
+                guard let next = processes[parent], !isShell(next.name) else { return nil }
                 parent = next.parent
             }
-            return false
+            return nil
         }
     }
 
