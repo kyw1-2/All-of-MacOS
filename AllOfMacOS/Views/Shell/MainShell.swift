@@ -281,6 +281,16 @@ final class AOMSidebarSelection {
     /// A place without a tag of its own was chosen: what the list asked for before is over.
     func invalidate() { revision &+= 1 }
 
+    /// The row's explicit "Open Today" command names a particular Home
+    /// destination even when the currently selected Home is All Tools.
+    /// Its choice supersedes a native List write still queued on main.
+    func openRow(_ tab: AOMMainTab, in navigation: AOMNavigation,
+                 workspace: @MainActor (AOMWorkspaceDestination, AOMNavigation) -> Void) {
+        invalidate()
+        if tab == .home { workspace(.today, navigation) }
+        else if navigation.selected != tab { navigation.selected = tab }
+    }
+
     func request(_ next: AOMMainTab?, from source: AOMMainTab,
                  in navigation: AOMNavigation) -> (@MainActor () -> Void)? {
         guard let next, navigation.selected == source else { return nil }
